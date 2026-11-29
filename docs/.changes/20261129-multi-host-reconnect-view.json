@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Keep the `SubscribeOptions` of each `MultiHostClient` subscription, so on (re)connect a URI subscribed with a `view` is left out of `initialSubscriptions` / `reconnect.subscriptions` and subscribed again with its options instead of coming back as a full snapshot.",
+  "targets": ["typescript"]
+}

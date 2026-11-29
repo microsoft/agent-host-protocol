@@ -70,6 +70,9 @@ interface FakeHostState {
   /** Optional callback invoked once after the first request is handled (init or reconnect). */
   injectAfterInit?: (server: AhpTransport) => void | Promise<void>;
   subscribeParams?: SubscribeParams[];
+  handshakes?: JsonRpcRequest[];
+  serverSeq?: number;
+  reconnectResult?: ReconnectResult;
 }
 
 function makeFakeState(overrides: Partial<FakeHostState> = {}): FakeHostState {
@@ -99,7 +102,7 @@ function makeSummary(resource: string, title: string, modifiedAt: number): Sessi
 function buildInitResult(state: FakeHostState): InitializeResult {
   return {
     protocolVersion: PROTOCOL_VERSION,
-    serverSeq: 0,
+    serverSeq: state.serverSeq ?? 0,
     snapshots: [
       {
         resource: ROOT,
@@ -162,10 +165,13 @@ async function driveFakeHost(server: AhpTransport, state: FakeHostState): Promis
 function handleRequest(req: JsonRpcRequest, state: FakeHostState): unknown {
   switch (req.method) {
     case 'initialize':
+      state.handshakes?.push(req);
       return buildInitResult(state);
     case 'reconnect':
+      state.handshakes?.push(req);
       // Default: reply with an empty replay so the supervisor moves on.
-      return { type: ReconnectResultType.Replay, actions: [], missing: [] } satisfies ReconnectResult;
+      return state.reconnectResult
+        ?? ({ type: ReconnectResultType.Replay, actions: [], missing: [] } satisfies ReconnectResult);
     case 'listSessions':
       return buildListResult(state);
     case 'subscribe': {
@@ -1133,6 +1139,53 @@ test('MultiHostClient.subscribe forwards subscribe options to each host', async 
     await multi.shutdown();
   }
 });
+
+for (const handshake of ['initialize', 'reconnect'] as const) {
+  test(`${handshake} leaves URIs subscribed with a view out and subscribes them again with their options`, async () => {
+    const state = makeFakeState({
+      subscribeParams: [],
+      handshakes: [],
+      serverSeq: handshake === 'reconnect' ? 1 : 0,
+      reconnectResult: {
+        type: ReconnectResultType.Snapshot,
+        snapshots: [
+          { resource: ROOT, state: { agents: [] }, fromSeq: 1 },
+          { resource: 'ahp-session:/plain', state: {}, fromSeq: 1 },
+        ],
+      },
+    });
+    const multi = new MultiHostClient();
+    try {
+      await multi.addHost({
+        id: 'h',
+        label: 'H',
+        reconnectPolicy: immediateForeverPolicy(),
+        transportFactory: makeBasicFactory(state),
+      });
+      await waitUntil(() => multi.host('h')?.state.status === 'connected');
+      const paged = { view: { turns: 20 }, delivery: { maxLatencyMs: 50 } };
+      await multi.subscribe('h', 'ahp-session:/paged', paged);
+      await multi.subscribe('h', 'ahp-session:/plain');
+      const generation = multi.host('h')!.generation;
+      state.handshakes!.length = 0;
+      state.subscribeParams!.length = 0;
+
+      await multi.reconnectHost('h');
+      await waitUntil(() => {
+        const h = multi.host('h');
+        return h && h.generation > generation && h.state.status === 'connected';
+      });
+
+      assert.deepEqual(state.handshakes!.map(r => r.method), [handshake]);
+      const params = state.handshakes![0]!.params as { initialSubscriptions?: string[]; subscriptions?: string[] };
+      assert.deepEqual(params.initialSubscriptions ?? params.subscriptions, [ROOT, 'ahp-session:/plain']);
+      assert.deepEqual(state.subscribeParams, [{ channel: 'ahp-session:/paged', ...paged }]);
+      assert.deepEqual(multi.host('h')!.subscriptions, [ROOT, 'ahp-session:/paged', 'ahp-session:/plain']);
+    } finally {
+      await multi.shutdown();
+    }
+  });
+}
 
 test('dispatch on a registered-but-not-yet-connected host throws HostNotConnectedError', async () => {
   const factory: HostTransportFactory = async (_id, signal) =>
