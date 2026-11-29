@@ -632,6 +632,7 @@ export class HostRuntime {
         }
 
         // resubscribe-paged
+        const resubscribed: { uri: URI; result: SubscribeResult }[] = [];
         for (const uri of paged) {
           if (!this.shared.subscriptions.includes(uri)) continue;
           try {
@@ -640,7 +641,8 @@ export class HostRuntime {
               cancelSignal,
             );
             if (res === ABORTED) throw new Error('subscribe aborted');
-            if (!this.shared.subscriptions.includes(uri)) await client.unsubscribe(uri);
+            if (this.shared.subscriptions.includes(uri)) resubscribed.push({ uri, result: res.result });
+            else await client.unsubscribe(uri);
           } catch (err) {
             if (cancelSignal.aborted || !(err instanceof RpcError)) throw err;
             this.untrackSubscription(uri);
@@ -733,6 +735,17 @@ export class HostRuntime {
             hostId: this.shared.id,
             channel: env.channel,
             event: { type: 'action', params: env },
+          });
+        }
+
+        // announce-resubscribed
+        for (const { uri, result } of resubscribed) {
+          this.hostEvents.publish({
+            type: 'resubscribed',
+            hostId: this.shared.id,
+            channel: uri,
+            generation: this.shared.generation,
+            result,
           });
         }
 

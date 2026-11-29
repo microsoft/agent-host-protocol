@@ -49,6 +49,7 @@ import {
   immediateForeverPolicy,
   type ClientIdStore,
   type HostConfig,
+  type HostEvent,
   type HostId,
   type HostSubscriptionEvent,
   type HostTransportFactory,
@@ -1140,20 +1141,21 @@ test('MultiHostClient.subscribe forwards subscribe options to each host', async 
   }
 });
 
-for (const handshake of ['initialize', 'reconnect'] as const) {
-  test(`${handshake} leaves URIs subscribed with a view out and subscribes them again with their options`, async () => {
-    const state = makeFakeState({
-      subscribeParams: [],
-      handshakes: [],
-      serverSeq: handshake === 'reconnect' ? 1 : 0,
-      reconnectResult: {
-        type: ReconnectResultType.Snapshot,
-        snapshots: [
-          { resource: ROOT, state: { agents: [] }, fromSeq: 1 },
-          { resource: 'ahp-session:/plain', state: {}, fromSeq: 1 },
-        ],
-      },
-    });
+const snapshotReconnect: ReconnectResult = {
+  type: ReconnectResultType.Snapshot,
+  snapshots: [
+    { resource: ROOT, state: { agents: [] }, fromSeq: 1 },
+    { resource: 'ahp-session:/plain', state: {}, fromSeq: 1 },
+  ],
+};
+
+for (const [name, handshake, serverSeq, reconnectResult] of [
+  ['initialize', 'initialize', 0, undefined],
+  ['reconnect snapshot', 'reconnect', 1, snapshotReconnect],
+  ['reconnect replay', 'reconnect', 1, undefined],
+] as const) {
+  test(`${name} leaves URIs subscribed with a view out and subscribes them again with their options`, async () => {
+    const state = makeFakeState({ subscribeParams: [], handshakes: [], serverSeq, reconnectResult });
     const multi = new MultiHostClient();
     try {
       await multi.addHost({
@@ -1169,6 +1171,11 @@ for (const handshake of ['initialize', 'reconnect'] as const) {
       const generation = multi.host('h')!.generation;
       state.handshakes!.length = 0;
       state.subscribeParams!.length = 0;
+      const events: HostEvent[] = [];
+      const reader = multi.hostEvents();
+      void (async () => {
+        for await (const event of reader) events.push(event);
+      })();
 
       await multi.reconnectHost('h');
       await waitUntil(() => {
@@ -1181,6 +1188,17 @@ for (const handshake of ['initialize', 'reconnect'] as const) {
       assert.deepEqual(params.initialSubscriptions ?? params.subscriptions, [ROOT, 'ahp-session:/plain']);
       assert.deepEqual(state.subscribeParams, [{ channel: 'ahp-session:/paged', ...paged }]);
       assert.deepEqual(multi.host('h')!.subscriptions, [ROOT, 'ahp-session:/paged', 'ahp-session:/plain']);
+      await waitUntil(() => events.some(e => e.type === 'connected'));
+      assert.deepEqual(
+        events.filter(e => e.type === 'resubscribed'),
+        [{
+          type: 'resubscribed',
+          hostId: 'h',
+          channel: 'ahp-session:/paged',
+          generation: multi.host('h')!.generation,
+          result: {},
+        }],
+      );
     } finally {
       await multi.shutdown();
     }
