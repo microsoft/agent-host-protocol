@@ -40,6 +40,16 @@ export interface ClientIdStore {
   store(hostId: HostId, clientId: string, signal?: AbortSignal): Promise<void>;
 }
 
+function abortReason(signal: AbortSignal): Error {
+  if (signal.reason instanceof Error) {
+    return signal.reason;
+  }
+  if (signal.reason !== undefined) {
+    return new Error(String(signal.reason));
+  }
+  return new Error('operation aborted');
+}
+
 /**
  * In-process {@link ClientIdStore} backed by a `Map`.
  *
@@ -49,11 +59,17 @@ export interface ClientIdStore {
 export class InMemoryClientIdStore implements ClientIdStore {
   private readonly inner = new Map<HostId, string>();
 
-  load(hostId: HostId): Promise<string | null> {
+  load(hostId: HostId, signal?: AbortSignal): Promise<string | null> {
+    if (signal?.aborted) {
+      return Promise.reject(abortReason(signal));
+    }
     return Promise.resolve(this.inner.get(hostId) ?? null);
   }
 
-  store(hostId: HostId, clientId: string): Promise<void> {
+  store(hostId: HostId, clientId: string, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) {
+      return Promise.reject(abortReason(signal));
+    }
     this.inner.set(hostId, clientId);
     return Promise.resolve();
   }

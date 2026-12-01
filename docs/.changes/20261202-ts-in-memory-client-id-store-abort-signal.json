@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Honor pre-aborted `AbortSignal`s in TypeScript `InMemoryClientIdStore.load()` and `store()` so cancelled calls reject without mutating stored client IDs.",
+  "targets": ["typescript"]
+}
