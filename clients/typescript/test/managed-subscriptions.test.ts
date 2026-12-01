@@ -352,3 +352,134 @@ test('handles source stream errors cleanly without unhandled rejections', async 
   assert.equal(manager.get(URI), undefined);
   lease[Symbol.dispose]();
 });
+
+test('concurrent close calls all wait for in-flight teardown to complete', async () => {
+  let releaseUnsubscribe!: () => void;
+  const unsubscribeGate = new Promise<void>(resolve => {
+    releaseUnsubscribe = resolve;
+  });
+  let unsubscribeDone = false;
+  let sourceClosed = 0;
+
+  const fakeClient = {
+    async subscribe() {
+      const subscription = {
+        uri: URI,
+        async next() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        async return() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        async close() {
+          sourceClosed += 1;
+        },
+      };
+      return { result: result(), subscription };
+    },
+    async unsubscribe() {
+      await unsubscribeGate;
+      unsubscribeDone = true;
+    },
+  } as unknown as AhpClient;
+
+  const manager = new ManagedSubscriptionManager(fakeClient);
+  const lease = manager.acquire(URI, 'Window');
+  await lease.subscription.ready;
+
+  let secondResolved = false;
+  const firstClose = manager.close();
+  const secondClose = manager.close().then(() => {
+    secondResolved = true;
+  });
+
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(secondResolved, false, 'second close() must wait for the first close() to finish');
+  assert.equal(unsubscribeDone, false);
+
+  releaseUnsubscribe();
+  await Promise.all([firstClose, secondClose]);
+  assert.equal(secondResolved, true);
+  assert.equal(unsubscribeDone, true);
+  assert.equal(sourceClosed, 1);
+});
+
+test('close waits for in-flight lease disposal and failure cleanup unsubscribes', async () => {
+  let releaseDisposalUnsubscribe!: () => void;
+  const disposalGate = new Promise<void>(resolve => {
+    releaseDisposalUnsubscribe = resolve;
+  });
+  let releaseFailureUnsubscribe!: () => void;
+  const failureGate = new Promise<void>(resolve => {
+    releaseFailureUnsubscribe = resolve;
+  });
+
+  const finished: string[] = [];
+  const failUri = 'ahp-session:/failing';
+
+  const fakeClient = {
+    async subscribe(uri: string) {
+      if (uri === failUri) {
+        throw new RpcError(-32_001, 'not ready');
+      }
+      const subscription = {
+        uri,
+        async next() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        async return() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        async close() {
+          finished.push(`close:${uri}`);
+        },
+      };
+      return { result: result(uri), subscription };
+    },
+    async unsubscribe(uri: string) {
+      if (uri === failUri) {
+        await failureGate;
+      } else {
+        await disposalGate;
+      }
+      finished.push(`unsubscribe:${uri}`);
+    },
+  } as unknown as AhpClient;
+
+  const manager = new ManagedSubscriptionManager(fakeClient);
+  const activeLease = manager.acquire(URI, 'Window');
+  await activeLease.subscription.ready;
+
+  // Kick off async lease disposal, and concurrently kick off a failing subscribe whose catch runs unsubscribe.
+  activeLease[Symbol.dispose]();
+  const failingLease = manager.acquire(failUri, 'Window');
+  await new Promise(resolve => setImmediate(resolve));
+
+  let closeResolved = false;
+  const closing = manager.close().then(() => {
+    closeResolved = true;
+  });
+
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closeResolved, false, 'close() must wait for in-flight lease disposal and failure unsubscribe');
+
+  releaseDisposalUnsubscribe();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closeResolved, false, 'close() must still wait for failure-path unsubscribe');
+
+  releaseFailureUnsubscribe();
+  await closing;
+  await assert.rejects(failingLease.subscription.ready, RpcError);
+  assert.equal(closeResolved, true);
+  assert.deepEqual(finished.sort(), [
+    `close:${URI}`,
+    `unsubscribe:${failUri}`,
+    `unsubscribe:${URI}`,
+  ]);
+});
