@@ -5,7 +5,7 @@ description: Audits recently closed PRs in agent-host-protocol (AHP) to make sur
 
 # Triage the backlog: file follow-ups, triage open issues, implement the ready ones
 
-`microsoft/agent-host-protocol` (AHP) is the canonical wire spec plus the five clients generated and hand-maintained against it (Rust, Kotlin, Swift, TypeScript, Go). It accumulates two kinds of latent work that drift out of sync with reality if nobody tends them:
+`microsoft/agent-host-protocol` (AHP) is the canonical wire spec plus the six clients generated and hand-maintained against it (TypeScript, Rust, Kotlin, Swift, Go, .NET). It accumulates two kinds of latent work that drift out of sync with reality if nobody tends them:
 
 - **Promised-but-untracked follow-ups.** Merged PRs routinely defer work — an "out of scope" section, a "follow-up in a future PR" note, a deferred review thread, a `TODO` / "Known … gap" left in `types/`, a client whose hand-written surface wasn't updated to match a spec change. Some of that becomes a tracking issue; some silently doesn't.
 - **Stale or blocked open issues.** Issues filed weeks ago may already be done, may have been obsoleted by a later spec change, or may be waiting on a dependency that hasn't landed (a versioning decision, an unresolved design question, or an open proposal under `docs/proposals/`).

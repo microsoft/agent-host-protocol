@@ -1,4 +1,5 @@
 ---
+name: session-metadata-migration
 description: >-
   Migrate code that talks to or implements the Agent Host Protocol to the
   flattened SessionState model. Use when asked to upgrade an AHP
