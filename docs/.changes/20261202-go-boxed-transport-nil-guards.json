@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Guard nil receiver and nil inner transport in Go `BoxedTransport` (`Send`, `Recv`, `Close`) instead of panicking with a nil-pointer dereference.",
+  "targets": ["go"]
+}

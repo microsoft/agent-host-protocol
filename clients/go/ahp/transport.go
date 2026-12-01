@@ -160,6 +160,9 @@ func NewBoxedTransport(t Transport) *BoxedTransport {
 // Send forwards to the underlying transport, serializing concurrent
 // writes through an internal mutex.
 func (b *BoxedTransport) Send(ctx context.Context, m TransportMessage) error {
+	if b == nil || b.inner == nil {
+		return &TransportError{Kind: "closed", Err: ErrClosed}
+	}
 	b.writerMu.Lock()
 	defer b.writerMu.Unlock()
 	return b.inner.Send(ctx, m)
@@ -167,10 +170,16 @@ func (b *BoxedTransport) Send(ctx context.Context, m TransportMessage) error {
 
 // Recv forwards to the underlying transport.
 func (b *BoxedTransport) Recv(ctx context.Context) (TransportMessage, error) {
+	if b == nil || b.inner == nil {
+		return TransportMessage{}, &TransportError{Kind: "closed", Err: ErrClosed}
+	}
 	return b.inner.Recv(ctx)
 }
 
 // Close forwards to the underlying transport.
 func (b *BoxedTransport) Close(ctx context.Context) error {
+	if b == nil || b.inner == nil {
+		return nil
+	}
 	return b.inner.Close(ctx)
 }
