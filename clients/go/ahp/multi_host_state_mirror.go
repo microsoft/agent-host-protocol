@@ -266,6 +266,9 @@ func (m *MultiHostStateMirror) DropResource(hostID string, uri ahptypes.URI) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	k := HostedResourceKey{hostID, uri}
+	if uri == ahptypes.RootResourceURI {
+		delete(m.roots, hostID)
+	}
 	if uri == "ahp-automations://" {
 		delete(m.automationCat, hostID)
 		for key := range m.automation {

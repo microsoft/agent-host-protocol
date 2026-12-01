@@ -4,7 +4,9 @@ use ahp::{Transport, TransportError, TransportMessage};
 use futures_util::{SinkExt, StreamExt};
 use thiserror::Error;
 use tokio::net::TcpStream;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::{
+    error::ProtocolError, protocol::frame::coding::CloseCode, Error as WsError, Message,
+};
 use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 use url::Url;
 
@@ -95,7 +97,18 @@ impl Transport for WebSocketTransport {
                 Some(Ok(Message::Binary(b))) => {
                     return Ok(Some(TransportMessage::Binary(b.into())))
                 }
-                Some(Ok(Message::Close(_))) => return Ok(None),
+                Some(Ok(Message::Close(frame))) => match frame {
+                    None => return Ok(None),
+                    Some(cf) if matches!(cf.code, CloseCode::Normal | CloseCode::Away) => {
+                        return Ok(None)
+                    }
+                    Some(cf) => {
+                        return Err(TransportError::Io(format!(
+                            "websocket closed abnormally (code={:?}, reason={})",
+                            cf.code, cf.reason
+                        )))
+                    }
+                },
                 // Ping, Pong, Frame: keep looping, tungstenite handles protocol-level response.
                 Some(Ok(_)) => continue,
             }
@@ -103,9 +116,132 @@ impl Transport for WebSocketTransport {
     }
 
     async fn close(&mut self) -> Result<(), TransportError> {
-        self.inner
-            .close(None)
+        match self.inner.close(None).await {
+            Ok(())
+            | Err(
+                WsError::ConnectionClosed
+                | WsError::AlreadyClosed
+                | WsError::Protocol(ProtocolError::SendAfterClosing),
+            ) => Ok(()),
+            Err(e) => Err(TransportError::Io(e.to_string())),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::net::TcpListener;
+    use tokio_tungstenite::accept_async;
+    use tokio_tungstenite::tungstenite::protocol::CloseFrame;
+
+    async fn spawn_ws_server<F, Fut>(handler: F) -> String
+    where
+        F: FnOnce(WebSocketStream<TcpStream>) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = ()> + Send + 'static,
+    {
+        let listener = TcpListener::bind("127.0.0.1:0")
             .await
-            .map_err(|e| TransportError::Io(e.to_string()))
+            .expect("bind loopback listener");
+        let addr = listener.local_addr().expect("listener local_addr");
+        tokio::spawn(async move {
+            if let Ok((stream, _)) = listener.accept().await {
+                if let Ok(ws) = accept_async(stream).await {
+                    handler(ws).await;
+                }
+            }
+        });
+        format!("ws://{addr}")
+    }
+
+    #[tokio::test]
+    async fn connect_rejects_invalid_url_early() {
+        let err = WebSocketTransport::connect("not a valid url")
+            .await
+            .err()
+            .expect("expected InvalidUrl error");
+        assert!(matches!(err, WebSocketTransportError::InvalidUrl(_)));
+    }
+
+    #[tokio::test]
+    async fn text_and_binary_round_trip_and_clean_close() {
+        let url = spawn_ws_server(|mut ws| async move {
+            for _ in 0..2 {
+                if let Some(Ok(msg)) = ws.next().await {
+                    let _ = ws.send(msg).await;
+                }
+            }
+            let _ = ws
+                .close(Some(CloseFrame {
+                    code: CloseCode::Normal,
+                    reason: "bye".into(),
+                }))
+                .await;
+        })
+        .await;
+
+        let mut tr = WebSocketTransport::connect(&url)
+            .await
+            .expect("connect to loopback server");
+
+        tr.send(TransportMessage::Text(r#"{"jsonrpc":"2.0"}"#.into()))
+            .await
+            .expect("send text");
+        let got = tr.recv().await.expect("recv text");
+        assert!(matches!(got, Some(TransportMessage::Text(ref s)) if s == r#"{"jsonrpc":"2.0"}"#));
+
+        tr.send(TransportMessage::Binary(vec![1, 2, 3]))
+            .await
+            .expect("send binary");
+        let got = tr.recv().await.expect("recv binary");
+        assert!(matches!(got, Some(TransportMessage::Binary(ref b)) if b == &[1, 2, 3]));
+
+        assert!(tr.recv().await.expect("clean close").is_none());
+        // Closing after remote close is idempotent.
+        tr.close().await.expect("close after remote close");
+        tr.close().await.expect("second close is idempotent");
+    }
+
+    #[tokio::test]
+    async fn abnormal_close_returns_transport_error() {
+        let url = spawn_ws_server(|mut ws| async move {
+            let _ = ws
+                .close(Some(CloseFrame {
+                    code: CloseCode::Error,
+                    reason: "server exploded".into(),
+                }))
+                .await;
+        })
+        .await;
+
+        let mut tr = WebSocketTransport::connect(&url)
+            .await
+            .expect("connect to loopback server");
+
+        let err = tr
+            .recv()
+            .await
+            .expect_err("abnormal close must surface as TransportError");
+        assert!(
+            matches!(
+                &err,
+                TransportError::Io(msg) if msg.contains("Error") && msg.contains("server exploded")
+            ),
+            "expected TransportError::Io with close code and reason, got {err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn local_close_is_idempotent() {
+        let url =
+            spawn_ws_server(|mut ws| async move { while let Some(Ok(_)) = ws.next().await {} })
+                .await;
+
+        let mut tr = WebSocketTransport::connect(&url)
+            .await
+            .expect("connect to loopback server");
+
+        tr.close().await.expect("first close");
+        tr.close().await.expect("second close");
     }
 }

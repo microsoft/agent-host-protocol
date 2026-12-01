@@ -1,9 +1,15 @@
 //! Host-aware reducer façade for multi-host consumers.
 //!
 //! Wraps the existing pure reducers:
+//! [`apply_action_to_annotations`](crate::reducers::apply_action_to_annotations),
 //! [`apply_action_to_automation`](crate::reducers::apply_action_to_automation),
 //! [`apply_action_to_automation_run`](crate::reducers::apply_action_to_automation_run),
+//! [`apply_action_to_canvas`](crate::reducers::apply_action_to_canvas),
+//! [`apply_action_to_changeset`](crate::reducers::apply_action_to_changeset),
+//! [`apply_action_to_chat`](crate::reducers::apply_action_to_chat),
+//! [`apply_action_to_resource_watch`](crate::reducers::apply_action_to_resource_watch),
 //! [`apply_action_to_root`](crate::reducers::apply_action_to_root),
+//! [`apply_action_to_search`](crate::reducers::apply_action_to_search),
 //! [`apply_action_to_session`](crate::reducers::apply_action_to_session),
 //! and [`apply_action_to_terminal`](crate::reducers::apply_action_to_terminal).
 //! It applies them the way a single-host consumer would, but keys state by
@@ -16,11 +22,15 @@
 //! [`tokio::sync::broadcast`]-backed and **drop envelopes on slow
 //! consumers** once their buffer fills:
 //!
-//! - [`crate::hosts::MultiHostClient::events`] — the cross-host fan-in.
+//! - [`crate::hosts::MultiHostClient::events`] — the cross-host fan-in
+//!   (detect local lag via
+//!   [`crate::hosts::HostSubscriptionStream::recv_loss_aware`] and runtime
+//!   upstream lag via [`crate::hosts::HostEvent::EventsLagged`]).
 //! - [`crate::Client::subscribe`] /
 //!   [`crate::Client::attach_subscription`] — the per-channel
-//!   [`crate::SessionSubscription`] (lag is reported via
-//!   [`crate::SubscriptionEvent`] but envelopes are still dropped).
+//!   [`crate::SessionSubscription`] (detect local lag via
+//!   [`crate::SessionSubscription::recv_loss_aware`], or
+//!   [`crate::ClientEventStream::recv_loss_aware`] on [`crate::Client::events`]).
 //!
 //! Neither survives a reconnect's replayed envelopes the way the Swift
 //! SDK's per-channel `events(host:uri:)` does. A dropped envelope (or
@@ -46,9 +56,10 @@ use ahp_types::state::{
 
 use crate::hosts::{HostId, HostSubscriptionEvent};
 use crate::reducers::{
-    apply_action_to_automation, apply_action_to_automation_run, apply_action_to_canvas,
-    apply_action_to_chat, apply_action_to_root, apply_action_to_search, apply_action_to_session,
-    apply_action_to_terminal,
+    apply_action_to_annotations, apply_action_to_automation, apply_action_to_automation_run,
+    apply_action_to_canvas, apply_action_to_changeset, apply_action_to_chat,
+    apply_action_to_resource_watch, apply_action_to_root, apply_action_to_search,
+    apply_action_to_session, apply_action_to_terminal,
 };
 use crate::SubscriptionEvent;
 
@@ -233,6 +244,18 @@ impl MultiHostStateMirror {
             apply_action_to_terminal(terminal, &envelope.action);
             return;
         }
+        if let Some(changeset) = self.changesets.get_mut(&key) {
+            apply_action_to_changeset(changeset, &envelope.action);
+            return;
+        }
+        if let Some(annotations) = self.annotations.get_mut(&key) {
+            apply_action_to_annotations(annotations, &envelope.action);
+            return;
+        }
+        if let Some(watch) = self.resource_watches.get_mut(&key) {
+            apply_action_to_resource_watch(watch, &envelope.action);
+            return;
+        }
         if let Some(search) = self.searches.get_mut(&key) {
             apply_action_to_search(search, &envelope.action);
             return;
@@ -240,9 +263,6 @@ impl MultiHostStateMirror {
         if let Some(run) = self.automation_runs.get_mut(&key) {
             apply_action_to_automation_run(run, &envelope.action);
         }
-        // Changesets are seeded by `apply_snapshot` only — there's no
-        // changeset reducer in the SDK today (matching the Swift
-        // mirror's behavior). Fall through silently.
     }
 
     /// Seed the mirror from a [`Snapshot`](ahp_types::state::Snapshot)

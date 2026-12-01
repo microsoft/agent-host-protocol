@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Go `hosts.MultiHostClient` reconnect backoff overflow, `DisabledReconnectPolicy` and `ResetOnSuccess: false` enforcement, and dropped notifications emitted during `initialize`.",
+  "targets": ["go"]
+}

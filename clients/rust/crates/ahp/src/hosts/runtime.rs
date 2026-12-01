@@ -19,7 +19,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, Notify};
 use tokio::task::JoinHandle;
 
 use crate::reducers::{apply_action_to_root, ReduceOutcome};
-use crate::{Client, ClientError, ClientEvent, DispatchHandle, SubscriptionEvent};
+use crate::{Client, ClientError, ClientEvent, DispatchHandle, StreamReceive, SubscriptionEvent};
 
 use super::types::{
     HostConfig, HostError, HostEvent, HostInternal, HostShared, HostState, HostSubscriptionEvent,
@@ -65,6 +65,7 @@ impl HostHandleTx {
     /// it — this avoids a race where shutdown is called before the
     /// supervisor's first `select!` has registered as a waiter.
     pub(super) async fn shutdown(self) {
+        self.shared.lock().await.shut_down = true;
         self.shutdown_signal.notify_one();
         drop(self.cmd_tx);
         let _ = self.join.await;
@@ -107,6 +108,7 @@ pub(super) fn spawn(
         session_summaries: BTreeMap::new(),
         generation: 0,
         current_client: None,
+        shut_down: false,
     };
     let shared = HostShared::new(initial);
     let shutdown_signal = Arc::new(Notify::new());
@@ -121,7 +123,11 @@ pub(super) fn spawn(
         host_events,
         shutdown_signal: shutdown_signal.clone(),
     };
-    let join = tokio::spawn(runtime.run());
+    let runtime_shared = shared.clone();
+    let join = tokio::spawn(async move {
+        runtime.run().await;
+        runtime_shared.lock().await.shut_down = true;
+    });
 
     HostHandleTx {
         cmd_tx,
@@ -482,11 +488,25 @@ impl HostRuntime {
         loop {
             tokio::select! {
                 _ = self.shutdown_signal.notified() => return InnerOutcome::Shutdown,
-                ev = events.recv() => match ev {
-                    Some(event) => {
+                ev = events.recv_loss_aware() => match ev {
+                    StreamReceive::Event(event) => {
                         self.handle_event(event).await;
                     }
-                    None => return InnerOutcome::Disconnected,
+                    StreamReceive::Lagged { skipped } => {
+                        let generation = self.shared.lock().await.generation;
+                        tracing::warn!(
+                            host_id = %self.config.id,
+                            generation,
+                            skipped,
+                            "host runtime lagged on underlying client event stream"
+                        );
+                        let _ = self.host_events.send(HostEvent::EventsLagged {
+                            host_id: self.config.id.clone(),
+                            generation,
+                            skipped,
+                        });
+                    }
+                    StreamReceive::Closed => return InnerOutcome::Disconnected,
                 },
                 cmd = self.cmd_rx.recv() => match cmd {
                     None => return InnerOutcome::Shutdown,

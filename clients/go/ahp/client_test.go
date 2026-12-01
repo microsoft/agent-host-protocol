@@ -763,3 +763,127 @@ func TestShutdownIsIdempotent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestSubscriptionAndEventStreamCloseUnregisters(t *testing.T) {
+	clientSide, _ := newMemTransportPair()
+	ctx := context.Background()
+	client, err := Connect(ctx, clientSide, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer client.Shutdown(ctx)
+
+	const uri = "ahp-session:/leak-check"
+	sub1 := client.AttachSubscription(uri)
+	sub2 := client.AttachSubscription(uri)
+	stream1 := client.Events()
+	stream2 := client.Events()
+
+	sub1.Close()
+	sub1.Close() // idempotent
+	stream1.Close()
+	stream1.Close() // idempotent
+
+	client.subscriptionsMu.Lock()
+	gotSubs := len(client.subscriptions[uri])
+	gotListeners := len(client.eventListeners)
+	client.subscriptionsMu.Unlock()
+	if gotSubs != 1 {
+		t.Fatalf("subscriptions[%q] len = %d, want 1", uri, gotSubs)
+	}
+	if gotListeners != 1 {
+		t.Fatalf("eventListeners len = %d, want 1", gotListeners)
+	}
+
+	sub2.Close()
+	stream2.Close()
+
+	client.subscriptionsMu.Lock()
+	_, uriExists := client.subscriptions[uri]
+	gotListeners = len(client.eventListeners)
+	client.subscriptionsMu.Unlock()
+	if uriExists {
+		t.Fatalf("subscriptions[%q] still present after closing last subscription", uri)
+	}
+	if gotListeners != 0 {
+		t.Fatalf("eventListeners len = %d, want 0", gotListeners)
+	}
+}
+
+func TestAttachSubscriptionAndEventsAfterShutdownReturnClosed(t *testing.T) {
+	clientSide, _ := newMemTransportPair()
+	ctx := context.Background()
+	client, err := Connect(ctx, clientSide, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if err := client.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	sub := client.AttachSubscription("ahp-session:/after-shutdown")
+	if _, ok := <-sub.Events(); ok {
+		t.Fatal("expected closed channel from AttachSubscription after Shutdown")
+	}
+
+	stream := client.Events()
+	if _, ok := <-stream.Events(); ok {
+		t.Fatal("expected closed channel from Events after Shutdown")
+	}
+
+	client.subscriptionsMu.Lock()
+	defer client.subscriptionsMu.Unlock()
+	if len(client.subscriptions) != 0 {
+		t.Fatalf("subscriptions len = %d, want 0 after Shutdown", len(client.subscriptions))
+	}
+	if len(client.eventListeners) != 0 {
+		t.Fatalf("eventListeners len = %d, want 0 after Shutdown", len(client.eventListeners))
+	}
+}
+
+func TestClientShutdownDeterministicallyReturnsErrShutdown(t *testing.T) {
+	clientSide, _ := newMemTransportPair()
+	ctx := context.Background()
+	client, err := Connect(ctx, clientSide, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+
+	const n = 16
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		go func() {
+			errs <- client.Ping(ctx)
+		}()
+	}
+
+	// Wait until all requests are registered in pending before shutting down.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		client.pendingMu.Lock()
+		pendingCount := len(client.pending)
+		client.pendingMu.Unlock()
+		if pendingCount == n {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %d pending requests (got %d)", n, pendingCount)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	if err := client.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	for i := 0; i < n; i++ {
+		select {
+		case err := <-errs:
+			if !errors.Is(err, ErrShutdown) {
+				t.Fatalf("in-flight request %d returned %v (%T), want ErrShutdown", i, err, err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for in-flight request %d after Shutdown", i)
+		}
+	}
+}

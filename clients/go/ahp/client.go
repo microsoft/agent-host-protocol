@@ -99,6 +99,7 @@ type Subscription struct {
 	events  chan SubscriptionEvent
 	closeMu sync.Mutex
 	closed  bool
+	onClose func()
 }
 
 // URI returns the channel URI this subscription is bound to.
@@ -113,12 +114,18 @@ func (s *Subscription) Events() <-chan SubscriptionEvent { return s.events }
 // Safe to call multiple times.
 func (s *Subscription) Close() {
 	s.closeMu.Lock()
-	defer s.closeMu.Unlock()
 	if s.closed {
+		s.closeMu.Unlock()
 		return
 	}
 	s.closed = true
+	onClose := s.onClose
+	s.onClose = nil
 	close(s.events)
+	s.closeMu.Unlock()
+	if onClose != nil {
+		onClose()
+	}
 }
 
 func (s *Subscription) trySend(ev SubscriptionEvent) {
@@ -164,6 +171,7 @@ type EventStream struct {
 	events  chan ClientEvent
 	closeMu sync.Mutex
 	closed  bool
+	onClose func()
 }
 
 // Events returns a receive-only channel of every [ClientEvent].
@@ -172,12 +180,18 @@ func (s *EventStream) Events() <-chan ClientEvent { return s.events }
 // Close stops the stream. Safe to call multiple times.
 func (s *EventStream) Close() {
 	s.closeMu.Lock()
-	defer s.closeMu.Unlock()
 	if s.closed {
+		s.closeMu.Unlock()
 		return
 	}
 	s.closed = true
+	onClose := s.onClose
+	s.onClose = nil
 	close(s.events)
+	s.closeMu.Unlock()
+	if onClose != nil {
+		onClose()
+	}
 }
 
 func (s *EventStream) trySend(ev ClientEvent) {
@@ -328,17 +342,10 @@ func (c *Client) shutdownWithError(err error) {
 		_ = c.transport.Close(closeCtx)
 		cancel()
 
-		// Fail every in-flight request.
-		failErr := &ahptypes.JsonRpcError{Code: -32000, Message: "client shut down"}
-		if err != nil {
-			failErr.Message = fmt.Sprintf("client shut down: %v", err)
-		}
+		// Fail every in-flight request deterministically with ErrShutdown
+		// by closing its result channel without sending a synthetic RPC error.
 		c.pendingMu.Lock()
 		for id, ch := range c.pending {
-			select {
-			case ch <- pendingResult{err: failErr}:
-			default:
-			}
 			close(ch)
 			delete(c.pending, id)
 		}
@@ -651,6 +658,12 @@ func (c *Client) Request(ctx context.Context, method string, params any, out any
 	resultCh := make(chan pendingResult, 1)
 
 	c.pendingMu.Lock()
+	select {
+	case <-c.done:
+		c.pendingMu.Unlock()
+		return ErrShutdown
+	default:
+	}
 	c.pending[id] = resultCh
 	c.pendingMu.Unlock()
 
@@ -677,7 +690,10 @@ func (c *Client) Request(ctx context.Context, method string, params any, out any
 	}
 
 	select {
-	case r := <-resultCh:
+	case r, ok := <-resultCh:
+		if !ok {
+			return ErrShutdown
+		}
 		if r.err != nil {
 			return &RPCError{Code: r.err.Code, Message: r.err.Message, Data: r.err.Data}
 		}
@@ -829,11 +845,41 @@ func (c *Client) SubscribeWithDelivery(ctx context.Context, uri string, delivery
 // sending a `subscribe` request. Useful when uri was included in
 // `initialSubscriptions` during [Client.Initialize].
 func (c *Client) AttachSubscription(uri string) *Subscription {
+	sub := &Subscription{uri: uri, events: make(chan SubscriptionEvent, c.cfg.SubscriptionBuffer)}
+	c.subscriptionsMu.Lock()
+	select {
+	case <-c.done:
+		c.subscriptionsMu.Unlock()
+		sub.Close()
+		return sub
+	default:
+	}
+	sub.onClose = func() {
+		c.removeSubscription(uri, sub)
+	}
+	c.subscriptions[uri] = append(c.subscriptions[uri], sub)
+	c.subscriptionsMu.Unlock()
+	return sub
+}
+
+func (c *Client) removeSubscription(uri string, target *Subscription) {
 	c.subscriptionsMu.Lock()
 	defer c.subscriptionsMu.Unlock()
-	sub := &Subscription{uri: uri, events: make(chan SubscriptionEvent, c.cfg.SubscriptionBuffer)}
-	c.subscriptions[uri] = append(c.subscriptions[uri], sub)
-	return sub
+	list := c.subscriptions[uri]
+	for i, s := range list {
+		if s == target {
+			last := len(list) - 1
+			list[i] = list[last]
+			list[last] = nil
+			list = list[:last]
+			if len(list) == 0 {
+				delete(c.subscriptions, uri)
+			} else {
+				c.subscriptions[uri] = list
+			}
+			return
+		}
+	}
 }
 
 // Unsubscribe sends an `unsubscribe` notification and drops every
@@ -1003,9 +1049,33 @@ func (c *Client) SessionConfigCompletions(ctx context.Context, params ahptypes.S
 // inbound event from this client, tagged with the channel URI it was
 // scoped to. Multiple streams may exist concurrently.
 func (c *Client) Events() *EventStream {
+	s := &EventStream{events: make(chan ClientEvent, c.cfg.SubscriptionBuffer)}
+	c.subscriptionsMu.Lock()
+	select {
+	case <-c.done:
+		c.subscriptionsMu.Unlock()
+		s.Close()
+		return s
+	default:
+	}
+	s.onClose = func() {
+		c.removeEventListener(s)
+	}
+	c.eventListeners = append(c.eventListeners, s)
+	c.subscriptionsMu.Unlock()
+	return s
+}
+
+func (c *Client) removeEventListener(target *EventStream) {
 	c.subscriptionsMu.Lock()
 	defer c.subscriptionsMu.Unlock()
-	s := &EventStream{events: make(chan ClientEvent, c.cfg.SubscriptionBuffer)}
-	c.eventListeners = append(c.eventListeners, s)
-	return s
+	for i, l := range c.eventListeners {
+		if l == target {
+			last := len(c.eventListeners) - 1
+			c.eventListeners[i] = c.eventListeners[last]
+			c.eventListeners[last] = nil
+			c.eventListeners = c.eventListeners[:last]
+			return
+		}
+	}
 }

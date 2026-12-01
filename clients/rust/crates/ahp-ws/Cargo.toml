@@ -48,3 +48,6 @@ url = "2"
 # resolve, which tokio-tungstenite's rustls connector relies on — without a
 # provider the first `wss://` dial panics.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["net", "rt", "macros", "time"] }

@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Complete `unsubscribe` cleanup before rejecting `ready` on failed `ManagedSubscriptionManager` subscribes, guard teardown and pump paths against rejected `unsubscribe`/stream errors, and always close `entry.source` on disposal.",
+  "targets": ["typescript"]
+}

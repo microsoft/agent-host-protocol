@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -109,6 +110,10 @@ type ReconnectPolicy struct {
 	// reconnect succeeds, so a later drop starts fresh from
 	// InitialBackoff.
 	ResetOnSuccess bool
+
+	// disabled distinguishes an explicit DisabledReconnectPolicy() from
+	// an unset zero-value ReconnectPolicy{}.
+	disabled bool
 }
 
 // DefaultReconnectPolicy returns a reasonable exponential backoff:
@@ -126,31 +131,57 @@ func DefaultReconnectPolicy() ReconnectPolicy {
 // DisabledReconnectPolicy returns a policy that does not attempt to
 // reconnect after a drop.
 func DisabledReconnectPolicy() ReconnectPolicy {
-	return ReconnectPolicy{MaxAttempts: 0, InitialBackoff: 0}
+	return ReconnectPolicy{disabled: true}
 }
 
 // IsDisabled reports whether reconnection is disabled.
 func (p ReconnectPolicy) IsDisabled() bool {
-	return p.InitialBackoff <= 0
+	return p.disabled || p.InitialBackoff <= 0
 }
 
 func (p ReconnectPolicy) backoffFor(attempt uint32) time.Duration {
 	if p.IsDisabled() {
 		return 0
 	}
+	limit := p.MaxBackoff
+	if limit <= 0 {
+		limit = math.MaxInt64
+	}
+	if p.InitialBackoff >= limit {
+		return limit
+	}
+	mult := p.BackoffMultiplier
+	if mult <= 0 || math.IsNaN(mult) {
+		mult = 1
+	}
+	if math.IsInf(mult, 1) {
+		if attempt > 1 {
+			return limit
+		}
+		return p.InitialBackoff
+	}
 	b := float64(p.InitialBackoff)
+	limitF := float64(limit)
 	for i := uint32(1); i < attempt; i++ {
-		mult := p.BackoffMultiplier
-		if mult <= 0 {
-			mult = 1
+		if mult == 1 {
+			break
 		}
 		b *= mult
+		if math.IsInf(b, 1) || b >= limitF {
+			return limit
+		}
+		if b < 1 {
+			return 0
+		}
 	}
-	cap := time.Duration(b)
-	if p.MaxBackoff > 0 && cap > p.MaxBackoff {
-		cap = p.MaxBackoff
+	if b >= float64(math.MaxInt64) {
+		return limit
 	}
-	return cap
+	d := time.Duration(b)
+	if d > limit {
+		return limit
+	}
+	return d
 }
 
 // HostConfig is everything [MultiHostClient.AddHost] needs to open
@@ -566,8 +597,14 @@ func (m *MultiHostClient) openHost(ctx context.Context, hs *hostState) error {
 		return fmt.Errorf("hosts: connect: %w", err)
 	}
 
+	// Attach the event stream before Initialize so notifications pushed
+	// right after initialSubscriptions are processed are buffered rather
+	// than dropped before pumpEvents starts.
+	stream := client.Events()
+
 	result, err := client.Initialize(ctx, hs.clientID, hs.cfg.ProtocolVersions, hs.cfg.InitialSubscriptions)
 	if err != nil {
+		stream.Close()
 		_ = client.Shutdown(ctx)
 		return fmt.Errorf("hosts: initialize: %w", err)
 	}
@@ -579,17 +616,16 @@ func (m *MultiHostClient) openHost(ctx context.Context, hs *hostState) error {
 	hs.generation++
 	hs.mu.Unlock()
 
-	m.setHostState(hs, HostState{Kind: HostStateConnected})
-
 	// Fan inbound events out to subscribers.
-	go m.pumpEvents(hs, client)
+	go m.pumpEvents(hs, stream)
+
+	m.setHostState(hs, HostState{Kind: HostStateConnected})
 	return nil
 }
 
 // pumpEvents drains the per-host [ahp.Client.Events] stream and
 // re-emits each event tagged with the host id.
-func (m *MultiHostClient) pumpEvents(hs *hostState, client *ahp.Client) {
-	stream := client.Events()
+func (m *MultiHostClient) pumpEvents(hs *hostState, stream *ahp.EventStream) {
 	defer stream.Close()
 	for ev := range stream.Events() {
 		m.subMu.Lock()
@@ -611,6 +647,7 @@ func (m *MultiHostClient) supervise(ctx context.Context, hs *hostState) {
 	defer hs.supervised.Done()
 	policy := hs.cfg.ReconnectPolicy
 
+	var attempt uint32
 	for {
 		hs.mu.RLock()
 		client := hs.client
@@ -643,8 +680,14 @@ func (m *MultiHostClient) supervise(ctx context.Context, hs *hostState) {
 		_ = client.Shutdown(shutdownCtx)
 		shutdownCancel()
 
-		var attempt uint32 = 1
 		for {
+			if attempt < math.MaxUint32 {
+				attempt++
+			}
+			if policy.MaxAttempts > 0 && attempt > policy.MaxAttempts {
+				m.setHostState(hs, HostState{Kind: HostStateFailed, Err: fmt.Errorf("hosts: exceeded %d reconnect attempts", policy.MaxAttempts)})
+				return
+			}
 			m.setHostState(hs, HostState{Kind: HostStateReconnecting, Attempt: attempt})
 			delay := policy.backoffFor(attempt)
 			select {
@@ -658,11 +701,6 @@ func (m *MultiHostClient) supervise(ctx context.Context, hs *hostState) {
 					attempt = 0
 				}
 				break
-			}
-			attempt++
-			if policy.MaxAttempts > 0 && attempt > policy.MaxAttempts {
-				m.setHostState(hs, HostState{Kind: HostStateFailed, Err: fmt.Errorf("hosts: exceeded %d reconnect attempts", policy.MaxAttempts)})
-				return
 			}
 		}
 	}
