@@ -140,4 +140,25 @@ public sealed class ApiQualityTests
         Assert.Equal(1, snapshot.ClientConfig!.SubscriptionBufferCapacity);
         Assert.Same(timeProvider, snapshot.ClientConfig.TimeProvider);
     }
+
+    [Theory]
+    [InlineData("123")]
+    [InlineData("true")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public void WireEnumConverter_RejectsNonStringTokensWithJsonException(string json)
+    {
+        Assert.Throws<JsonException>(() =>
+            SystemTextJsonAhpSerializer.Default.Deserialize<TurnState>(json));
+    }
+
+    [Fact]
+    public void SystemTextJsonAhpSerializer_MessageHelpersRejectNull()
+    {
+        Assert.Throws<ArgumentNullException>(() =>
+            SystemTextJsonAhpSerializer.Default.DecodeMessage(null!));
+        Assert.Throws<ArgumentNullException>(() =>
+            SystemTextJsonAhpSerializer.Default.EncodeMessage(null!));
+    }
 }

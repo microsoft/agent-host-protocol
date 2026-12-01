@@ -62,6 +62,11 @@ public sealed class WireEnumConverter<
     /// <inheritdoc />
     public override T Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
+        if (reader.TokenType != JsonTokenType.String)
+        {
+            throw new JsonException($"Expected string for {typeof(T).Name}, got {reader.TokenType}");
+        }
+
         string? wire = reader.GetString();
         if (wire is not null && s_fromWire.TryGetValue(wire, out T value))
         {

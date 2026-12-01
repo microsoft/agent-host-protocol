@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Throw JsonException instead of InvalidOperationException when .NET WireEnumConverter<T>.Read encounters a non-string JSON token, and guard SystemTextJsonAhpSerializer.DecodeMessage and EncodeMessage against null arguments.",
+  "targets": ["dotnet"]
+}

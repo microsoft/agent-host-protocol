@@ -128,14 +128,20 @@ public sealed class SystemTextJsonAhpSerializer : IAhpSerializer
         ?? throw new JsonException($"Deserialized null for {typeof(T).Name}");
 
     /// <inheritdoc />
-    public JsonRpcMessage DecodeMessage(TransportMessage message) =>
-        message.Frame == TransportFrame.Text
+    public JsonRpcMessage DecodeMessage(TransportMessage message)
+    {
+        Guard.ThrowIfNull(message, nameof(message));
+        return message.Frame == TransportFrame.Text
             ? Deserialize<JsonRpcMessage>(message.Text ?? string.Empty)
             : Deserialize<JsonRpcMessage>(message.Binary.Span);
+    }
 
     /// <inheritdoc />
-    public TransportMessage EncodeMessage(JsonRpcMessage message) =>
-        TransportMessage.FromText(Serialize(message));
+    public TransportMessage EncodeMessage(JsonRpcMessage message)
+    {
+        Guard.ThrowIfNull(message, nameof(message));
+        return TransportMessage.FromText(Serialize(message));
+    }
 
     private JsonTypeInfo<T> GetTypeInfo<T>() =>
         GetTypeInfo(typeof(T)) as JsonTypeInfo<T>
