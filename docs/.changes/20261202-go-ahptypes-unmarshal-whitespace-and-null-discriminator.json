@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Trim surrounding JSON whitespace in Go StringOrMarkdown.UnmarshalJSON and reject null discriminator values in readDiscriminator instead of decoding them as empty strings.",
+  "targets": ["go"]
+}

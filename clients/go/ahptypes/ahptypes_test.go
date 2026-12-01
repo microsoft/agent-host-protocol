@@ -234,6 +234,35 @@ func TestStringOrMarkdownPlainAndObject(t *testing.T) {
 	}
 }
 
+func TestStringOrMarkdownUnmarshalJSONWithWhitespace(t *testing.T) {
+	var plain StringOrMarkdown
+	if err := plain.UnmarshalJSON([]byte(" \n\t\"hello\" \n")); err != nil {
+		t.Fatalf("unmarshal padded string: %v", err)
+	}
+	if plain.Plain == nil || *plain.Plain != "hello" || plain.Markdown != nil {
+		t.Fatalf("unexpected padded plain value: %+v", plain)
+	}
+
+	var nul StringOrMarkdown
+	if err := nul.UnmarshalJSON([]byte("  null  ")); err != nil {
+		t.Fatalf("unmarshal padded null: %v", err)
+	}
+	if nul.Plain != nil || nul.Markdown != nil {
+		t.Fatalf("expected zero value for padded null, got %+v", nul)
+	}
+}
+
+func TestReadDiscriminatorRejectsNull(t *testing.T) {
+	if _, _, err := readDiscriminator([]byte(`{"type":null}`), "type"); err == nil {
+		t.Fatal("expected error for null discriminator value")
+	}
+
+	var action StateAction
+	if err := json.Unmarshal([]byte(`{"type":null}`), &action); err == nil {
+		t.Fatal("expected StateAction unmarshal to reject null type discriminator")
+	}
+}
+
 // TestJsonRpcMessageVariants exercises the JsonRpcMessage discriminator.
 func TestJsonRpcMessageVariants(t *testing.T) {
 	for _, tc := range []struct {
