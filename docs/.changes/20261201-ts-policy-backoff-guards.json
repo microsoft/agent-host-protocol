@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Fixed `backoffDelayForAttempt` and `delayWithJitter` in the TypeScript client to prevent `NaN` results (such as `0 * Infinity` on large attempts) and negative delays.",
+  "targets": [
+    "typescript"
+  ]
+}

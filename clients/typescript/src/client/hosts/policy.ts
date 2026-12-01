@@ -27,17 +27,21 @@ export type Backoff =
 
 /** Compute the delay before the `attempt`-th retry (1-based), in milliseconds. */
 export function backoffDelayForAttempt(backoff: Backoff, attempt: number): number {
-  const safeAttempt = Math.max(1, Math.floor(attempt));
+  const safeAttempt = Number.isNaN(attempt) ? 1 : Math.max(1, Math.floor(attempt));
   switch (backoff.kind) {
     case 'immediate':
       return 0;
     case 'constant':
-      return Math.max(0, backoff.delayMs);
+      return Number.isFinite(backoff.delayMs) ? Math.max(0, backoff.delayMs) : 0;
     case 'exponential': {
-      const multiplier = Math.max(1, backoff.multiplier);
+      const initialMs = Number.isFinite(backoff.initialMs) ? Math.max(0, backoff.initialMs) : 0;
+      const maxMs = Number.isFinite(backoff.maxMs) ? Math.max(0, backoff.maxMs) : initialMs;
+      if (initialMs === 0 || maxMs === 0) return 0;
+      const multiplier = Number.isFinite(backoff.multiplier) ? Math.max(1, backoff.multiplier) : 1;
+      if (multiplier === 1) return Math.min(initialMs, maxMs);
       const exp = safeAttempt - 1;
-      const scaled = backoff.initialMs * Math.pow(multiplier, exp);
-      return Math.min(Math.max(0, scaled), backoff.maxMs);
+      const scaled = initialMs * Math.pow(multiplier, exp);
+      return Number.isFinite(scaled) ? Math.min(scaled, maxMs) : maxMs;
     }
   }
 }
@@ -82,9 +86,9 @@ export function delayWithJitter(
   sample: number,
 ): number {
   const base = backoffDelayForAttempt(policy.backoff, attempt);
-  if (policy.jitter <= 0 || base === 0) return base;
+  if (Number.isNaN(policy.jitter) || policy.jitter <= 0 || base === 0) return base;
   const jitter = Math.min(1, Math.max(0, policy.jitter));
-  const clamped = Math.min(1, Math.max(0, sample));
+  const clamped = Number.isNaN(sample) ? 0.5 : Math.min(1, Math.max(0, sample));
   const factor = 1 + (clamped * 2 - 1) * jitter;
   return Math.max(0, base * factor);
 }
