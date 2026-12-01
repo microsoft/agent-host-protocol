@@ -194,6 +194,29 @@ async fn created_directory_is_owner_only_on_unix() {
     );
 }
 
+#[cfg(unix)]
+#[tokio::test]
+async fn created_nested_directories_are_owner_only_on_unix() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let parent = TempDir::new("ahp-cidstore");
+    let intermediate = parent.path().join("nested");
+    let leaf = intermediate.join("deep");
+    let store = FileClientIdStore::new(&leaf);
+    store.store(HostId::new("h"), "value".into()).await.unwrap();
+
+    for path in [&intermediate, &leaf] {
+        let meta = std::fs::metadata(path).expect("created directory exists");
+        let mode = meta.permissions().mode() & 0o777;
+        assert_eq!(
+            mode,
+            0o700,
+            "expected owner-only permissions on newly-created directory {}",
+            path.display()
+        );
+    }
+}
+
 /// Tiny zero-dep tempdir helper so the test file doesn't add a new
 /// workspace dependency. Removes the directory on drop.
 mod tempdir_helper {

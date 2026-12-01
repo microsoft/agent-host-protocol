@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Create Rust `FileClientIdStore` directories with `0o700` mode via `DirBuilderExt::mode` on Unix so newly created store and intermediate directories are owner-only at creation time.",
+  "targets": ["rust"]
+}
