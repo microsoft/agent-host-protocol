@@ -1293,3 +1293,264 @@ where
     }
     panic!("condition did not become true within {timeout_ms} ms");
 }
+
+#[tokio::test]
+async fn disabled_policy_does_not_reconnect_after_established_connection_drops() {
+    let connect_count = Arc::new(AtomicU32::new(0));
+    let drop_tx_slot: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>> =
+        Arc::new(Mutex::new(None));
+    let count_clone = connect_count.clone();
+    let drop_slot_clone = drop_tx_slot.clone();
+
+    let factory = move |_host_id: HostId| {
+        let count = count_clone.clone();
+        let drop_slot = drop_slot_clone.clone();
+        Box::pin(async move {
+            count.fetch_add(1, Ordering::SeqCst);
+            let (client_side, mut server_side) = pair();
+            let (drop_tx, mut drop_rx) = tokio::sync::oneshot::channel();
+            *drop_slot.lock().await = Some(drop_tx);
+            tokio::spawn(async move {
+                let state = FakeHostState::new();
+                loop {
+                    tokio::select! {
+                        _ = &mut drop_rx => return,
+                        frame = server_side.recv() => {
+                            let Ok(Some(frame)) = frame else { return };
+                            let Ok(JsonRpcMessage::Request(req)) = frame.into_parsed() else { continue };
+                            let result = handle_request(&req, &state);
+                            let resp = JsonRpcMessage::SuccessResponse(JsonRpcSuccessResponse {
+                                jsonrpc: JsonRpcVersion::V2,
+                                id: req.id,
+                                result: ahp_types::common::AnyValue::from(result),
+                            });
+                            if server_side.send(TransportMessage::encode(&resp).unwrap()).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                }
+            });
+            Ok(BoxedTransport::new(client_side))
+        })
+            as std::pin::Pin<
+                Box<
+                    dyn std::future::Future<Output = Result<BoxedTransport, TransportError>> + Send,
+                >,
+            >
+    };
+
+    let multi = MultiHostClient::new();
+    let id = HostId::new("once");
+    multi
+        .add_host(
+            HostConfig::new(id.clone(), "Once", factory)
+                .with_reconnect_policy(ReconnectPolicy::disabled()),
+        )
+        .await
+        .unwrap();
+
+    wait_for_state(&multi, &id, |s| s.is_connected(), 2000).await;
+    assert_eq!(connect_count.load(Ordering::SeqCst), 1);
+
+    // Drop the established server connection; with `disabled()` policy the
+    // supervisor must transition directly to `Failed` without reconnecting.
+    let drop_tx = drop_tx_slot.lock().await.take().expect("drop channel");
+    let _ = drop_tx.send(());
+
+    wait_for_state(&multi, &id, |s| matches!(s, HostState::Failed { .. }), 2000).await;
+    assert_eq!(connect_count.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn max_attempts_counts_exact_retries_after_disconnect() {
+    let connect_count = Arc::new(AtomicU32::new(0));
+    let drop_tx_slot: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>> =
+        Arc::new(Mutex::new(None));
+    let count_clone = connect_count.clone();
+    let drop_slot_clone = drop_tx_slot.clone();
+
+    let factory = move |_host_id: HostId| {
+        let count = count_clone.clone();
+        let drop_slot = drop_slot_clone.clone();
+        Box::pin(async move {
+            let n = count.fetch_add(1, Ordering::SeqCst);
+            if n > 0 {
+                return Err(TransportError::Closed);
+            }
+            let (client_side, mut server_side) = pair();
+            let (drop_tx, mut drop_rx) = tokio::sync::oneshot::channel();
+            *drop_slot.lock().await = Some(drop_tx);
+            tokio::spawn(async move {
+                let state = FakeHostState::new();
+                loop {
+                    tokio::select! {
+                        _ = &mut drop_rx => return,
+                        frame = server_side.recv() => {
+                            let Ok(Some(frame)) = frame else { return };
+                            let Ok(JsonRpcMessage::Request(req)) = frame.into_parsed() else { continue };
+                            let result = handle_request(&req, &state);
+                            let resp = JsonRpcMessage::SuccessResponse(JsonRpcSuccessResponse {
+                                jsonrpc: JsonRpcVersion::V2,
+                                id: req.id,
+                                result: ahp_types::common::AnyValue::from(result),
+                            });
+                            if server_side.send(TransportMessage::encode(&resp).unwrap()).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                }
+            });
+            Ok(BoxedTransport::new(client_side))
+        })
+            as std::pin::Pin<
+                Box<
+                    dyn std::future::Future<Output = Result<BoxedTransport, TransportError>> + Send,
+                >,
+            >
+    };
+
+    let policy = ReconnectPolicy {
+        backoff: ahp::hosts::Backoff::Immediate,
+        jitter: 0.0,
+        max_attempts: Some(1),
+        reset_on_success: true,
+    };
+
+    let multi = MultiHostClient::new();
+    let id = HostId::new("bounded");
+    multi
+        .add_host(HostConfig::new(id.clone(), "Bounded", factory).with_reconnect_policy(policy))
+        .await
+        .unwrap();
+
+    wait_for_state(&multi, &id, |s| s.is_connected(), 2000).await;
+    assert_eq!(connect_count.load(Ordering::SeqCst), 1);
+
+    let drop_tx = drop_tx_slot.lock().await.take().expect("drop channel");
+    let _ = drop_tx.send(());
+
+    wait_for_state(&multi, &id, |s| matches!(s, HostState::Failed { .. }), 2000).await;
+    // 1 initial connect + exactly 1 reconnect retry = 2 total factory calls.
+    assert_eq!(connect_count.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test]
+async fn manual_reconnect_during_backoff_resets_attempt_budget() {
+    let connect_count = Arc::new(AtomicU32::new(0));
+    let count_clone = connect_count.clone();
+
+    let factory = move |_host_id: HostId| {
+        let count = count_clone.clone();
+        Box::pin(async move {
+            let n = count.fetch_add(1, Ordering::SeqCst);
+            if n < 2 {
+                // Attempt 0 (initial) and attempt 1 (manual reconnect) fail;
+                // attempt 2 (automatic retry #1 after manual reconnect) succeeds.
+                return Err(TransportError::Closed);
+            }
+            let (client_side, server_side) = pair();
+            tokio::spawn(drive_fake_host_basic(server_side, FakeHostState::new()));
+            Ok(BoxedTransport::new(client_side))
+        })
+            as std::pin::Pin<
+                Box<
+                    dyn std::future::Future<Output = Result<BoxedTransport, TransportError>> + Send,
+                >,
+            >
+    };
+
+    let policy = ReconnectPolicy {
+        backoff: ahp::hosts::Backoff::Constant {
+            delay: Duration::from_secs(60),
+        },
+        jitter: 0.0,
+        max_attempts: Some(1),
+        reset_on_success: true,
+    };
+
+    let multi = MultiHostClient::new();
+    let id = HostId::new("backoff-wake");
+    multi
+        .add_host(HostConfig::new(id.clone(), "BackoffWake", factory).with_reconnect_policy(policy))
+        .await
+        .unwrap();
+
+    // Wait until initial connect failed and the supervisor is sleeping in backoff.
+    wait_until(2000, || async { connect_count.load(Ordering::SeqCst) == 1 }).await;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+
+    // Manual reconnect wakes the backoff sleep and resets `attempt` to 0 so
+    // the fresh attempt fails once, enters backoff again (not Failed!), and a
+    // second manual reconnect connects on attempt 2.
+    multi.reconnect_host(&id).await.expect("manual reconnect 1");
+    wait_until(2000, || async { connect_count.load(Ordering::SeqCst) == 2 }).await;
+    tokio::time::sleep(Duration::from_millis(30)).await;
+    let snap = multi.host(&id).await.expect("host present");
+    assert!(
+        !matches!(snap.state, HostState::Failed { .. }),
+        "manual reconnect during backoff should reset retry budget instead of exhausting immediately; got {:?}",
+        snap.state
+    );
+
+    multi.reconnect_host(&id).await.expect("manual reconnect 2");
+    wait_for_state(&multi, &id, |s| s.is_connected(), 2000).await;
+    assert_eq!(connect_count.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn failed_handshake_shuts_down_client_transport() {
+    let server_closed = Arc::new(AtomicBool::new(false));
+    let closed_clone = server_closed.clone();
+
+    let factory = move |_host_id: HostId| {
+        let closed = closed_clone.clone();
+        Box::pin(async move {
+            let (client_side, mut server_side) = pair();
+            tokio::spawn(async move {
+                if let Ok(Some(frame)) = server_side.recv().await {
+                    if let Ok(JsonRpcMessage::Request(req)) = frame.into_parsed() {
+                        let resp = JsonRpcMessage::ErrorResponse(
+                            ahp_types::messages::JsonRpcErrorResponse {
+                                jsonrpc: JsonRpcVersion::V2,
+                                id: req.id,
+                                error: ahp_types::messages::JsonRpcError {
+                                    code: -32600,
+                                    message: "handshake rejected".into(),
+                                    data: None,
+                                },
+                            },
+                        );
+                        let _ = server_side
+                            .send(TransportMessage::encode(&resp).unwrap())
+                            .await;
+                    }
+                }
+                // Wait for the client to drop/close its transport after the
+                // failed initialize handshake.
+                while let Ok(Some(_)) = server_side.recv().await {}
+                closed.store(true, Ordering::SeqCst);
+            });
+            Ok(BoxedTransport::new(client_side))
+        })
+            as std::pin::Pin<
+                Box<
+                    dyn std::future::Future<Output = Result<BoxedTransport, TransportError>> + Send,
+                >,
+            >
+    };
+
+    let multi = MultiHostClient::new();
+    let id = HostId::new("bad-init");
+    multi
+        .add_host(
+            HostConfig::new(id.clone(), "BadInit", factory)
+                .with_reconnect_policy(ReconnectPolicy::disabled()),
+        )
+        .await
+        .unwrap();
+
+    wait_for_state(&multi, &id, |s| matches!(s, HostState::Failed { .. }), 2000).await;
+    wait_until(2000, || async { server_closed.load(Ordering::SeqCst) }).await;
+}

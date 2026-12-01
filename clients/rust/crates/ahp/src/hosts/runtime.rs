@@ -151,6 +151,15 @@ enum InnerOutcome {
     Shutdown,
 }
 
+enum SleepOutcome {
+    /// Backoff sleep elapsed naturally; proceed with the scheduled retry.
+    Elapsed,
+    /// A manual reconnect woke the supervisor early; reset the retry budget.
+    ManualReconnect,
+    /// Shutdown was requested while sleeping.
+    Shutdown,
+}
+
 impl HostRuntime {
     async fn run(mut self) {
         // Announce the host so consumers can wire up UI before the first connect.
@@ -158,20 +167,16 @@ impl HostRuntime {
             host_id: self.config.id.clone(),
         });
 
+        // Number of reconnect attempts performed so far (0 during the initial
+        // connect or right after a manual reconnect / reset-on-success).
         let mut attempt: u32 = 0;
+        let mut is_reconnect = false;
         loop {
-            // Connect attempt.
-            attempt = attempt.saturating_add(1);
-            if attempt == 1 {
+            if !is_reconnect {
                 self.set_state(HostState::Connecting, None).await;
             } else {
-                self.set_state(
-                    HostState::Reconnecting {
-                        attempt: attempt - 1,
-                    },
-                    None,
-                )
-                .await;
+                self.set_state(HostState::Reconnecting { attempt }, None)
+                    .await;
             }
 
             // Race the connect attempt with shutdown. A hung transport
@@ -202,6 +207,7 @@ impl HostRuntime {
                             // Reset attempt counter for manual reconnect — the
                             // user explicitly asked us to try again now.
                             attempt = 0;
+                            is_reconnect = false;
                             continue;
                         }
                         InnerOutcome::Disconnected => {
@@ -224,8 +230,13 @@ impl HostRuntime {
                 }
             }
 
-            // Decide whether to retry.
-            if self.config.reconnect_policy.attempts_exhausted(attempt) {
+            // Decide whether to schedule the next reconnect attempt (1-based).
+            let next_attempt = attempt.saturating_add(1);
+            if self
+                .config
+                .reconnect_policy
+                .attempts_exhausted(next_attempt)
+            {
                 let last_error = self.shared.lock().await.last_error.clone();
                 let error = last_error.unwrap_or_else(|| Arc::new(ClientError::Shutdown));
                 self.set_state(
@@ -241,15 +252,23 @@ impl HostRuntime {
                     break;
                 }
                 attempt = 0;
+                is_reconnect = false;
                 continue;
             }
 
+            attempt = next_attempt;
+            is_reconnect = true;
             let delay = self
                 .config
                 .reconnect_policy
                 .delay_with_jitter(attempt, jitter_sample());
-            if !self.sleep_or_command(delay).await {
-                break;
+            match self.sleep_or_command(delay).await {
+                SleepOutcome::Elapsed => {}
+                SleepOutcome::ManualReconnect => {
+                    attempt = 0;
+                    is_reconnect = false;
+                }
+                SleepOutcome::Shutdown => break,
             }
         }
     }
@@ -270,7 +289,7 @@ impl HostRuntime {
         let events = client.events();
 
         // Decide between initialize and reconnect based on prior state.
-        let (subscriptions, server_seq_after, init_result, reconnect_result) = {
+        let handshake = async {
             let snapshot = self.shared.lock().await;
             let can_reconnect = snapshot.server_seq > 0 && !snapshot.subscriptions.is_empty();
             let subscriptions = snapshot.subscriptions.clone();
@@ -282,7 +301,7 @@ impl HostRuntime {
                     .reconnect(self.client_id.clone(), server_seq, subscriptions.clone())
                     .await
                 {
-                    Ok(result) => (subscriptions, server_seq, None, Some(result)),
+                    Ok(result) => Ok((subscriptions, server_seq, None, Some(result))),
                     Err(ClientError::Rpc(_)) => {
                         // Server refused reconnect (likely too much state has
                         // elapsed); fall back to initialize.
@@ -294,9 +313,9 @@ impl HostRuntime {
                             )
                             .await?;
                         let new_seq = init.server_seq;
-                        (subscriptions, new_seq, Some(init), None)
+                        Ok((subscriptions, new_seq, Some(init), None))
                     }
-                    Err(other) => return Err(other),
+                    Err(other) => Err(other),
                 }
             } else {
                 let init = client
@@ -307,7 +326,18 @@ impl HostRuntime {
                     )
                     .await?;
                 let new_seq = init.server_seq;
-                (subscriptions, new_seq, Some(init), None)
+                Ok((subscriptions, new_seq, Some(init), None))
+            }
+        }
+        .await;
+
+        let (subscriptions, server_seq_after, init_result, reconnect_result) = match handshake {
+            Ok(res) => res,
+            Err(err) => {
+                // Ensure the newly spawned client transport task is shut down
+                // instead of leaking when the handshake fails.
+                client.shutdown().await;
+                return Err(err);
             }
         };
 
@@ -517,22 +547,22 @@ impl HostRuntime {
     }
 
     /// Sleep for `delay`, but exit early on inbound commands or
-    /// shutdown. Returns `true` to keep looping, `false` to shut down.
-    async fn sleep_or_command(&mut self, delay: std::time::Duration) -> bool {
+    /// shutdown.
+    async fn sleep_or_command(&mut self, delay: std::time::Duration) -> SleepOutcome {
         if delay.is_zero() {
-            return true;
+            return SleepOutcome::Elapsed;
         }
         let sleep = tokio::time::sleep(delay);
         tokio::pin!(sleep);
         loop {
             tokio::select! {
-                _ = self.shutdown_signal.notified() => return false,
-                _ = &mut sleep => return true,
+                _ = self.shutdown_signal.notified() => return SleepOutcome::Shutdown,
+                _ = &mut sleep => return SleepOutcome::Elapsed,
                 cmd = self.cmd_rx.recv() => match cmd {
-                    None => return false,
+                    None => return SleepOutcome::Shutdown,
                     Some(HostCommand::Reconnect { reply }) => {
                         let _ = reply.send(());
-                        return true;
+                        return SleepOutcome::ManualReconnect;
                     }
                     Some(HostCommand::Subscribe { uri, reply }) => {
                         {
