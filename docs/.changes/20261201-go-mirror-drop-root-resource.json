@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Fixed `MultiHostStateMirror.DropResource` in the Go client so dropping `ahp-root://` removes the host's root snapshot.",
+  "targets": [
+    "go"
+  ]
+}
