@@ -192,6 +192,19 @@ export type ResourceRequestHandlers = {
   ) => Promise<ServerCommandMap[M]['result']> | ServerCommandMap[M]['result'];
 };
 
+const SERVER_COMMAND_METHODS: Readonly<Record<keyof ServerCommandMap, true>> = {
+  resourceRead: true,
+  resourceWrite: true,
+  resourceList: true,
+  resourceCopy: true,
+  resourceDelete: true,
+  resourceMove: true,
+  resourceResolve: true,
+  resourceMkdir: true,
+  resourceRequest: true,
+  createResourceWatch: true,
+};
+
 /**
  * Compose a set of typed per-method {@link ResourceRequestHandlers} into a
  * single {@link ServerRequestHandler} suitable for
@@ -202,7 +215,7 @@ export function createResourceRequestHandler(
   handlers: ResourceRequestHandlers,
 ): ServerRequestHandler {
   return (async (method: keyof ServerCommandMap, params: unknown) => {
-    const handler = Object.prototype.hasOwnProperty.call(handlers, method)
+    const handler = Object.prototype.hasOwnProperty.call(SERVER_COMMAND_METHODS, method)
       ? (handlers[method] as
           | ((p: unknown) => Promise<unknown> | unknown)
           | undefined)
@@ -213,7 +226,7 @@ export function createResourceRequestHandler(
         `no handler for server method "${method}"`,
       );
     }
-    return handler(params);
+    return handler.call(handlers, params);
   }) as ServerRequestHandler;
 }
 

@@ -1,6 +1,6 @@
 {
   "type": "fixed",
-  "message": "Fixed `createResourceRequestHandler` to only match own properties, prevented `AhpClient.connect()` from reopening a client after `shutdown()`, and treated non-finite `requestTimeoutMs` as disabled.",
+  "message": "Fixed `createResourceRequestHandler` to accept only known `ServerCommandMap` methods (preserving class-instance and prototype-inherited handlers while rejecting `Object.prototype` and unknown methods), prevented `AhpClient.connect()` from reopening a client after `shutdown()`, and treated non-finite `requestTimeoutMs` as disabled.",
   "targets": [
     "typescript"
   ]
