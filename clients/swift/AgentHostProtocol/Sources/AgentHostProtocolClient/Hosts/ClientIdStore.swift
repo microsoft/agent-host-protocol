@@ -1,6 +1,13 @@
 // ClientIdStore — pluggable persistence for stable per-host `clientId`s.
 
 import Foundation
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#elseif canImport(Musl)
+import Musl
+#endif
 
 /// Persistence hook for stable `clientId`s per host.
 ///
@@ -57,9 +64,10 @@ public final class InMemoryClientIdStore: ClientIdStore {
 
 /// Filesystem-backed `ClientIdStore` that survives process restarts.
 ///
-/// Stores one file per host id under a configurable directory; writes are
-/// atomic (`.atomic` Data option) and best-effort restrict file permissions
-/// to owner-read/write on POSIX platforms so the persisted ids aren't
+/// Stores one file per host id under a configurable directory; writes go
+/// through a unique sibling temporary file created with owner-read/write
+/// permissions (`0o600`) on POSIX platforms before any bytes are written,
+/// then atomically renamed into place so the persisted ids are never
 /// world-readable. Per-store mutations are serialised through an internal
 /// actor so concurrent `load`/`store` calls from different hosts don't race
 /// on the directory's contents.
@@ -83,8 +91,18 @@ public final class FileClientIdStore: ClientIdStore {
     /// when needed; the caller is responsible for picking a location that
     /// the process can write to (e.g. `Application Support` on Apple
     /// platforms, `XDG_DATA_HOME` / `~/.local/share` on Linux).
-    public init(directory: URL) {
-        self.storage = Storage(directory: directory)
+    public convenience init(directory: URL) {
+        self.init(directory: directory, tempFileReadyForWrite: nil)
+    }
+
+    internal init(
+        directory: URL,
+        tempFileReadyForWrite: (@Sendable (URL) -> Void)?
+    ) {
+        self.storage = Storage(
+            directory: directory,
+            tempFileReadyForWrite: tempFileReadyForWrite
+        )
     }
 
     public func load(_ hostId: HostId) async -> String? {
@@ -98,9 +116,14 @@ public final class FileClientIdStore: ClientIdStore {
     private actor Storage {
         private let directory: URL
         private let fm = FileManager.default
+        private let tempFileReadyForWrite: (@Sendable (URL) -> Void)?
 
-        init(directory: URL) {
+        init(
+            directory: URL,
+            tempFileReadyForWrite: (@Sendable (URL) -> Void)? = nil
+        ) {
             self.directory = directory
+            self.tempFileReadyForWrite = tempFileReadyForWrite
         }
 
         func load(_ hostId: HostId) -> String? {
@@ -119,11 +142,7 @@ public final class FileClientIdStore: ClientIdStore {
             let url = fileURL(for: hostId)
             guard let data = clientId.data(using: .utf8) else { return }
             do {
-                try data.write(to: url, options: [.atomic])
-                // Best-effort restrict permissions to owner-only on POSIX
-                // platforms. Silently ignore on platforms where this
-                // attribute isn't applicable.
-                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+                try atomicWrite(data, to: url)
             } catch {
                 #if DEBUG
                 print("[FileClientIdStore] failed to persist id for \(hostId): \(error)")
@@ -131,10 +150,59 @@ public final class FileClientIdStore: ClientIdStore {
             }
         }
 
+        private func atomicWrite(_ data: Data, to url: URL) throws {
+            #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+            let tempURL = directory.appendingPathComponent(".\(UUID().uuidString).tmp")
+            let fd = open(tempURL.path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, mode_t(0o600))
+            guard fd >= 0 else {
+                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            }
+
+            var closed = false
+            do {
+                tempFileReadyForWrite?(tempURL)
+                try data.withUnsafeBytes { rawBuffer in
+                    guard let base = rawBuffer.baseAddress else { return }
+                    var written = 0
+                    while written < rawBuffer.count {
+                        let n = write(fd, base.advanced(by: written), rawBuffer.count - written)
+                        if n < 0 {
+                            if errno == EINTR { continue }
+                            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                        }
+                        written += n
+                    }
+                }
+                if close(fd) != 0 {
+                    closed = true
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+                closed = true
+                if rename(tempURL.path, url.path) != 0 {
+                    throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                }
+            } catch {
+                if !closed {
+                    _ = close(fd)
+                }
+                _ = unlink(tempURL.path)
+                throw error
+            }
+            #else
+            try data.write(to: url, options: [.atomic])
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            #endif
+        }
+
         private func ensureDirectory() {
             if !fm.fileExists(atPath: directory.path) {
-                try? fm.createDirectory(at: directory, withIntermediateDirectories: true)
-                // Best-effort restrict the directory too.
+                try? fm.createDirectory(
+                    at: directory,
+                    withIntermediateDirectories: true,
+                    attributes: [.posixPermissions: 0o700]
+                )
+                // Best-effort restrict the directory too in case umask or
+                // intermediate creation left broader permissions.
                 try? fm.setAttributes(
                     [.posixPermissions: 0o700],
                     ofItemAtPath: directory.path
