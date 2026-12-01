@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Prevented panics and wrapping overflows in Rust `Backoff::delay_for_attempt` and `ReconnectPolicy::delay_with_jitter` when given `Duration::ZERO`, `Duration::MAX`, `u32` attempts above `i32::MAX`, or `NaN` float inputs.",
+  "targets": [
+    "rust"
+  ]
+}
