@@ -19,7 +19,7 @@ use tokio::sync::{broadcast, mpsc, oneshot, Notify};
 use tokio::task::JoinHandle;
 
 use crate::reducers::{apply_action_to_root, ReduceOutcome};
-use crate::{Client, ClientError, ClientEvent, DispatchHandle, SubscriptionEvent};
+use crate::{Client, ClientError, ClientEvent, DispatchHandle, StreamReceive, SubscriptionEvent};
 
 use super::types::{
     HostConfig, HostError, HostEvent, HostInternal, HostShared, HostState, HostSubscriptionEvent,
@@ -452,11 +452,25 @@ impl HostRuntime {
         loop {
             tokio::select! {
                 _ = self.shutdown_signal.notified() => return InnerOutcome::Shutdown,
-                ev = events.recv() => match ev {
-                    Some(event) => {
+                ev = events.recv_loss_aware() => match ev {
+                    StreamReceive::Event(event) => {
                         self.handle_event(event).await;
                     }
-                    None => return InnerOutcome::Disconnected,
+                    StreamReceive::Lagged { skipped } => {
+                        let generation = self.shared.lock().await.generation;
+                        tracing::warn!(
+                            host_id = %self.config.id,
+                            generation,
+                            skipped,
+                            "host runtime lagged on underlying client event stream"
+                        );
+                        let _ = self.host_events.send(HostEvent::EventsLagged {
+                            host_id: self.config.id.clone(),
+                            generation,
+                            skipped,
+                        });
+                    }
+                    StreamReceive::Closed => return InnerOutcome::Disconnected,
                 },
                 cmd = self.cmd_rx.recv() => match cmd {
                     None => return InnerOutcome::Shutdown,
