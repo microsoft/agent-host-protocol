@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Swift AnyCodable numeric equality so floating-point NSNumbers are not truncated through Int bridging and large UInt64 values compare and decode without Double precision loss.",
+  "targets": ["swift"]
+}
