@@ -759,3 +759,52 @@ test('connectionState transitions are observable via stateChanges()', async () =
   await drain;
   assert.deepEqual(transitions, ['connected', 'closing', 'closed']);
 });
+
+test('setResourceRequestHandlers ignores Object.prototype properties and returns MethodNotFound', async () => {
+  const [c, s] = InMemoryTransport.pair();
+  const client = new AhpClient(c);
+  client.setResourceRequestHandlers({
+    resourceRead: async () => ({ data: '', encoding: ContentEncoding.Utf8 }),
+  });
+  client.connect();
+
+  s.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9103,
+    method: 'toString',
+    params: { channel: ROOT },
+  }));
+
+  const frame = await s.recv();
+  assert.ok(frame);
+  if (frame.kind !== 'text') throw new Error('expected text frame');
+  const response = JSON.parse(frame.text);
+  assert.equal(response.id, 9103);
+  assert.equal(response.error.code, JsonRpcErrorCodes.MethodNotFound);
+
+  await client.shutdown();
+});
+
+test('connect() after shutdown() before ever connecting is a no-op', async () => {
+  const [c] = InMemoryTransport.pair();
+  const client = new AhpClient(c, { requestTimeoutMs: 0 });
+  await client.shutdown();
+  assert.equal(client.connectionState.status, 'closed');
+
+  client.connect();
+  assert.equal(client.connectionState.status, 'closed');
+});
+
+test('non-finite requestTimeoutMs disables the timeout instead of firing immediately', async () => {
+  const [c, s] = InMemoryTransport.pair();
+  const client = new AhpClient(c, { requestTimeoutMs: Number.POSITIVE_INFINITY });
+  client.connect();
+
+  const pingPromise = client.ping();
+  const req = await readRequest(s);
+  await new Promise(resolve => setTimeout(resolve, 25));
+  reply(s, req.id, {});
+  await pingPromise;
+
+  await client.shutdown();
+});

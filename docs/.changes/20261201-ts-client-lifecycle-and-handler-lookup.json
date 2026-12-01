@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Fixed `createResourceRequestHandler` to only match own properties, prevented `AhpClient.connect()` from reopening a client after `shutdown()`, and treated non-finite `requestTimeoutMs` as disabled.",
+  "targets": [
+    "typescript"
+  ]
+}

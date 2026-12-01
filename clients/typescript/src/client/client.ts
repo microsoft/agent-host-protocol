@@ -202,10 +202,12 @@ export function createResourceRequestHandler(
   handlers: ResourceRequestHandlers,
 ): ServerRequestHandler {
   return (async (method: keyof ServerCommandMap, params: unknown) => {
-    const handler = handlers[method] as
-      | ((p: unknown) => Promise<unknown> | unknown)
-      | undefined;
-    if (!handler) {
+    const handler = Object.prototype.hasOwnProperty.call(handlers, method)
+      ? (handlers[method] as
+          | ((p: unknown) => Promise<unknown> | unknown)
+          | undefined)
+      : undefined;
+    if (typeof handler !== 'function') {
       throw new RpcError(
         JsonRpcErrorCodes.MethodNotFound,
         `no handler for server method "${method}"`,
@@ -253,7 +255,7 @@ export class AhpClient {
   constructor(transport: AhpTransport, config: AhpClientConfig = {}) {
     this.transport = transport;
     const timeout = config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
-    this.requestTimeoutMs = timeout > 0 ? timeout : 0;
+    this.requestTimeoutMs = Number.isFinite(timeout) && timeout > 0 ? timeout : 0;
     const buffer = config.subscriptionBuffer ?? DEFAULT_SUBSCRIPTION_BUFFER;
     // Clamp to >= 1 so the queue can deliver at least one value to
     // already-parked readers without immediately being trimmed.
@@ -309,7 +311,7 @@ export class AhpClient {
    * is a no-op.
    */
   connect(): void {
-    if (this.receiveLoop) return;
+    if (this.receiveLoop || this.isClosed()) return;
     this.setState({ status: 'connected' });
     this.receiveLoop = this.driveTransport();
   }
