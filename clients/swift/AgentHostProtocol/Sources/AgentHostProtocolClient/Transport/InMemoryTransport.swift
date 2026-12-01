@@ -62,7 +62,9 @@ public final class InMemoryTransport: AHPTransport, @unchecked Sendable {
         if isClosedSync() {
             throw TransportError.closed
         }
-        peerInboundContinuation.yield(message)
+        if case .terminated = peerInboundContinuation.yield(message) {
+            throw TransportError.closed
+        }
     }
 
     public func recv() async throws -> TransportMessage? {
@@ -115,7 +117,9 @@ private final class IteratorBox: @unchecked Sendable {
     }
 
     func next() async -> TransportMessage? {
-        var iter = takeIterator()
+        guard var iter = takeIterator() else {
+            return nil
+        }
         let item = await iter.next()
         if item == nil {
             markFinished()
@@ -125,7 +129,7 @@ private final class IteratorBox: @unchecked Sendable {
         return item
     }
 
-    private func takeIterator() -> AsyncStream<TransportMessage>.AsyncIterator {
+    private func takeIterator() -> AsyncStream<TransportMessage>.AsyncIterator? {
         lock.lock(); defer { lock.unlock() }
         switch state {
         case .available(let iter):
@@ -136,9 +140,7 @@ private final class IteratorBox: @unchecked Sendable {
                 "InMemoryTransport.recv() is single-consumer; concurrent calls are not supported"
             )
         case .finished:
-            // Hand out a no-op iterator. The caller will pump it once and
-            // see `nil`, then we'll re-enter `markFinished` (idempotent).
-            return AsyncStream<TransportMessage> { _ in }.makeAsyncIterator()
+            return nil
         }
     }
 

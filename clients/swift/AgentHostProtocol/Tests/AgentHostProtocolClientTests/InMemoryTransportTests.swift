@@ -41,6 +41,46 @@ final class InMemoryTransportTests: XCTestCase {
         }
     }
 
+    func testRepeatedRecvAfterCloseReturnsNilWithoutHanging() async throws {
+        let (a, b) = InMemoryTransport.pair()
+        try await a.close()
+
+        let firstA = try await a.recv()
+        let secondA = try await a.recv()
+        let firstB = try await b.recv()
+        let secondB = try await b.recv()
+
+        XCTAssertNil(firstA)
+        XCTAssertNil(secondA, "subsequent recv() after EOF must return nil instead of hanging")
+        XCTAssertNil(firstB)
+        XCTAssertNil(secondB, "subsequent peer recv() after EOF must return nil instead of hanging")
+    }
+
+    func testSendAfterPeerCloseThrowsClosed() async throws {
+        let (a, b) = InMemoryTransport.pair()
+        try await b.close()
+
+        do {
+            try await a.send(.text("after-peer-close"))
+            XCTFail("expected TransportError.closed when peer has closed")
+        } catch let error as TransportError {
+            XCTAssertEqual(error, .closed)
+        }
+    }
+
+    func testBufferedMessageDrainsBeforeNilAfterPeerClose() async throws {
+        let (a, b) = InMemoryTransport.pair()
+        try await b.send(.text("final-frame"))
+        try await b.close()
+
+        let received = try await a.recv()
+        XCTAssertEqual(stringPayload(of: received), "final-frame")
+        let eof1 = try await a.recv()
+        let eof2 = try await a.recv()
+        XCTAssertNil(eof1)
+        XCTAssertNil(eof2)
+    }
+
     func testTransportMessageRoundTripEncodingPreservesNotification() throws {
         let original = JsonRpcMessage.notification(
             method: "ping",
