@@ -218,3 +218,137 @@ test('close releases all channels and rejects future acquires', async () => {
   lease[Symbol.dispose]();
   await client.shutdown();
 });
+
+test('completes unsubscribe cleanup before rejecting ready on subscribe failure', async () => {
+  const order: string[] = [];
+  let releaseUnsubscribe!: () => void;
+  const unsubscribeGate = new Promise<void>(resolve => {
+    releaseUnsubscribe = resolve;
+  });
+
+  const fakeClient = {
+    async subscribe() {
+      order.push('subscribe');
+      if (order.filter(step => step === 'subscribe').length === 1) {
+        throw new RpcError(-32_001, 'not ready');
+      }
+      const subscription = {
+        uri: URI,
+        async next() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        async return() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        async close() { /* noop */ },
+      };
+      return { result: result(URI, 2), subscription };
+    },
+    async unsubscribe() {
+      order.push('unsubscribe:start');
+      await unsubscribeGate;
+      order.push('unsubscribe:end');
+    },
+  } as unknown as AhpClient;
+
+  const manager = new ManagedSubscriptionManager(fakeClient);
+  const failed = manager.acquire(URI, 'SessionView');
+  const retryPromise = failed.subscription.ready.catch(() => {
+    order.push('ready:rejected');
+    return manager.acquire(URI, 'SessionView');
+  });
+
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, ['subscribe', 'unsubscribe:start']);
+
+  releaseUnsubscribe();
+  const retry = await retryPromise;
+  assert.ok(retry && typeof retry === 'object' && 'subscription' in retry);
+  await retry.subscription.ready;
+  assert.deepEqual(order, [
+    'subscribe',
+    'unsubscribe:start',
+    'unsubscribe:end',
+    'ready:rejected',
+    'subscribe',
+  ]);
+  await manager.close();
+});
+
+test('disposal and close still close source when unsubscribe rejects', async () => {
+  let sourceClosed = 0;
+  let endStream!: () => void;
+  const streamDone = new Promise<void>(resolve => {
+    endStream = resolve;
+  });
+  const fakeClient = {
+    async subscribe() {
+      const subscription = {
+        uri: URI,
+        async next() {
+          await streamDone;
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        async return() {
+          endStream();
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        async close() {
+          sourceClosed += 1;
+          endStream();
+        },
+      };
+      return { result: result(), subscription };
+    },
+    async unsubscribe() {
+      throw new Error('transport already closed');
+    },
+  } as unknown as AhpClient;
+
+  const manager = new ManagedSubscriptionManager(fakeClient);
+  const lease = manager.acquire(URI, 'Window');
+  await lease.subscription.ready;
+
+  await manager.close();
+  assert.equal(sourceClosed, 1);
+  assert.equal(lease.subscription.status, 'closed');
+  assert.deepEqual(manager.activeSubscriptions(), []);
+});
+
+test('handles source stream errors cleanly without unhandled rejections', async () => {
+  const fakeClient = {
+    async subscribe() {
+      const subscription = {
+        uri: URI,
+        async next(): Promise<IteratorResult<SubscriptionEvent>> {
+          throw new Error('stream exploded');
+        },
+        async return() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        async close() { /* noop */ },
+      };
+      return { result: result(), subscription };
+    },
+    async unsubscribe() { /* noop */ },
+  } as unknown as AhpClient;
+
+  const manager = new ManagedSubscriptionManager(fakeClient);
+  const lease = manager.acquire(URI, 'Window');
+  await lease.subscription.ready;
+
+  const next = await lease.events.next();
+  assert.equal(next.done, true);
+  assert.equal(lease.subscription.status, 'closed');
+  assert.equal(manager.get(URI), undefined);
+  lease[Symbol.dispose]();
+});
