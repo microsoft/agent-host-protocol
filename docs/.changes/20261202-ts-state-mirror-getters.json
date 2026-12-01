@@ -1,0 +1,5 @@
+{
+  "type": "added",
+  "message": "Add missing lookup getters (`getChangeset` and `getAutomationRun` on `AhpStateMirror`; `getAutomationCatalog` and `getAutomationRun` on `MultiHostStateMirror`) in the TypeScript client.",
+  "targets": ["typescript"]
+}

@@ -228,9 +228,19 @@ export class MultiHostStateMirror {
     return this.resourceWatchesMap.get(hostedResourceKey(hostId, uri));
   }
 
+  /** Look up the automation catalogue for `hostId`. */
+  getAutomationCatalog(hostId: HostId): AutomationState | undefined {
+    return this.automationCatalogsMap.get(hostId);
+  }
+
   /** Look up a catalogued automation by `(hostId, uri)`. */
   getAutomation(hostId: HostId, uri: URI): AutomationEntry | undefined {
     return this.automationsMap.get(hostedResourceKey(hostId, uri));
+  }
+
+  /** Look up an automation run by `(hostId, uri)`. */
+  getAutomationRun(hostId: HostId, uri: URI): AutomationRunState | undefined {
+    return this.automationRunsMap.get(hostedResourceKey(hostId, uri));
   }
 
   /** Look up a search by `(hostId, uri)`. */

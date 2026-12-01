@@ -150,6 +150,11 @@ export class AhpStateMirror {
     return this.terminalsMap.get(uri);
   }
 
+  /** Look up a changeset by URI. */
+  getChangeset(uri: URI): ChangesetState | undefined {
+    return this.changesetsMap.get(uri);
+  }
+
   /** Look up an annotations channel by URI. */
   getAnnotations(uri: URI): AnnotationsState | undefined {
     return this.annotationsMap.get(uri);
@@ -163,6 +168,11 @@ export class AhpStateMirror {
   /** Look up a catalogued automation by URI. */
   getAutomation(uri: URI): AutomationEntry | undefined {
     return this.automationsMap.get(uri);
+  }
+
+  /** Look up an automation run by URI. */
+  getAutomationRun(uri: URI): AutomationRunState | undefined {
+    return this.automationRunsMap.get(uri);
   }
 
   /** Look up a search by its channel URI. */
