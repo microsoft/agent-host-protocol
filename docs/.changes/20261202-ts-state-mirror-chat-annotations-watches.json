@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Track and reduce `ahp-chat:`, `ahp-annotations:`, and `ahp-resource-watch:` snapshots and action envelopes in `AhpStateMirror` and `MultiHostStateMirror`.",
+  "targets": ["typescript"]
+}
