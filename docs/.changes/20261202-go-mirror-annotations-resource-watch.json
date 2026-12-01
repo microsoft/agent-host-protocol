@@ -1,0 +1,5 @@
+{
+  "type": "added",
+  "message": "Add annotations and resource-watch snapshot storage (`PutAnnotations`/`Annotations` and `PutResourceWatch`/`ResourceWatch`) to Go `MultiHostStateMirror`, cleaned up by `DropResource` and `DropHost`.",
+  "targets": ["go"]
+}

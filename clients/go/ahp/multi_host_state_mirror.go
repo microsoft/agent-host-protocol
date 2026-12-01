@@ -32,6 +32,8 @@ type MultiHostStateMirror struct {
 	canvas        map[HostedResourceKey]ahptypes.CanvasState
 	term          map[HostedResourceKey]ahptypes.TerminalState
 	changes       map[HostedResourceKey]ahptypes.ChangesetState
+	annotations   map[HostedResourceKey]ahptypes.AnnotationsState
+	resourceWatch map[HostedResourceKey]ahptypes.ResourceWatchState
 	automationCat map[string]ahptypes.AutomationState
 	automation    map[HostedResourceKey]ahptypes.AutomationEntry
 	automationRun map[HostedResourceKey]ahptypes.AutomationRunState
@@ -47,6 +49,8 @@ func NewMultiHostStateMirror() *MultiHostStateMirror {
 		canvas:        make(map[HostedResourceKey]ahptypes.CanvasState),
 		term:          make(map[HostedResourceKey]ahptypes.TerminalState),
 		changes:       make(map[HostedResourceKey]ahptypes.ChangesetState),
+		annotations:   make(map[HostedResourceKey]ahptypes.AnnotationsState),
+		resourceWatch: make(map[HostedResourceKey]ahptypes.ResourceWatchState),
 		automationCat: make(map[string]ahptypes.AutomationState),
 		automation:    make(map[HostedResourceKey]ahptypes.AutomationEntry),
 		automationRun: make(map[HostedResourceKey]ahptypes.AutomationRunState),
@@ -149,6 +153,38 @@ func (m *MultiHostStateMirror) Changeset(hostID string, uri ahptypes.URI) (ahpty
 	return v, ok
 }
 
+// PutAnnotations stores an annotations snapshot under (hostID, uri).
+func (m *MultiHostStateMirror) PutAnnotations(hostID string, uri ahptypes.URI, a ahptypes.AnnotationsState) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.annotations[HostedResourceKey{hostID, uri}] = a
+}
+
+// Annotations returns the annotations snapshot at (hostID, uri), or
+// (zero, false) if none is recorded.
+func (m *MultiHostStateMirror) Annotations(hostID string, uri ahptypes.URI) (ahptypes.AnnotationsState, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	v, ok := m.annotations[HostedResourceKey{hostID, uri}]
+	return v, ok
+}
+
+// PutResourceWatch stores a resource-watch snapshot under (hostID, uri).
+func (m *MultiHostStateMirror) PutResourceWatch(hostID string, uri ahptypes.URI, w ahptypes.ResourceWatchState) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.resourceWatch[HostedResourceKey{hostID, uri}] = w
+}
+
+// ResourceWatch returns the resource-watch snapshot at (hostID, uri), or
+// (zero, false) if none is recorded.
+func (m *MultiHostStateMirror) ResourceWatch(hostID string, uri ahptypes.URI) (ahptypes.ResourceWatchState, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	v, ok := m.resourceWatch[HostedResourceKey{hostID, uri}]
+	return v, ok
+}
+
 // PutAutomationCatalog stores a host's automation catalogue snapshot and
 // refreshes the per-automation lookup.
 func (m *MultiHostStateMirror) PutAutomationCatalog(hostID string, catalog ahptypes.AutomationState) {
@@ -243,6 +279,16 @@ func (m *MultiHostStateMirror) DropHost(hostID string) {
 			delete(m.changes, k)
 		}
 	}
+	for k := range m.annotations {
+		if k.HostID == hostID {
+			delete(m.annotations, k)
+		}
+	}
+	for k := range m.resourceWatch {
+		if k.HostID == hostID {
+			delete(m.resourceWatch, k)
+		}
+	}
 	for k := range m.automation {
 		if k.HostID == hostID {
 			delete(m.automation, k)
@@ -282,6 +328,8 @@ func (m *MultiHostStateMirror) DropResource(hostID string, uri ahptypes.URI) {
 	delete(m.canvas, k)
 	delete(m.term, k)
 	delete(m.changes, k)
+	delete(m.annotations, k)
+	delete(m.resourceWatch, k)
 	delete(m.automation, k)
 	delete(m.automationRun, k)
 	delete(m.search, k)

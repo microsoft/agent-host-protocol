@@ -133,3 +133,55 @@ func TestMultiHostStateMirrorDropResourceRemovesRoot(t *testing.T) {
 		t.Error("unrelated resource on same host was removed")
 	}
 }
+
+func TestMultiHostStateMirrorAnnotationsLifecycle(t *testing.T) {
+	mirror := NewMultiHostStateMirror()
+	uri := ahptypes.URI("ahp-annotations:/ann-1")
+	state := ahptypes.AnnotationsState{
+		Annotations: []ahptypes.Annotation{
+			{
+				Id:       "a1",
+				Origin:   ahptypes.AnnotationOrigin{Session: ahptypes.URI("ahp-session:/s1")},
+				Resource: ahptypes.URI("file:///src/main.go"),
+				Entries: []ahptypes.AnnotationEntry{
+					{Id: "e1", Text: ahptypes.NewStringOrMarkdownPlain("check edge case")},
+				},
+			},
+		},
+	}
+
+	mirror.PutAnnotations("host-a", uri, state)
+	mirror.PutAnnotations("host-b", uri, state)
+	mirror.DropResource("host-a", uri)
+	_, removed := mirror.Annotations("host-a", uri)
+	retained, found := mirror.Annotations("host-b", uri)
+	mirror.PutAnnotations("host-a", uri, state)
+	mirror.DropHost("host-a")
+	_, dropped := mirror.Annotations("host-a", uri)
+	_, otherHost := mirror.Annotations("host-b", uri)
+	if removed || !found || !reflect.DeepEqual(retained, state) || dropped || !otherHost {
+		t.Fatal("annotations state was not isolated or removed with its resource and host")
+	}
+}
+
+func TestMultiHostStateMirrorResourceWatchLifecycle(t *testing.T) {
+	mirror := NewMultiHostStateMirror()
+	uri := ahptypes.URI("ahp-resource-watch:/w-1")
+	state := ahptypes.ResourceWatchState{
+		Root:      ahptypes.URI("file:///workspace"),
+		Recursive: true,
+	}
+
+	mirror.PutResourceWatch("host-a", uri, state)
+	mirror.PutResourceWatch("host-b", uri, state)
+	mirror.DropResource("host-a", uri)
+	_, removed := mirror.ResourceWatch("host-a", uri)
+	retained, found := mirror.ResourceWatch("host-b", uri)
+	mirror.PutResourceWatch("host-a", uri, state)
+	mirror.DropHost("host-a")
+	_, dropped := mirror.ResourceWatch("host-a", uri)
+	_, otherHost := mirror.ResourceWatch("host-b", uri)
+	if removed || !found || !reflect.DeepEqual(retained, state) || dropped || !otherHost {
+		t.Fatal("resource-watch state was not isolated or removed with its resource and host")
+	}
+}
