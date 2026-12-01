@@ -1,0 +1,6 @@
+{
+  "type": "changed",
+  "message": "Update exhaustive `AutomationCapabilities` literals to initialize the new `execution` field to `None` or use `..Default::default()`.",
+  "targets": ["rust"],
+  "issues": [574]
+}

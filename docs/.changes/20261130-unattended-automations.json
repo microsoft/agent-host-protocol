@@ -7,8 +7,7 @@
     "  execution: { unattended: true },",
     "}",
     "```",
-    "`false` requires a connected, authenticated client; omitting `execution` leaves the requirement unspecified. See [Unattended execution](https://microsoft.github.io/agent-host-protocol/guide/automations#unattended-execution).",
-    "Rust consumers using exhaustive `AutomationCapabilities` literals must initialize the new `execution` field to `None` or use `..Default::default()`."
+    "`false` requires a connected, authenticated client; omitting `execution` leaves the requirement unspecified. See [Unattended execution](https://microsoft.github.io/agent-host-protocol/guide/automations#unattended-execution)."
   ],
   "issues": [574]
 }

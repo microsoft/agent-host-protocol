@@ -166,7 +166,7 @@ func TestAutomationCapabilitiesUpdatedAcrossReconnect(t *testing.T) {
 	}
 }
 
-func TestAutomationTargetsNotSharedBetweenHandles(t *testing.T) {
+func TestAutomationCapabilitiesNotSharedBetweenHandles(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
@@ -182,6 +182,7 @@ func TestAutomationTargetsNotSharedBetweenHandles(t *testing.T) {
 					PreviousSession: &ahptypes.AutomationPreviousSessionTargetCapability{},
 					Chat:            &ahptypes.AutomationChatTargetCapability{},
 				},
+				Execution: &ahptypes.AutomationExecutionCapabilities{Unattended: true},
 			},
 		})
 		return clientSide, nil
@@ -191,11 +192,18 @@ func TestAutomationTargetsNotSharedBetweenHandles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddHost: %v", err)
 	}
+	otherHandle := multi.Host(cfg.ID)
 	handle.Automations.Targets.PreviousSession = nil
 	handle.Automations.Targets.Chat = nil
+	handle.Automations.Execution.Unattended = false
 
-	if got := multi.Host(cfg.ID).Automations.Targets; got == nil || got.PreviousSession == nil || got.Chat == nil {
-		t.Fatalf("targets = %+v, want previousSession and chat present", got)
+	for _, snapshot := range []*HostHandle{otherHandle, multi.Host(cfg.ID)} {
+		if got := snapshot.Automations.Targets; got == nil || got.PreviousSession == nil || got.Chat == nil {
+			t.Errorf("targets = %+v, want previousSession and chat present", got)
+		}
+		if got := snapshot.Automations.Execution; got == nil || !got.Unattended {
+			t.Errorf("execution = %+v, want unattended support unchanged", got)
+		}
 	}
 }
 
