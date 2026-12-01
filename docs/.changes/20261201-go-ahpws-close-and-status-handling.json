@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Preserve abnormal WebSocket close errors in Go `ahpws.Transport.Recv`, make `Close` idempotent, and return wrapped `ahp.ErrClosed` from `Recv`/`Send` after local close.",
+  "targets": ["go"]
+}
