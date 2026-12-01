@@ -743,7 +743,7 @@ const STATE_ENUMS = [
   'AutomationOperation', 'AutomationMisfirePolicy', 'AutomationTriggerKind',
   'AutomationDisableConditionKind',
   'AutomationTargetKind',
-  'AutomationRunStatus', 'AutomationRunOriginKind',
+  'AutomationRunStatus', 'AutomationRunOriginKind', 'AutomationRunCancellationReason',
   'SearchTargetKind', 'SearchResultKind',
   'SearchLifecycleStatus', 'SearchCompletionReason',
 ];
@@ -816,6 +816,7 @@ const STATE_STRUCTS = [
   'AutomationScheduleTrigger', 'AutomationEventTrigger', 'AutomationOneTimeTrigger',
   'AutomationTriggerEventDefinition', 'AutomationTriggerDefinition',
   'AutomationSessionTemplate', 'AutomationDefinition',
+  'AutomationTimeouts',
   'AutomationDefinitionPatch',
   'AutomationAfterRunsCondition', 'AutomationAfterDateCondition',
   'AutomationNewSessionTarget', 'AutomationPreviousSessionTarget',
@@ -1972,7 +1973,7 @@ const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestina
 const COMMAND_STRUCTS = [
   'CreateTcpConnectionParams', 'CreateTcpConnectionResult',
   'InitializeParams', 'HostEnvironment', 'InitializeResult', 'PingParams', 'ClientCapabilities', 'AutomationCapabilities',
-  'AutomationExecutionCapabilities',
+  'AutomationExecutionCapabilities', 'AutomationTimeoutsCapability',
   'AutomationCreateCapability',
   'AutomationScheduleCapabilities',
   'AutomationRunCancellationCapability',

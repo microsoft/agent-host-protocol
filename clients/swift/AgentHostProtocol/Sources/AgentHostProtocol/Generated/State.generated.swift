@@ -1304,7 +1304,7 @@ public enum AutomationRunStatus: String, Codable, Sendable {
     case completed = "completed"
     /// Execution ended with an error.
     case failed = "failed"
-    /// Execution ended because cancellation was accepted.
+    /// Execution ended because cancellation was accepted or a timeout expired.
     case cancelled = "cancelled"
 }
 
@@ -1314,6 +1314,35 @@ public enum AutomationRunOriginKind: String, Codable, Sendable {
     case manual = "manual"
     /// An automatic schedule or event trigger fired.
     case trigger = "trigger"
+}
+
+/// Reason the host cancelled an automation run after a timeout.
+public enum AutomationRunCancellationReason: Codable, Sendable, Equatable {
+    /// The run's continuous wait for input reached its input timeout.
+    case inputTimeout
+    /// Elapsed time since execution started reached the overall run timeout.
+    case runTimeout
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    case unknown(String)
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "inputTimeout": self = .inputTimeout
+        case "runTimeout": self = .runTimeout
+        default: self = .unknown(raw)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .inputTimeout: try container.encode("inputTimeout")
+        case .runTimeout: try container.encode("runTimeout")
+        case .unknown(let raw): try container.encode(raw)
+        }
+    }
 }
 
 /// Discriminant for {@link SearchTarget}.
@@ -8730,6 +8759,10 @@ public struct AutomationDefinition: Codable, Sendable, Equatable {
     /// Where each run sends {@link AutomationDefinition.message}. Absence means
     /// {@link AutomationTargetKind.NewSession}.
     public var target: AutomationTarget?
+    /// Per-run limits. Absent or empty means no definition-imposed limits.
+    /// Clients MUST NOT set this field unless the host advertises
+    /// {@link AutomationCapabilities.timeouts}.
+    public var timeouts: AutomationTimeouts?
 
     enum CodingKeys: String, CodingKey {
         case title
@@ -8740,6 +8773,7 @@ public struct AutomationDefinition: Codable, Sendable, Equatable {
         case disableConditions
         case meta = "_meta"
         case target
+        case timeouts
     }
 
     public init(
@@ -8750,7 +8784,8 @@ public struct AutomationDefinition: Codable, Sendable, Equatable {
         triggers: [AutomationTrigger],
         disableConditions: [AutomationDisableCondition]? = nil,
         meta: [String: AnyCodable]? = nil,
-        target: AutomationTarget? = nil
+        target: AutomationTarget? = nil,
+        timeouts: AutomationTimeouts? = nil
     ) {
         self.title = title
         self.message = message
@@ -8760,6 +8795,54 @@ public struct AutomationDefinition: Codable, Sendable, Equatable {
         self.disableConditions = disableConditions
         self.meta = meta
         self.target = target
+        self.timeouts = timeouts
+    }
+}
+
+public struct AutomationTimeouts: Codable, Sendable, Equatable {
+    /// Maximum continuous wait for input from a person, in whole minutes.
+    /// Counts this run's `chatInput`, `toolConfirmation`, and
+    /// `toolAuthentication` requests in {@link SessionState.inputNeeded},
+    /// not `toolClientExecution` or requests from unrelated work.
+    ///
+    /// The clock starts with the first outstanding qualifying request and
+    /// resets only when none remain. `0` cancels as soon as one appears.
+    /// Absent means no definition-imposed input limit.
+    public var inputMinutes: Int?
+    /// Maximum elapsed time from the run's first `startedAt`, in whole minutes.
+    /// Excludes `pending` time and includes input waits and client-side work.
+    /// Absent means no definition-imposed run limit.
+    public var runMinutes: Int?
+    /// Unrecognized wire members retained for full-object edits.
+    public var extra: [String: AnyCodable]
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case inputMinutes
+        case runMinutes
+    }
+
+    public init(
+        inputMinutes: Int? = nil,
+        runMinutes: Int? = nil,
+        extra: [String: AnyCodable] = [:]
+    ) {
+        self.inputMinutes = inputMinutes
+        self.runMinutes = runMinutes
+        self.extra = extra
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.inputMinutes = try container.decodeIfPresent(Int.self, forKey: .inputMinutes)
+        self.runMinutes = try container.decodeIfPresent(Int.self, forKey: .runMinutes)
+        self.extra = try decodeUnknownMembers(from: decoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encodeIfPresent(self.inputMinutes, forKey: .inputMinutes)
+        try container.encodeIfPresent(self.runMinutes, forKey: .runMinutes)
+        try encodeUnknownMembers(extra, to: encoder, known: Set(CodingKeys.allCases.map(\.rawValue)))
     }
 }
 
@@ -8787,6 +8870,10 @@ public struct AutomationDefinitionPatch: Codable, Sendable, Equatable {
     public var meta: [String: AnyCodable]?
     /// Replacement {@link AutomationDefinition.target}.
     public var target: AutomationTarget?
+    /// Complete replacement {@link AutomationDefinition.timeouts}.
+    /// Omit to leave unchanged; supply `{}` to clear both definition-imposed
+    /// limits. Omitted members of a supplied object are cleared, not retained.
+    public var timeouts: AutomationTimeouts?
 
     enum CodingKeys: String, CodingKey {
         case title
@@ -8797,6 +8884,7 @@ public struct AutomationDefinitionPatch: Codable, Sendable, Equatable {
         case disableConditions
         case meta = "_meta"
         case target
+        case timeouts
     }
 
     public init(
@@ -8807,7 +8895,8 @@ public struct AutomationDefinitionPatch: Codable, Sendable, Equatable {
         triggers: [AutomationTrigger]? = nil,
         disableConditions: [AutomationDisableCondition]? = nil,
         meta: [String: AnyCodable]? = nil,
-        target: AutomationTarget? = nil
+        target: AutomationTarget? = nil,
+        timeouts: AutomationTimeouts? = nil
     ) {
         self.title = title
         self.message = message
@@ -8817,6 +8906,7 @@ public struct AutomationDefinitionPatch: Codable, Sendable, Equatable {
         self.disableConditions = disableConditions
         self.meta = meta
         self.target = target
+        self.timeouts = timeouts
     }
 }
 
@@ -9243,17 +9333,21 @@ public struct AutomationCancelledRunLifecycle: Codable, Sendable, Equatable {
     public var startedAt: String?
     /// Cancellation completion timestamp in ISO 8601 format.
     public var completedAt: String
+    /// Required on timeout cancellation; otherwise absent when the reason is unspecified.
+    public var reason: AutomationRunCancellationReason?
 
     public init(
         status: AutomationRunStatus,
         createdAt: String,
         startedAt: String? = nil,
-        completedAt: String
+        completedAt: String,
+        reason: AutomationRunCancellationReason? = nil
     ) {
         self.status = status
         self.createdAt = createdAt
         self.startedAt = startedAt
         self.completedAt = completedAt
+        self.reason = reason
     }
 }
 

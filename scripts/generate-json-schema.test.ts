@@ -397,6 +397,48 @@ describe('generated JSON schemas', () => {
         }
       });
 
+      it('validates automation timeout capability caps', () => {
+        if (file !== 'commands.schema.json') return;
+        const defs = schema.$defs as Record<string, Record<string, unknown>>;
+        const capabilities = defs.AutomationCapabilities;
+        for (const value of [{}, { timeouts: {} }, { timeouts: { maxRunMinutes: 1 } }]) {
+          assert.equal(schemaAccepts(schema, capabilities, value), true, JSON.stringify(value));
+        }
+        for (const timeouts of [
+          null, [], { maxRunMinutes: 0 }, { maxRunMinutes: -1 },
+          { maxRunMinutes: 1.5 }, { maxRunMinutes: '60' },
+        ]) {
+          assert.equal(schemaAccepts(schema, capabilities, { timeouts }), false, JSON.stringify(timeouts));
+        }
+      });
+
+      it('accepts absent and cleared automation timeouts and rejects invalid minute limits', () => {
+        const defs = schema.$defs as Record<string, Record<string, unknown>>;
+        const definition = {
+          title: 'Triage',
+          message: { text: 'go', origin: { kind: 'automation' } },
+          session: {},
+          enabled: false,
+          triggers: [],
+        };
+        for (const type of ['AutomationDefinition', 'AutomationDefinitionPatch']) {
+          const target = defs[type];
+          if (!target) continue;
+          const base = type === 'AutomationDefinition' ? definition : {};
+          assert.equal(schemaAccepts(schema, target, base), true, `${type}: absent`);
+          for (const timeouts of [{}, { inputMinutes: 0 }, { runMinutes: 1 }, { inputMinutes: 5, runMinutes: 30 }]) {
+            assert.equal(schemaAccepts(schema, target, { ...base, timeouts }), true, `${type}: ${JSON.stringify(timeouts)}`);
+          }
+          for (const timeouts of [
+            null, [], { inputMinutes: -1 }, { inputMinutes: 0.5 },
+            { inputMinutes: '5' }, { runMinutes: 0 }, { runMinutes: -1 },
+            { runMinutes: 1.5 }, { runMinutes: '30' },
+          ]) {
+            assert.equal(schemaAccepts(schema, target, { ...base, timeouts }), false, `${type}: ${JSON.stringify(timeouts)}`);
+          }
+        }
+      });
+
       it('exposes the optional authenticate token lifetime', () => {
         if (file !== 'commands.schema.json') {
           return;

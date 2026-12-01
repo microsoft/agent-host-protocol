@@ -1743,7 +1743,7 @@ pub enum AutomationRunStatus {
     /// Execution ended with an error.
     #[serde(rename = "failed")]
     Failed,
-    /// Execution ended because cancellation was accepted.
+    /// Execution ended because cancellation was accepted or a timeout expired.
     #[serde(rename = "cancelled")]
     Cancelled,
 }
@@ -1757,6 +1757,44 @@ pub enum AutomationRunOriginKind {
     /// An automatic schedule or event trigger fired.
     #[serde(rename = "trigger")]
     Trigger,
+}
+
+/// Reason the host cancelled an automation run after a timeout.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AutomationRunCancellationReason {
+    /// The run's continuous wait for input reached its input timeout.
+    InputTimeout,
+    /// Elapsed time since execution started reached the overall run timeout.
+    RunTimeout,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for AutomationRunCancellationReason {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::InputTimeout => serializer.serialize_str("inputTimeout"),
+            Self::RunTimeout => serializer.serialize_str("runTimeout"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for AutomationRunCancellationReason {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "inputTimeout" => Self::InputTimeout,
+            "runTimeout" => Self::RunTimeout,
+            _ => Self::Unknown(raw),
+        })
+    }
 }
 
 /// Discriminant for {@link SearchTarget}.
@@ -6908,6 +6946,42 @@ pub struct AutomationDefinition {
     /// {@link AutomationTargetKind.NewSession}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<AutomationTarget>,
+    /// Per-run limits. Absent or empty means no definition-imposed limits.
+    /// Clients MUST NOT set this field unless the host advertises
+    /// {@link AutomationCapabilities.timeouts}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeouts: Option<AutomationTimeouts>,
+}
+
+/// Limits on a run's input waits and overall execution, in whole minutes.
+///
+/// Both limits apply to manual and automatic runs. The host captures the
+/// effective settings when it creates a run; later definition edits affect
+/// future runs only. On expiry it cancels only that run's outstanding turns
+/// and queued messages and publishes a `cancelled` lifecycle with the
+/// corresponding timeout reason. It never answers or approves input for the
+/// user. Deadlines survive host restarts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationTimeouts {
+    /// Maximum continuous wait for input from a person, in whole minutes.
+    /// Counts this run's `chatInput`, `toolConfirmation`, and
+    /// `toolAuthentication` requests in {@link SessionState.inputNeeded},
+    /// not `toolClientExecution` or requests from unrelated work.
+    ///
+    /// The clock starts with the first outstanding qualifying request and
+    /// resets only when none remain. `0` cancels as soon as one appears.
+    /// Absent means no definition-imposed input limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_minutes: Option<i64>,
+    /// Maximum elapsed time from the run's first `startedAt`, in whole minutes.
+    /// Excludes `pending` time and includes input waits and client-side work.
+    /// Absent means no definition-imposed run limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_minutes: Option<i64>,
+    /// Unrecognized wire members retained for full-object edits.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Partial replacement of editable {@link AutomationDefinition} fields.
@@ -6951,6 +7025,11 @@ pub struct AutomationDefinitionPatch {
     /// Replacement {@link AutomationDefinition.target}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<AutomationTarget>,
+    /// Complete replacement {@link AutomationDefinition.timeouts}.
+    /// Omit to leave unchanged; supply `{}` to clear both definition-imposed
+    /// limits. Omitted members of a supplied object are cleared, not retained.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeouts: Option<AutomationTimeouts>,
 }
 
 /// Stops scheduling after a fixed number of scheduled runs.
@@ -7290,7 +7369,8 @@ pub struct AutomationFailedRunLifecycle {
 /// Terminal lifecycle for a cancelled run.
 ///
 /// `startedAt` is absent when cancellation completed while the run was still
-/// pending.
+/// pending. On timeout, the host records the outcome itself rather than
+/// relying on the cancelled work to report it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationCancelledRunLifecycle {
@@ -7301,6 +7381,9 @@ pub struct AutomationCancelledRunLifecycle {
     pub started_at: Option<String>,
     /// Cancellation completion timestamp in ISO 8601 format.
     pub completed_at: String,
+    /// Required on timeout cancellation; otherwise absent when the reason is unspecified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<AutomationRunCancellationReason>,
 }
 
 /// Lightweight projection of a run retained in its automation's history.

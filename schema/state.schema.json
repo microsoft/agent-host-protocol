@@ -5981,6 +5981,22 @@
         }
       }
     },
+    "AutomationTimeouts": {
+      "type": "object",
+      "description": "Limits on a run's input waits and overall execution, in whole minutes.\n\nBoth limits apply to manual and automatic runs. The host captures the\neffective settings when it creates a run; later definition edits affect\nfuture runs only. On expiry it cancels only that run's outstanding turns\nand queued messages and publishes a `cancelled` lifecycle with the\ncorresponding timeout reason. It never answers or approves input for the\nuser. Deadlines survive host restarts.",
+      "properties": {
+        "inputMinutes": {
+          "type": "integer",
+          "description": "Maximum continuous wait for input from a person, in whole minutes.\nCounts this run's `chatInput`, `toolConfirmation`, and\n`toolAuthentication` requests in {@link SessionState.inputNeeded},\nnot `toolClientExecution` or requests from unrelated work.\n\nThe clock starts with the first outstanding qualifying request and\nresets only when none remain. `0` cancels as soon as one appears.\nAbsent means no definition-imposed input limit.",
+          "minimum": 0
+        },
+        "runMinutes": {
+          "type": "integer",
+          "description": "Maximum elapsed time from the run's first `startedAt`, in whole minutes.\nExcludes `pending` time and includes input waits and client-side work.\nAbsent means no definition-imposed run limit.",
+          "minimum": 1
+        }
+      }
+    },
     "AutomationDefinition": {
       "type": "object",
       "description": "Durable, client-editable definition of an automation.\n\nA definition combines the message each run sends, the session template, the\nrun target, and zero or more automatic triggers. Run history,\ntimestamps, and currently allowed operations live on\n{@link AutomationEntry} rather than in the definition.",
@@ -6055,6 +6071,10 @@
         "target": {
           "$ref": "#/$defs/AutomationTarget",
           "description": "Where each run sends {@link AutomationDefinition.message}. Absence means\n{@link AutomationTargetKind.NewSession}."
+        },
+        "timeouts": {
+          "$ref": "#/$defs/AutomationTimeouts",
+          "description": "Per-run limits. Absent or empty means no definition-imposed limits.\nClients MUST NOT set this field unless the host advertises\n{@link AutomationCapabilities.timeouts}."
         }
       },
       "required": [
@@ -6299,7 +6319,7 @@
     },
     "AutomationCancelledRunLifecycle": {
       "type": "object",
-      "description": "Terminal lifecycle for a cancelled run.\n\n`startedAt` is absent when cancellation completed while the run was still\npending.",
+      "description": "Terminal lifecycle for a cancelled run.\n\n`startedAt` is absent when cancellation completed while the run was still\npending. On timeout, the host records the outcome itself rather than\nrelying on the cancelled work to report it.",
       "properties": {
         "status": {
           "const": "cancelled"
@@ -6315,6 +6335,10 @@
         "completedAt": {
           "type": "string",
           "description": "Cancellation completion timestamp in ISO 8601 format."
+        },
+        "reason": {
+          "$ref": "#/$defs/AutomationRunCancellationReason",
+          "description": "Required on timeout cancellation; otherwise absent when the reason is unspecified."
         }
       },
       "required": [
@@ -7748,6 +7772,14 @@
       ],
       "type": "string",
       "description": "Operations the host currently permits for an automation.\n\nThe list on {@link AutomationEntry.operations} is authoritative and may\nchange over time. Clients MUST NOT infer permission from capabilities alone:\ncapabilities describe what the host implementation can support, while\noperations describe what is allowed for this particular automation now."
+    },
+    "AutomationRunCancellationReason": {
+      "enum": [
+        "inputTimeout",
+        "runTimeout"
+      ],
+      "type": "string",
+      "description": "Reason the host cancelled an automation run after a timeout."
     },
     "SearchTargetKind": {
       "enum": [

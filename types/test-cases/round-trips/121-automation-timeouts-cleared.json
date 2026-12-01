@@ -1,0 +1,16 @@
+{
+  "name": "automation-timeouts-cleared",
+  "group": "A",
+  "description": "A present empty timeout object clears saved limits and must remain distinct from an omitted patch.",
+  "type": "StateAction",
+  "input": {
+    "type": "automation/updateRequested",
+    "resource": "ahp-automation:/a1",
+    "changes": { "timeouts": {} }
+  },
+  "acceptableOutputs": [{
+    "type": "automation/updateRequested",
+    "resource": "ahp-automation:/a1",
+    "changes": { "timeouts": {} }
+  }]
+}

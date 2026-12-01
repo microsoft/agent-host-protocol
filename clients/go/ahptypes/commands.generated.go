@@ -350,6 +350,9 @@ type AutomationCapabilities struct {
 	Targets *AutomationTargetsCapabilities `json:"targets,omitempty"`
 	// Describes whether automatic runs require a connected client. Absent means unspecified.
 	Execution *AutomationExecutionCapabilities `json:"execution,omitempty"`
+	// Present when the host enforces both limits in {@link AutomationDefinition.timeouts}.
+	// Clients MUST NOT author those settings without this capability.
+	Timeouts *AutomationTimeoutsCapability `json:"timeouts,omitempty"`
 }
 
 // Host-wide requirements for starting automatic automation runs.
@@ -363,6 +366,18 @@ type AutomationExecutionCapabilities struct {
 	// advertises `false`. This is not a permission grant or a guarantee that a
 	// run can complete without input or client-provided tools.
 	Unattended bool `json:"unattended"`
+}
+
+// Support for per-automation input and overall run timeouts.
+//
+// The host enforces both limits without a connected client, independently of
+// whether it advertises client-requested {@link AutomationCapabilities.runCancellation}.
+type AutomationTimeoutsCapability struct {
+	// Maximum effective {@link AutomationDefinition.timeouts | run timeout},
+	// in whole minutes. The host MAY shorten a requested run timeout to its
+	// maximum, but MUST publish the effective value in the stored definition.
+	// Absent means no advertised maximum.
+	MaxRunMinutes *int64 `json:"maxRunMinutes,omitempty"`
 }
 
 // Presence capability for {@link AutomationCreateRequestedAction |

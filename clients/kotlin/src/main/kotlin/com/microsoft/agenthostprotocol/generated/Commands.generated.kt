@@ -623,7 +623,12 @@ data class AutomationCapabilities(
     /**
      * Describes whether automatic runs require a connected client. Absent means unspecified.
      */
-    val execution: AutomationExecutionCapabilities? = null
+    val execution: AutomationExecutionCapabilities? = null,
+    /**
+     * Present when the host enforces both limits in {@link AutomationDefinition.timeouts}.
+     * Clients MUST NOT author those settings without this capability.
+     */
+    val timeouts: AutomationTimeoutsCapability? = null
 )
 
 @Serializable
@@ -639,6 +644,17 @@ data class AutomationExecutionCapabilities(
      * run can complete without input or client-provided tools.
      */
     val unattended: Boolean
+)
+
+@Serializable
+data class AutomationTimeoutsCapability(
+    /**
+     * Maximum effective {@link AutomationDefinition.timeouts | run timeout},
+     * in whole minutes. The host MAY shorten a requested run timeout to its
+     * maximum, but MUST publish the effective value in the stored definition.
+     * Absent means no advertised maximum.
+     */
+    val maxRunMinutes: Long? = null
 )
 
 @Serializable

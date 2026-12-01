@@ -1,0 +1,24 @@
+{
+  "name": "automation-cancellation-unknown-reason",
+  "group": "A",
+  "description": "Cancelled runs preserve future cancellation reasons rather than rejecting or dropping them.",
+  "type": "StateAction",
+  "input": {
+    "type": "automationRun/lifecycleChanged",
+    "lifecycle": {
+      "status": "cancelled",
+      "createdAt": "2026-11-30T00:00:00Z",
+      "completedAt": "2026-11-30T00:01:00Z",
+      "reason": "futureReason"
+    }
+  },
+  "acceptableOutputs": [{
+    "type": "automationRun/lifecycleChanged",
+    "lifecycle": {
+      "status": "cancelled",
+      "createdAt": "2026-11-30T00:00:00Z",
+      "completedAt": "2026-11-30T00:01:00Z",
+      "reason": "futureReason"
+    }
+  }]
+}

@@ -626,6 +626,9 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
     public var targets: AutomationTargetsCapabilities?
     /// Describes whether automatic runs require a connected client. Absent means unspecified.
     public var execution: AutomationExecutionCapabilities?
+    /// Present when the host enforces both limits in {@link AutomationDefinition.timeouts}.
+    /// Clients MUST NOT author those settings without this capability.
+    public var timeouts: AutomationTimeoutsCapability?
 
     public init(
         create: AutomationCreateCapability? = nil,
@@ -635,7 +638,8 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
         runHistoryLimit: Int? = nil,
         customizations: AutomationCustomizationsCapability? = nil,
         targets: AutomationTargetsCapabilities? = nil,
-        execution: AutomationExecutionCapabilities? = nil
+        execution: AutomationExecutionCapabilities? = nil,
+        timeouts: AutomationTimeoutsCapability? = nil
     ) {
         self.create = create
         self.schedules = schedules
@@ -645,6 +649,7 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
         self.customizations = customizations
         self.targets = targets
         self.execution = execution
+        self.timeouts = timeouts
     }
 }
 
@@ -663,6 +668,20 @@ public struct AutomationExecutionCapabilities: Codable, Sendable, Equatable {
         unattended: Bool
     ) {
         self.unattended = unattended
+    }
+}
+
+public struct AutomationTimeoutsCapability: Codable, Sendable, Equatable {
+    /// Maximum effective {@link AutomationDefinition.timeouts | run timeout},
+    /// in whole minutes. The host MAY shorten a requested run timeout to its
+    /// maximum, but MUST publish the effective value in the stored definition.
+    /// Absent means no advertised maximum.
+    public var maxRunMinutes: Int?
+
+    public init(
+        maxRunMinutes: Int? = nil
+    ) {
+        self.maxRunMinutes = maxRunMinutes
     }
 }
 

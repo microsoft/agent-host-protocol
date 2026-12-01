@@ -666,6 +666,11 @@ public sealed record AutomationCapabilities
     /// <summary>Describes whether automatic runs require a connected client. Absent means unspecified.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AutomationExecutionCapabilities? Execution { get; init; }
+
+    /// <summary>Present when the host enforces both limits in {@link AutomationDefinition.timeouts}.
+    /// Clients MUST NOT author those settings without this capability.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationTimeoutsCapability? Timeouts { get; init; }
 }
 
 /// <summary>Host-wide requirements for starting automatic automation runs.</summary>
@@ -680,6 +685,20 @@ public sealed record AutomationExecutionCapabilities
     /// advertises `false`. This is not a permission grant or a guarantee that a
     /// run can complete without input or client-provided tools.</summary>
     public bool Unattended { get; init; }
+}
+
+/// <summary>Support for per-automation input and overall run timeouts.
+///
+/// The host enforces both limits without a connected client, independently of
+/// whether it advertises client-requested {@link AutomationCapabilities.runCancellation}.</summary>
+public sealed record AutomationTimeoutsCapability
+{
+    /// <summary>Maximum effective {@link AutomationDefinition.timeouts | run timeout},
+    /// in whole minutes. The host MAY shorten a requested run timeout to its
+    /// maximum, but MUST publish the effective value in the stored definition.
+    /// Absent means no advertised maximum.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? MaxRunMinutes { get; init; }
 }
 
 /// <summary>Presence capability for {@link AutomationCreateRequestedAction |

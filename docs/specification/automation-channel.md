@@ -135,9 +135,39 @@ This capability describes a host-wide requirement, not per-run authorization
 or a guarantee that every dependency is available. Disconnecting a client does
 not by itself require cancellation of a running automation.
 
+## Timeout settings
+
+Clients MUST NOT author `AutomationDefinition.timeouts` or patch it unless
+`InitializeResult.automations.timeouts` is present. Advertising this capability
+commits the host to enforcing both limits, even with no client connected.
+It does not depend on the separate `runCancellation` capability.
+
+`AutomationTimeouts.inputMinutes` is a non-negative integer;
+`AutomationTimeouts.runMinutes` is a positive integer. Both are in whole
+minutes. Hosts MUST reject malformed values, including negative values,
+fractions, and a zero run limit, rather than silently ignoring them.
+
+The existing create and update actions carry these settings. A supplied
+`changes.timeouts` replaces the complete object: omitted members are cleared,
+`{}` clears both definition-imposed limits, and omitting `changes.timeouts`
+leaves the stored settings unchanged. Clients MUST preserve unknown members
+of a timeout object when editing and replacing it.
+
+Hosts MAY enforce a lower run maximum and advertise it through
+`automations.timeouts.maxRunMinutes` (a positive integer). If a host shortens a
+requested run limit, it MUST publish the effective value in the stored
+definition through `automation/set`. Missing timeout settings impose no
+definition-level limit and do not override host policy.
+
+The host MUST durably capture the effective timeout settings when it creates
+each run, including manual runs. Later definition edits apply only to future
+runs. See [Automation Run Channel: Timeouts](./automation-run-channel.md#timeouts)
+for enforcement and terminal outcomes.
+
 ## Security
 
 Definitions contain no credentials or durable permission grants. The host
 authorizes every operation, revalidates the session template whenever a run
 creates a session, and checks that the automation may still drive a session
 before a run continues it.
+Timeouts only stop work sooner; they never grant permissions or approve input.

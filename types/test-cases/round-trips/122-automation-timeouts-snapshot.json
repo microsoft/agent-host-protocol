@@ -1,0 +1,72 @@
+{
+  "name": "automation-timeouts-snapshot",
+  "group": "A",
+  "description": "Catalogue snapshots retain per-definition limits and a run-timeout cancellation in history.",
+  "type": "Snapshot",
+  "input": {
+    "resource": "ahp-automations://",
+    "fromSeq": 4,
+    "state": {
+      "entries": [{
+        "resource": "ahp-automation:/a1",
+        "definition": {
+          "title": "Triage",
+          "message": { "text": "Triage", "origin": { "kind": "automation" } },
+          "session": {},
+          "enabled": true,
+          "triggers": [],
+          "timeouts": { "inputMinutes": 5, "runMinutes": 30 }
+        },
+        "runs": [{
+          "resource": "ahp-automation-run:/r1",
+          "automation": "ahp-automation:/a1",
+          "origin": { "kind": "manual" },
+          "lifecycle": {
+            "status": "cancelled",
+            "createdAt": "2026-11-30T00:00:00Z",
+            "startedAt": "2026-11-30T00:05:00Z",
+            "completedAt": "2026-11-30T00:35:00Z",
+            "reason": "runTimeout"
+          },
+          "sessionCount": 1
+        }],
+        "operations": ["update", "run"],
+        "createdAt": "2026-11-30T00:00:00Z",
+        "modifiedAt": "2026-11-30T00:00:00Z"
+      }]
+    }
+  },
+  "acceptableOutputs": [{
+    "resource": "ahp-automations://",
+    "fromSeq": 4,
+    "state": {
+      "entries": [{
+        "resource": "ahp-automation:/a1",
+        "definition": {
+          "title": "Triage",
+          "message": { "text": "Triage", "origin": { "kind": "automation" } },
+          "session": {},
+          "enabled": true,
+          "triggers": [],
+          "timeouts": { "inputMinutes": 5, "runMinutes": 30 }
+        },
+        "runs": [{
+          "resource": "ahp-automation-run:/r1",
+          "automation": "ahp-automation:/a1",
+          "origin": { "kind": "manual" },
+          "lifecycle": {
+            "status": "cancelled",
+            "createdAt": "2026-11-30T00:00:00Z",
+            "startedAt": "2026-11-30T00:05:00Z",
+            "completedAt": "2026-11-30T00:35:00Z",
+            "reason": "runTimeout"
+          },
+          "sessionCount": 1
+        }],
+        "operations": ["update", "run"],
+        "createdAt": "2026-11-30T00:00:00Z",
+        "modifiedAt": "2026-11-30T00:00:00Z"
+      }]
+    }
+  }]
+}

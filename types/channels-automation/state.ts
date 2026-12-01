@@ -515,6 +515,45 @@ export interface AutomationSessionTemplate {
 }
 
 /**
+ * Limits on a run's input waits and overall execution, in whole minutes.
+ *
+ * Both limits apply to manual and automatic runs. The host captures the
+ * effective settings when it creates a run; later definition edits affect
+ * future runs only. On expiry it cancels only that run's outstanding turns
+ * and queued messages and publishes a `cancelled` lifecycle with the
+ * corresponding timeout reason. It never answers or approves input for the
+ * user. Deadlines survive host restarts.
+ *
+ * @category Automation State
+ * @preserveUnknownMembers
+ */
+export interface AutomationTimeouts {
+  /**
+   * Maximum continuous wait for input from a person, in whole minutes.
+   * Counts this run's `chatInput`, `toolConfirmation`, and
+   * `toolAuthentication` requests in {@link SessionState.inputNeeded},
+   * not `toolClientExecution` or requests from unrelated work.
+   *
+   * The clock starts with the first outstanding qualifying request and
+   * resets only when none remain. `0` cancels as soon as one appears.
+   * Absent means no definition-imposed input limit.
+   *
+   * @integer
+   * @minimum 0
+   */
+  inputMinutes?: number;
+  /**
+   * Maximum elapsed time from the run's first `startedAt`, in whole minutes.
+   * Excludes `pending` time and includes input waits and client-side work.
+   * Absent means no definition-imposed run limit.
+   *
+   * @integer
+   * @minimum 1
+   */
+  runMinutes?: number;
+}
+
+/**
  * Durable, client-editable definition of an automation.
  *
  * A definition combines the message each run sends, the session template, the
@@ -572,6 +611,12 @@ export interface AutomationDefinition {
    * {@link AutomationTargetKind.NewSession}.
    */
   target?: AutomationTarget;
+  /**
+   * Per-run limits. Absent or empty means no definition-imposed limits.
+   * Clients MUST NOT set this field unless the host advertises
+   * {@link AutomationCapabilities.timeouts}.
+   */
+  timeouts?: AutomationTimeouts;
 }
 
 /**

@@ -1,0 +1,18 @@
+{
+  "type": "added",
+  "message": "Add per-automation input and run timeouts so hosts can bound execution and record timeout cancellations in run history.",
+  "details": [
+    "```ts",
+    "// Host capabilities",
+    "automations: {",
+    "  timeouts: { maxRunMinutes: 60 },",
+    "}",
+    "// Per-automation definition: limits in whole minutes",
+    "timeouts: { inputMinutes: 5, runMinutes: 30 }",
+    "// Update with timeouts: {} to clear both definition-imposed limits.",
+    "```",
+    "Both timeouts cancel the run; the overall clock starts with execution and excludes pending time. See [Automations](https://microsoft.github.io/agent-host-protocol/guide/automations#timeouts).",
+    "Rust consumers using exhaustive struct literals for automation capabilities, definitions, patches, or cancelled lifecycles must initialize the new optional fields to `None` (or use `..Default::default()` where supported)."
+  ],
+  "issues": [574]
+}

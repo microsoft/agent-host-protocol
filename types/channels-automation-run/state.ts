@@ -37,8 +37,21 @@ export const enum AutomationRunStatus {
   Completed = 'completed',
   /** Execution ended with an error. */
   Failed = 'failed',
-  /** Execution ended because cancellation was accepted. */
+  /** Execution ended because cancellation was accepted or a timeout expired. */
   Cancelled = 'cancelled',
+}
+
+/**
+ * Reason the host cancelled an automation run after a timeout.
+ *
+ * @category Automation Run State
+ * @nonexhaustive
+ */
+export const enum AutomationRunCancellationReason {
+  /** The run's continuous wait for input reached its input timeout. */
+  InputTimeout = 'inputTimeout',
+  /** Elapsed time since execution started reached the overall run timeout. */
+  RunTimeout = 'runTimeout',
 }
 
 /**
@@ -173,7 +186,8 @@ export interface AutomationFailedRunLifecycle {
  * Terminal lifecycle for a cancelled run.
  *
  * `startedAt` is absent when cancellation completed while the run was still
- * pending.
+ * pending. On timeout, the host records the outcome itself rather than
+ * relying on the cancelled work to report it.
  *
  * @category Automation Run State
  */
@@ -185,6 +199,8 @@ export interface AutomationCancelledRunLifecycle {
   startedAt?: string;
   /** Cancellation completion timestamp in ISO 8601 format. */
   completedAt: string;
+  /** Required on timeout cancellation; otherwise absent when the reason is unspecified. */
+  reason?: AutomationRunCancellationReason;
 }
 
 /**
