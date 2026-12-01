@@ -64,7 +64,8 @@ public readonly struct HostedResourceKey : IEquatable<HostedResourceKey>
     /// The canonical key: the host id, a delimiter, and the percent-escaped URI.
     /// Because the URI is escaped, the delimiter can never appear inside it.
     /// </summary>
-    public string ToStableKey() => $"{HostId} {PercentEscape(Uri)}";
+    public string ToStableKey() =>
+        $"{HostId?.ToString() ?? string.Empty} {PercentEscape(Uri ?? string.Empty)}";
 
     /// <inheritdoc />
     public bool Equals(HostedResourceKey other) =>

@@ -77,4 +77,32 @@ public sealed class ClientIdStoreTests
         var k2 = new HostedResourceKey(new HostId("h1"), "ahp-session:/s2");
         Assert.NotEqual(k1.ToStableKey(), k2.ToStableKey());
     }
+
+    [Fact]
+    public async Task InMemoryClientIdStore_GuardsNullAndHonorsCancellation()
+    {
+        var store = new InMemoryClientIdStore();
+        var host = new HostId("h1");
+
+        var ct = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.LoadAsync(null!, ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.StoreAsync(null!, "cid-1", ct));
+        await Assert.ThrowsAsync<ArgumentNullException>(() => store.StoreAsync(host, null!, ct));
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.StoreAsync(host, "cid-canceled", cts.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.LoadAsync(host, cts.Token));
+        Assert.Null(await store.LoadAsync(host, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public void HostedResourceKey_DefaultStructFormatsSafely()
+    {
+        HostedResourceKey empty = default;
+        Assert.Equal(" ", empty.ToStableKey());
+        Assert.Equal(" ", empty.ToString());
+        Assert.True(empty == default);
+    }
 }

@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Guard .NET InMemoryClientIdStore.LoadAsync and StoreAsync against null arguments and pre-cancelled tokens, and make default(HostedResourceKey).ToStableKey()/ToString() null-safe.",
+  "targets": ["dotnet"]
+}

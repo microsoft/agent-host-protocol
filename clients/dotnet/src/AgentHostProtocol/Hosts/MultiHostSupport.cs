@@ -23,12 +23,21 @@ public sealed class InMemoryClientIdStore : IClientIdStore
     private readonly ConcurrentDictionary<string, string> _data = new(StringComparer.Ordinal);
 
     /// <inheritdoc />
-    public Task<string?> LoadAsync(HostId host, CancellationToken cancellationToken = default) =>
-        Task.FromResult(_data.TryGetValue(host.ToString(), out var v) ? v : null);
+    public Task<string?> LoadAsync(HostId host, CancellationToken cancellationToken = default)
+    {
+        Guard.ThrowIfNull(host, nameof(host));
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<string?>(cancellationToken);
+        return Task.FromResult(_data.TryGetValue(host.ToString(), out var v) ? v : null);
+    }
 
     /// <inheritdoc />
     public Task StoreAsync(HostId host, string clientId, CancellationToken cancellationToken = default)
     {
+        Guard.ThrowIfNull(host, nameof(host));
+        Guard.ThrowIfNull(clientId, nameof(clientId));
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled(cancellationToken);
         _data[host.ToString()] = clientId;
         return Task.CompletedTask;
     }
