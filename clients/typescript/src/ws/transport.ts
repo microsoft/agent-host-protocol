@@ -188,11 +188,11 @@ export class WebSocketTransport implements AhpTransport {
   }
 
   recv(): Promise<TransportFrame | null> {
-    if (this.error) return Promise.reject(this.error);
     if (this.inbox.length > 0) {
       const frame = this.inbox.shift() ?? null;
       return Promise.resolve(frame);
     }
+    if (this.error) return Promise.reject(this.error);
     if (this.closed) return Promise.resolve(null);
     return new Promise((resolve, reject) => {
       this.waiters.push({ resolve, reject });
