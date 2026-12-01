@@ -56,6 +56,9 @@ import {
 
 import { PROTOCOL_VERSION } from '../src/types/version/registry.js';
 import { SessionLifecycle, SessionStatus } from '../src/types/channels-session/state.js';
+import type { AnnotationsState } from '../src/types/channels-annotations/state.js';
+import { MessageKind, type ChatState } from '../src/types/channels-chat/state.js';
+import { ResourceChangeType, type ResourceWatchState } from '../src/types/channels-resource-watch/state.js';
 import type { CanvasState } from '../src/types/channels-canvas/state.js';
 import { SearchCompletionReason, SearchLifecycleStatus, SearchTargetKind, type SearchState } from '../src/types/channels-search/state.js';
 import { ActionType, type ActionEnvelope } from '../src/types/common/actions.js';
@@ -548,6 +551,84 @@ test('MultiHostStateMirror.resetHost drops every keyed state for that host', () 
   assert.equal(mirror.getRoot('host-a'), undefined);
   assert.equal(mirror.getSession('host-a', 'ahp-session:/s1'), undefined);
   assert.ok(mirror.getRoot('host-b') !== undefined);
+});
+
+test('MultiHostStateMirror isolates chat, annotations, and resource-watch state per host and clears on reset', () => {
+  const mirror = new MultiHostStateMirror();
+
+  const chatUri = 'ahp-chat:/shared';
+  const initialChat: ChatState = {
+    resource: chatUri,
+    title: 'Shared URI',
+    status: SessionStatus.Idle,
+    modifiedAt: '2026-08-01T00:00:00Z',
+    turns: [],
+  };
+  mirror.applySnapshot('host-a', { resource: chatUri, state: initialChat, fromSeq: 1 });
+  mirror.applySnapshot('host-b', { resource: chatUri, state: initialChat, fromSeq: 1 });
+  mirror.applyEnvelope('host-a', {
+    channel: chatUri,
+    serverSeq: 2,
+    origin: undefined,
+    action: {
+      type: ActionType.ChatTurnStarted,
+      turnId: 'turn-a',
+      startedAt: '2026-08-01T00:01:00Z',
+      message: { text: 'from host-a', origin: { kind: MessageKind.User } },
+    },
+  });
+  assert.equal(mirror.getChat('host-a', chatUri)?.activeTurn?.id, 'turn-a');
+  assert.equal(mirror.getChat('host-b', chatUri)?.activeTurn, undefined);
+
+  const annotationsUri = 'ahp-annotations:/s1';
+  const initialAnnotations: AnnotationsState = { annotations: [] };
+  mirror.applySnapshot('host-a', { resource: annotationsUri, state: initialAnnotations, fromSeq: 1 });
+  mirror.applySnapshot('host-b', { resource: annotationsUri, state: initialAnnotations, fromSeq: 1 });
+  mirror.applyEnvelope('host-a', {
+    channel: annotationsUri,
+    serverSeq: 2,
+    origin: undefined,
+    action: {
+      type: ActionType.AnnotationsSet,
+      annotation: {
+        id: 'ann-a',
+        origin: { session: 'ahp-session:/s1', chat: chatUri },
+        resource: 'file:///repo/a.ts',
+        resolved: false,
+        entries: [{ id: 'e1', text: 'Host A note' }],
+      },
+    },
+  });
+  assert.equal(mirror.getAnnotations('host-a', annotationsUri)?.annotations.length, 1);
+  assert.equal(mirror.getAnnotations('host-b', annotationsUri)?.annotations.length, 0);
+
+  const watchUri = 'ahp-resource-watch:/w1';
+  const initialWatch: ResourceWatchState = { root: 'file:///repo', recursive: false };
+  mirror.applySnapshot('host-a', { resource: watchUri, state: initialWatch, fromSeq: 1 });
+  mirror.applySnapshot('host-b', { resource: watchUri, state: initialWatch, fromSeq: 1 });
+  mirror.applyEnvelope('host-a', {
+    channel: watchUri,
+    serverSeq: 2,
+    origin: undefined,
+    action: {
+      type: ActionType.ResourceWatchChanged,
+      changes: [{ type: ResourceChangeType.Added, uri: 'file:///repo/a.ts' }],
+    },
+  });
+  assert.deepEqual(mirror.getResourceWatch('host-a', watchUri), initialWatch);
+
+  mirror.resetHost('host-a');
+  assert.equal(mirror.getChat('host-a', chatUri), undefined);
+  assert.equal(mirror.getAnnotations('host-a', annotationsUri), undefined);
+  assert.equal(mirror.getResourceWatch('host-a', watchUri), undefined);
+  assert.ok(mirror.getChat('host-b', chatUri) !== undefined);
+  assert.ok(mirror.getAnnotations('host-b', annotationsUri) !== undefined);
+  assert.ok(mirror.getResourceWatch('host-b', watchUri) !== undefined);
+
+  mirror.reset();
+  assert.equal(mirror.chats.size, 0);
+  assert.equal(mirror.annotations.size, 0);
+  assert.equal(mirror.resourceWatches.size, 0);
 });
 
 // ─── MultiHostClient — single-host shape ────────────────────────────────────

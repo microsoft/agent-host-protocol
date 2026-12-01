@@ -41,7 +41,9 @@ import type {
 } from '../src/types/common/commands.js';
 import { JsonRpcErrorCodes } from '../src/types/common/errors.js';
 import { AutomationOperation, type AutomationEntry } from '../src/types/channels-automation/state.js';
-import { MessageKind } from '../src/types/channels-chat/state.js';
+import type { AnnotationsState } from '../src/types/channels-annotations/state.js';
+import { MessageKind, type ChatState } from '../src/types/channels-chat/state.js';
+import { ResourceChangeType, type ResourceWatchState } from '../src/types/channels-resource-watch/state.js';
 import { SessionLifecycle, SessionStatus } from '../src/types/channels-session/state.js';
 import type { CanvasState } from '../src/types/channels-canvas/state.js';
 import { SearchCompletionReason, SearchLifecycleStatus, SearchTargetKind, type SearchState } from '../src/types/channels-search/state.js';
@@ -307,6 +309,68 @@ test('state mirror applies automation catalogue snapshots and actions', () => {
     origin: null,
   });
   assert.equal(mirror.getAutomation(automation.resource), undefined);
+});
+
+test('state mirror tracks chat, annotations, and resource-watch snapshots and actions', () => {
+  const mirror = new AhpStateMirror();
+
+  const chatUri = 'ahp-chat:/c1';
+  const initialChat: ChatState = {
+    resource: chatUri,
+    title: 'Initial chat',
+    status: SessionStatus.Idle,
+    modifiedAt: '2026-08-01T00:00:00Z',
+    turns: [],
+  };
+  mirror.applySnapshot({ resource: chatUri, state: initialChat, fromSeq: 1 });
+  assert.equal(mirror.getChat(chatUri)?.title, 'Initial chat');
+  mirror.apply({
+    channel: chatUri,
+    serverSeq: 2,
+    action: {
+      type: ActionType.ChatTurnStarted,
+      turnId: 't1',
+      startedAt: '2026-08-01T00:01:00Z',
+      message: { text: 'hello', origin: { kind: MessageKind.User } },
+    } as StateAction,
+    origin: null,
+  });
+  assert.equal(mirror.getChat(chatUri)?.activeTurn?.id, 't1');
+
+  const annotationsUri = 'ahp-annotations:/s1';
+  const initialAnnotations: AnnotationsState = { annotations: [] };
+  mirror.applySnapshot({ resource: annotationsUri, state: initialAnnotations, fromSeq: 1 });
+  mirror.apply({
+    channel: annotationsUri,
+    serverSeq: 2,
+    action: {
+      type: ActionType.AnnotationsSet,
+      annotation: {
+        id: 'a1',
+        origin: { session: 'ahp-session:/s1', chat: chatUri },
+        resource: 'file:///repo/main.ts',
+        resolved: false,
+        entries: [{ id: 'e1', text: 'Needs test' }],
+      },
+    } as StateAction,
+    origin: null,
+  });
+  assert.equal(mirror.getAnnotations(annotationsUri)?.annotations.length, 1);
+  assert.equal(mirror.getAnnotations(annotationsUri)?.annotations[0]?.id, 'a1');
+
+  const watchUri = 'ahp-resource-watch:/w1';
+  const initialWatch: ResourceWatchState = { root: 'file:///repo', recursive: true };
+  mirror.applySnapshot({ resource: watchUri, state: initialWatch, fromSeq: 1 });
+  mirror.apply({
+    channel: watchUri,
+    serverSeq: 2,
+    action: {
+      type: ActionType.ResourceWatchChanged,
+      changes: [{ type: ResourceChangeType.Added, uri: 'file:///repo/new.ts' }],
+    } as StateAction,
+    origin: null,
+  });
+  assert.deepEqual(mirror.getResourceWatch(watchUri), initialWatch);
 });
 
 test('attachSubscription delivers events without a subscribe round-trip', async () => {
