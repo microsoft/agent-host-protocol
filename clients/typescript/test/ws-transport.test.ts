@@ -100,3 +100,17 @@ test('lastClose reflects the wasClean flag from the close event', async () => {
   assert.equal(info.wasClean, false);
   assert.equal(info.reason, 'gone');
 });
+
+test('recv() delivers frames buffered before an abnormal close before rejecting', async () => {
+  const { ws, transport } = await makeTransport();
+  ws.fire('message', { data: '{"jsonrpc":"2.0","id":1,"result":{}}' });
+  ws.fire('close', { code: 1006, reason: 'reset', wasClean: false });
+
+  const frame = await transport.recv();
+  assert.deepEqual(frame, { kind: 'text', text: '{"jsonrpc":"2.0","id":1,"result":{}}' });
+
+  await assert.rejects(
+    transport.recv(),
+    (err: unknown) => err instanceof TransportError && (err as TransportError).kind === 'closed',
+  );
+});

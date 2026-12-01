@@ -22,7 +22,7 @@ interface Waiter<T> {
 interface Cursor<T> {
   /** Absolute logical position of the next value this cursor will read. */
   position: number;
-  waiter: Waiter<T> | null;
+  waiters: Waiter<T>[];
   detached: boolean;
 }
 
@@ -35,7 +35,7 @@ export class AsyncBroadcastQueue<T> implements AsyncIterable<T> {
   private readonly bufferLimit: number;
 
   constructor(bufferLimit = 4096) {
-    this.bufferLimit = bufferLimit;
+    this.bufferLimit = Number.isFinite(bufferLimit) && bufferLimit >= 1 ? Math.floor(bufferLimit) : 1;
   }
 
   /** Whether the queue has been closed. New readers see immediate end-of-stream. */
@@ -69,12 +69,11 @@ export class AsyncBroadcastQueue<T> implements AsyncIterable<T> {
     // Wake any cursor whose position is now valid.
     const lastPos = this.base + this.buffer.length - 1;
     for (const cursor of this.cursors) {
-      if (cursor.waiter && cursor.position <= lastPos) {
+      while (cursor.waiters.length > 0 && cursor.position <= lastPos) {
         const idx = cursor.position - this.base;
-        const item = this.buffer[idx];
+        const item = this.buffer[idx]!;
         cursor.position += 1;
-        const w = cursor.waiter;
-        cursor.waiter = null;
+        const w = cursor.waiters.shift()!;
         w.resolve({ value: item, done: false });
       }
     }
@@ -90,23 +89,30 @@ export class AsyncBroadcastQueue<T> implements AsyncIterable<T> {
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    // Wake any currently parked waiters. We do not clear the buffer here
-    // so that already-published values remain available to cursors that
-    // have not yet drained them.
-    for (const cursor of this.cursors) {
-      if (cursor.waiter && cursor.position - this.base >= this.buffer.length) {
-        const w = cursor.waiter;
-        cursor.waiter = null;
-        w.resolve({ value: undefined as unknown as T, done: true });
+    // Wake any currently parked waiters and detach cursors that have
+    // already drained the buffer. We do not clear the buffer here so
+    // already-published values remain available to slower cursors.
+    for (const cursor of [...this.cursors]) {
+      if (cursor.position - this.base >= this.buffer.length) {
+        cursor.detached = true;
+        this.cursors.delete(cursor);
+        if (cursor.waiters.length > 0) {
+          const waiters = cursor.waiters;
+          cursor.waiters = [];
+          for (const w of waiters) {
+            w.resolve({ value: undefined as unknown as T, done: true });
+          }
+        }
       }
     }
+    this.trim();
   }
 
   /** Create a new independent reader. */
   reader(): AsyncIterableIterator<T> {
     const cursor: Cursor<T> = {
       position: this.base + this.buffer.length,
-      waiter: null,
+      waiters: [],
       detached: this.closed,
     };
     if (!this.closed) this.cursors.add(cursor);
@@ -116,6 +122,13 @@ export class AsyncBroadcastQueue<T> implements AsyncIterable<T> {
       if (!cursor.detached) {
         cursor.detached = true;
         queue.cursors.delete(cursor);
+        if (cursor.waiters.length > 0) {
+          const waiters = cursor.waiters;
+          cursor.waiters = [];
+          for (const w of waiters) {
+            w.resolve({ value: undefined as unknown as T, done: true });
+          }
+        }
         queue.trim();
       }
     };
@@ -134,16 +147,17 @@ export class AsyncBroadcastQueue<T> implements AsyncIterable<T> {
         }
         const idx = cursor.position - queue.base;
         if (idx >= 0 && idx < queue.buffer.length) {
-          const item = queue.buffer[idx];
+          const item = queue.buffer[idx]!;
           cursor.position += 1;
           queue.trim();
           return Promise.resolve({ value: item, done: false });
         }
         if (queue.closed) {
+          detach();
           return Promise.resolve({ value: undefined as unknown as T, done: true });
         }
         return new Promise<IteratorResult<T>>(resolve => {
-          cursor.waiter = { resolve };
+          cursor.waiters.push({ resolve });
         });
       },
       return(): Promise<IteratorResult<T>> {

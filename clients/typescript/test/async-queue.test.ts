@@ -78,3 +78,47 @@ test('bounded buffer drops oldest and fast-forwards laggards', async () => {
   assert.equal((await r.next()).value, 3);
   assert.equal((await r.next()).value, 4);
 });
+
+test('return() resolves pending next() waiters instead of hanging', async () => {
+  const q = new AsyncBroadcastQueue<number>();
+  const r = q.reader();
+  const pending1 = r.next();
+  const pending2 = r.next();
+  await r.return!();
+  assert.equal((await pending1).done, true);
+  assert.equal((await pending2).done, true);
+  assert.equal(q.hasReaders, false);
+});
+
+test('concurrent next() calls on one reader resolve in FIFO order', async () => {
+  const q = new AsyncBroadcastQueue<number>();
+  const r = q.reader();
+  const p1 = r.next();
+  const p2 = r.next();
+  q.publish(10);
+  q.publish(20);
+  assert.deepEqual(await p1, { value: 10, done: false });
+  assert.deepEqual(await p2, { value: 20, done: false });
+});
+
+test('close() detaches caught-up and drained readers so hasReaders becomes false', async () => {
+  const q = new AsyncBroadcastQueue<number>();
+  const r1 = q.reader();
+  const r2 = q.reader();
+  q.publish(1);
+  assert.equal((await r1.next()).value, 1);
+  q.close();
+  // r1 was already caught up; r2 still has item 1 buffered.
+  assert.equal(q.hasReaders, true);
+  assert.equal((await r2.next()).value, 1);
+  assert.equal((await r2.next()).done, true);
+  assert.equal(q.hasReaders, false);
+});
+
+test('bufferLimit <= 0 is clamped to 1 so published values are still delivered', async () => {
+  const q = new AsyncBroadcastQueue<number>(0);
+  const r = q.reader();
+  const pending = r.next();
+  q.publish(42);
+  assert.deepEqual(await pending, { value: 42, done: false });
+});
