@@ -234,6 +234,97 @@ test('unbounded policy never exhausts', () => {
   assert.equal(attemptsExhausted(exponentialPolicy(), 1_000_000), false);
 });
 
+test('exponential backoff preserves growth when maxMs is Infinity and saturates to a finite timer ceiling', () => {
+  const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+  const uncapped = {
+    kind: 'exponential' as const,
+    initialMs: 250,
+    maxMs: Number.POSITIVE_INFINITY,
+    multiplier: 2,
+  };
+  assert.equal(backoffDelayForAttempt(uncapped, 1), 250);
+  assert.equal(backoffDelayForAttempt(uncapped, 2), 500);
+  assert.equal(backoffDelayForAttempt(uncapped, 5), 4000);
+
+  const saturated = backoffDelayForAttempt(uncapped, 1025);
+  assert.equal(Number.isFinite(saturated), true);
+  assert.equal(saturated, MAX_TIMEOUT_MS);
+  assert.equal(backoffDelayForAttempt(uncapped, Number.POSITIVE_INFINITY), MAX_TIMEOUT_MS);
+
+  const jittered = delayWithJitter(
+    { backoff: uncapped, jitter: 0.5, maxAttempts: null, resetOnSuccess: true },
+    1025,
+    1,
+  );
+  assert.equal(Number.isFinite(jittered), true);
+  assert.equal(jittered, MAX_TIMEOUT_MS);
+});
+
+test('exponential backoff with initialMs = 0 stays 0 on large attempts instead of NaN', () => {
+  const backoff = {
+    kind: 'exponential' as const,
+    initialMs: 0,
+    maxMs: 30_000,
+    multiplier: 2,
+  };
+  assert.equal(backoffDelayForAttempt(backoff, 1), 0);
+  assert.equal(backoffDelayForAttempt(backoff, 1025), 0);
+  assert.equal(backoffDelayForAttempt(backoff, Number.POSITIVE_INFINITY), 0);
+  assert.equal(backoffDelayForAttempt({ ...backoff, maxMs: Number.POSITIVE_INFINITY }, 1025), 0);
+});
+
+test('backoffDelayForAttempt guards NaN, negative, and non-finite inputs', () => {
+  const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+  assert.equal(backoffDelayForAttempt({ kind: 'constant', delayMs: Number.NaN }, 1), 0);
+  assert.equal(backoffDelayForAttempt({ kind: 'constant', delayMs: -50 }, 1), 0);
+  assert.equal(
+    backoffDelayForAttempt({ kind: 'constant', delayMs: Number.POSITIVE_INFINITY }, 1),
+    MAX_TIMEOUT_MS,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: -10, multiplier: 2 },
+      1,
+    ),
+    0,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: Number.NaN, multiplier: 2 },
+      5,
+    ),
+    250,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: 1_000, multiplier: 1 },
+      Number.POSITIVE_INFINITY,
+    ),
+    250,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: 1_000, multiplier: Number.NaN },
+      5,
+    ),
+    250,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: 1_000, multiplier: 2 },
+      Number.NaN,
+    ),
+    250,
+  );
+});
+
+test('delayWithJitter guards NaN jitter and sample values', () => {
+  const basePolicy = exponentialPolicy();
+  assert.equal(delayWithJitter({ ...basePolicy, jitter: Number.NaN }, 1, 0), 250);
+  assert.equal(delayWithJitter(basePolicy, 1, Number.NaN), 250);
+  assert.equal(delayWithJitter({ ...basePolicy, jitter: Number.POSITIVE_INFINITY }, 1, 1), 500);
+});
+
 // ─── InMemoryClientIdStore ──────────────────────────────────────────────────
 
 test('InMemoryClientIdStore round-trips and overwrites', async () => {
