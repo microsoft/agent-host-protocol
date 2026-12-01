@@ -65,6 +65,7 @@ impl HostHandleTx {
     /// it — this avoids a race where shutdown is called before the
     /// supervisor's first `select!` has registered as a waiter.
     pub(super) async fn shutdown(self) {
+        self.shared.lock().await.shut_down = true;
         self.shutdown_signal.notify_one();
         drop(self.cmd_tx);
         let _ = self.join.await;
@@ -107,6 +108,7 @@ pub(super) fn spawn(
         session_summaries: BTreeMap::new(),
         generation: 0,
         current_client: None,
+        shut_down: false,
     };
     let shared = HostShared::new(initial);
     let shutdown_signal = Arc::new(Notify::new());
@@ -121,7 +123,11 @@ pub(super) fn spawn(
         host_events,
         shutdown_signal: shutdown_signal.clone(),
     };
-    let join = tokio::spawn(runtime.run());
+    let runtime_shared = shared.clone();
+    let join = tokio::spawn(async move {
+        runtime.run().await;
+        runtime_shared.lock().await.shut_down = true;
+    });
 
     HostHandleTx {
         cmd_tx,

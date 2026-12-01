@@ -387,6 +387,62 @@ async fn host_client_handle_invalidates_after_reconnect() {
 }
 
 #[tokio::test]
+async fn client_handle_reports_host_shut_down_after_remove_host() {
+    let id = HostId::new("removable");
+    let multi = MultiHostClient::new();
+    multi
+        .add_host(HostConfig::new(
+            id.clone(),
+            "Removable",
+            make_basic_factory(FakeHostState::new()),
+        ))
+        .await
+        .expect("add_host");
+    wait_for_state(&multi, &id, |s| s.is_connected(), 2000).await;
+
+    let handle = multi.client(&id).await.expect("client handle");
+    handle.check_alive().await.expect("alive before remove");
+
+    multi.remove_host(&id).await.expect("remove_host");
+
+    match handle.check_alive().await {
+        Err(HostError::HostShutDown(host)) => assert_eq!(host, id),
+        other => panic!("expected HostShutDown from check_alive, got {other:?}"),
+    }
+
+    let req: Result<serde_json::Value, HostError> = handle
+        .request("ping", serde_json::json!({ "channel": "ahp-root://" }))
+        .await;
+    match req {
+        Err(HostError::HostShutDown(host)) => assert_eq!(host, id),
+        other => panic!("expected HostShutDown from request, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn client_handle_reports_host_shut_down_after_multi_host_drop() {
+    let id = HostId::new("ephemeral");
+    let multi = MultiHostClient::new();
+    multi
+        .add_host(HostConfig::new(
+            id.clone(),
+            "Ephemeral",
+            make_basic_factory(FakeHostState::new()),
+        ))
+        .await
+        .expect("add_host");
+    wait_for_state(&multi, &id, |s| s.is_connected(), 2000).await;
+
+    let handle = multi.client(&id).await.expect("client handle");
+    drop(multi);
+
+    wait_until(2000, || async {
+        matches!(handle.check_alive().await, Err(HostError::HostShutDown(_)))
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn automation_capabilities_are_exposed_and_survive_reconnect() {
     let automations = AutomationCapabilities {
         create: None,

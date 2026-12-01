@@ -337,9 +337,12 @@ impl HostClientHandle {
         self.generation
     }
 
-    /// Validate this handle against the host's current generation.
+    /// Validate this handle against the host's shutdown state and current generation.
     pub async fn check_alive(&self) -> Result<(), HostError> {
         let state = self.shared.lock().await;
+        if state.shut_down {
+            return Err(HostError::HostShutDown(self.host_id.clone()));
+        }
         if state.generation != self.generation {
             return Err(HostError::HostReconnected {
                 host: self.host_id.clone(),
@@ -592,6 +595,7 @@ pub(super) struct HostInternal {
     pub(super) session_summaries: std::collections::BTreeMap<String, SessionSummary>,
     pub(super) generation: u64,
     pub(super) current_client: Option<Client>,
+    pub(super) shut_down: bool,
 }
 
 impl HostInternal {
