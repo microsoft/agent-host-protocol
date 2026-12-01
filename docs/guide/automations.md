@@ -44,6 +44,9 @@ AutomationCapabilities {
   execution?: {
     unattended: boolean
   }
+  timeouts?: {
+    maxRunMinutes?: number
+  }
 }
 ```
 
@@ -82,6 +85,9 @@ advertises `false`. Neither value grants credentials or permissions.
 `true` does not promise that a run will finish without a person or
 client-provided tools. Losing the last client does not itself cancel an
 already-running automation.
+
+`timeouts` separately advertises enforcement of both [timeout settings](#timeouts).
+A host can support timeouts regardless of its unattended execution support.
 
 ## Resource model
 
@@ -145,6 +151,7 @@ AutomationDefinition {
   disableConditions?: AutomationDisableCondition[]
   _meta?: Record<string, unknown>
   target?: AutomationTarget
+  timeouts?: AutomationTimeouts
 }
 ```
 
@@ -152,6 +159,39 @@ AutomationDefinition {
 origin must be `automation`, allowing clients to distinguish the generated turn
 from direct user input. The definition does not carry credentials,
 confirmation decisions, or durable permission grants.
+
+### Timeouts
+
+When `automations.timeouts` is present, each definition may set limits in
+**whole minutes**:
+
+```typescript
+AutomationTimeouts {
+  inputMinutes?: number // >= 0; 0 cancels immediately when input is needed
+  runMinutes?: number   // >= 1; counted from execution start, not admission
+}
+```
+
+For example, `timeouts: { inputMinutes: 5, runMinutes: 30 }` allows up to five
+continuous minutes waiting for a person and thirty minutes of elapsed run time.
+Both limits apply to manual and automatic runs. The host captures the effective
+settings when it creates a run; editing the definition affects future runs,
+not runs already pending or running.
+
+An update replaces the whole `timeouts` object. Omit it to leave settings
+unchanged, send `{}` to clear both definition-imposed limits, or send only
+`{ runMinutes: 30 }` to keep that limit and remove the input limit. Preserve
+unknown members when reading, editing, and replacing this object.
+
+The host may shorten a requested run limit to its own maximum, optionally
+advertised as `automations.timeouts.maxRunMinutes`. It publishes the effective
+limit in the stored definition so all clients see it. An omitted setting
+imposes no limit from the definition; it does not disable host policy.
+
+On either timeout the host cancels the run's work and records a **cancelled**
+outcome, with reason `inputTimeout` or `runTimeout`. It never answers input
+requests on the user's behalf. See [timeout enforcement](/specification/automation-run-channel#timeouts)
+for clocks, restart behavior, and cancellation scope.
 
 ### Session template
 

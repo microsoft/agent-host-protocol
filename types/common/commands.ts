@@ -446,6 +446,11 @@ export interface AutomationCapabilities {
   targets?: AutomationTargetsCapabilities;
   /** Describes whether automatic runs require a connected client. Absent means unspecified. */
   execution?: AutomationExecutionCapabilities;
+  /**
+   * Present when the host enforces both limits in {@link AutomationDefinition.timeouts}.
+   * Clients MUST NOT author those settings without this capability.
+   */
+  timeouts?: AutomationTimeoutsCapability;
 }
 
 /**
@@ -465,6 +470,27 @@ export interface AutomationExecutionCapabilities {
    * run can complete without input or client-provided tools.
    */
   unattended: boolean;
+}
+
+/**
+ * Support for per-automation input and overall run timeouts.
+ *
+ * The host enforces both limits without a connected client, independently of
+ * whether it advertises client-requested {@link AutomationCapabilities.runCancellation}.
+ *
+ * @category Commands
+ */
+export interface AutomationTimeoutsCapability {
+  /**
+   * Maximum effective {@link AutomationDefinition.timeouts | run timeout},
+   * in whole minutes. The host MAY shorten a requested run timeout to its
+   * maximum, but MUST publish the effective value in the stored definition.
+   * Absent means no advertised maximum.
+   *
+   * @integer
+   * @minimum 1
+   */
+  maxRunMinutes?: number;
 }
 
 /**

@@ -1,0 +1,16 @@
+{
+  "name": "automation-timeouts-patch",
+  "group": "A",
+  "description": "Timeout replacements preserve a zero input limit, the run limit, and unknown members for read-modify-replace clients.",
+  "type": "StateAction",
+  "input": {
+    "type": "automation/updateRequested",
+    "resource": "ahp-automation:/a1",
+    "changes": { "timeouts": { "inputMinutes": 0, "runMinutes": 30, "future": true } }
+  },
+  "acceptableOutputs": [{
+    "type": "automation/updateRequested",
+    "resource": "ahp-automation:/a1",
+    "changes": { "timeouts": { "inputMinutes": 0, "runMinutes": 30, "future": true } }
+  }]
+}

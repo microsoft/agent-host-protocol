@@ -16,6 +16,7 @@ import type {
   AutomationSessionTemplate,
   AutomationState,
   AutomationTarget,
+  AutomationTimeouts,
   AutomationTrigger,
 } from './state.js';
 
@@ -62,6 +63,12 @@ export interface AutomationDefinitionPatch {
   _meta?: Record<string, unknown>;
   /** Replacement {@link AutomationDefinition.target}. */
   target?: AutomationTarget;
+  /**
+   * Complete replacement {@link AutomationDefinition.timeouts}.
+   * Omit to leave unchanged; supply `{}` to clear both definition-imposed
+   * limits. Omitted members of a supplied object are cleared, not retained.
+   */
+  timeouts?: AutomationTimeouts;
 }
 
 /**

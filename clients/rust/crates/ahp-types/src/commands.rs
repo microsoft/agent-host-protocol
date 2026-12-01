@@ -547,6 +547,10 @@ pub struct AutomationCapabilities {
     /// Describes whether automatic runs require a connected client. Absent means unspecified.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub execution: Option<AutomationExecutionCapabilities>,
+    /// Present when the host enforces both limits in {@link AutomationDefinition.timeouts}.
+    /// Clients MUST NOT author those settings without this capability.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeouts: Option<AutomationTimeoutsCapability>,
 }
 
 /// Host-wide requirements for starting automatic automation runs.
@@ -562,6 +566,21 @@ pub struct AutomationExecutionCapabilities {
     /// advertises `false`. This is not a permission grant or a guarantee that a
     /// run can complete without input or client-provided tools.
     pub unattended: bool,
+}
+
+/// Support for per-automation input and overall run timeouts.
+///
+/// The host enforces both limits without a connected client, independently of
+/// whether it advertises client-requested {@link AutomationCapabilities.runCancellation}.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationTimeoutsCapability {
+    /// Maximum effective {@link AutomationDefinition.timeouts | run timeout},
+    /// in whole minutes. The host MAY shorten a requested run timeout to its
+    /// maximum, but MUST publish the effective value in the stored definition.
+    /// Absent means no advertised maximum.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_run_minutes: Option<i64>,
 }
 
 /// Presence capability for {@link AutomationCreateRequestedAction |

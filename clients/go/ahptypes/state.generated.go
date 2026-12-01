@@ -643,7 +643,7 @@ const (
 	AutomationRunStatusCompleted AutomationRunStatus = "completed"
 	// Execution ended with an error.
 	AutomationRunStatusFailed AutomationRunStatus = "failed"
-	// Execution ended because cancellation was accepted.
+	// Execution ended because cancellation was accepted or a timeout expired.
 	AutomationRunStatusCancelled AutomationRunStatus = "cancelled"
 )
 
@@ -655,6 +655,16 @@ const (
 	AutomationRunOriginKindManual AutomationRunOriginKind = "manual"
 	// An automatic schedule or event trigger fired.
 	AutomationRunOriginKindTrigger AutomationRunOriginKind = "trigger"
+)
+
+// Reason the host cancelled an automation run after a timeout.
+type AutomationRunCancellationReason string
+
+const (
+	// The run's continuous wait for input reached its input timeout.
+	AutomationRunCancellationReasonInputTimeout AutomationRunCancellationReason = "inputTimeout"
+	// Elapsed time since execution started reached the overall run timeout.
+	AutomationRunCancellationReasonRunTimeout AutomationRunCancellationReason = "runTimeout"
 )
 
 // Discriminant for {@link SearchTarget}.
@@ -5256,6 +5266,46 @@ type AutomationDefinition struct {
 	// Where each run sends {@link AutomationDefinition.message}. Absence means
 	// {@link AutomationTargetKind.NewSession}.
 	Target *AutomationTarget `json:"target,omitempty"`
+	// Per-run limits. Absent or empty means no definition-imposed limits.
+	// Clients MUST NOT set this field unless the host advertises
+	// {@link AutomationCapabilities.timeouts}.
+	Timeouts *AutomationTimeouts `json:"timeouts,omitempty"`
+}
+
+// Limits on a run's input waits and overall execution, in whole minutes.
+//
+// Both limits apply to manual and automatic runs. The host captures the
+// effective settings when it creates a run; later definition edits affect
+// future runs only. On expiry it cancels only that run's outstanding turns
+// and queued messages and publishes a `cancelled` lifecycle with the
+// corresponding timeout reason. It never answers or approves input for the
+// user. Deadlines survive host restarts.
+type AutomationTimeouts struct {
+	// Maximum continuous wait for input from a person, in whole minutes.
+	// Counts this run's `chatInput`, `toolConfirmation`, and
+	// `toolAuthentication` requests in {@link SessionState.inputNeeded},
+	// not `toolClientExecution` or requests from unrelated work.
+	//
+	// The clock starts with the first outstanding qualifying request and
+	// resets only when none remain. `0` cancels as soon as one appears.
+	// Absent means no definition-imposed input limit.
+	InputMinutes *int64 `json:"inputMinutes,omitempty"`
+	// Maximum elapsed time from the run's first `startedAt`, in whole minutes.
+	// Excludes `pending` time and includes input waits and client-side work.
+	// Absent means no definition-imposed run limit.
+	RunMinutes *int64 `json:"runMinutes,omitempty"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *AutomationTimeouts) UnmarshalJSON(data []byte) error {
+	type wire AutomationTimeouts
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "inputMinutes", "runMinutes")
+}
+
+func (v AutomationTimeouts) MarshalJSON() ([]byte, error) {
+	type wire AutomationTimeouts
+	return marshalWithExtra(wire(v), v.Extra, "inputMinutes", "runMinutes")
 }
 
 // Partial replacement of editable {@link AutomationDefinition} fields.
@@ -5289,6 +5339,10 @@ type AutomationDefinitionPatch struct {
 	Meta *map[string]json.RawMessage `json:"_meta,omitempty"`
 	// Replacement {@link AutomationDefinition.target}.
 	Target *AutomationTarget `json:"target,omitempty"`
+	// Complete replacement {@link AutomationDefinition.timeouts}.
+	// Omit to leave unchanged; supply `{}` to clear both definition-imposed
+	// limits. Omitted members of a supplied object are cleared, not retained.
+	Timeouts *AutomationTimeouts `json:"timeouts,omitempty"`
 }
 
 // Stops scheduling after a fixed number of scheduled runs.
@@ -5593,7 +5647,8 @@ type AutomationFailedRunLifecycle struct {
 // Terminal lifecycle for a cancelled run.
 //
 // `startedAt` is absent when cancellation completed while the run was still
-// pending.
+// pending. On timeout, the host records the outcome itself rather than
+// relying on the cancelled work to report it.
 type AutomationCancelledRunLifecycle struct {
 	Status AutomationRunStatus `json:"status"`
 	// Run creation timestamp in ISO 8601 format.
@@ -5602,6 +5657,8 @@ type AutomationCancelledRunLifecycle struct {
 	StartedAt *string `json:"startedAt,omitempty"`
 	// Cancellation completion timestamp in ISO 8601 format.
 	CompletedAt string `json:"completedAt"`
+	// Required on timeout cancellation; otherwise absent when the reason is unspecified.
+	Reason *AutomationRunCancellationReason `json:"reason,omitempty"`
 }
 
 // Lightweight projection of a run retained in its automation's history.

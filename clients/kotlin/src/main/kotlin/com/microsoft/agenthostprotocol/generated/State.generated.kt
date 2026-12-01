@@ -1379,7 +1379,7 @@ enum class AutomationRunStatus {
     @SerialName("failed")
     FAILED,
     /**
-     * Execution ended because cancellation was accepted.
+     * Execution ended because cancellation was accepted or a timeout expired.
      */
     @SerialName("cancelled")
     CANCELLED
@@ -1400,6 +1400,34 @@ enum class AutomationRunOriginKind {
      */
     @SerialName("trigger")
     TRIGGER
+}
+
+/**
+ * Reason the host cancelled an automation run after a timeout.
+ */
+@Serializable(with = AutomationRunCancellationReasonSerializer::class)
+@JvmInline
+value class AutomationRunCancellationReason(val rawValue: String) {
+    companion object {
+        /**
+         * The run's continuous wait for input reached its input timeout.
+         */
+        val INPUT_TIMEOUT: AutomationRunCancellationReason = AutomationRunCancellationReason("inputTimeout")
+        /**
+         * Elapsed time since execution started reached the overall run timeout.
+         */
+        val RUN_TIMEOUT: AutomationRunCancellationReason = AutomationRunCancellationReason("runTimeout")
+    }
+}
+
+internal object AutomationRunCancellationReasonSerializer : KSerializer<AutomationRunCancellationReason> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("AutomationRunCancellationReason", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: AutomationRunCancellationReason) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): AutomationRunCancellationReason =
+        AutomationRunCancellationReason(decoder.decodeString())
 }
 
 /**
@@ -6985,7 +7013,43 @@ data class AutomationDefinition(
      * Where each run sends {@link AutomationDefinition.message}. Absence means
      * {@link AutomationTargetKind.NewSession}.
      */
-    val target: AutomationTarget? = null
+    val target: AutomationTarget? = null,
+    /**
+     * Per-run limits. Absent or empty means no definition-imposed limits.
+     * Clients MUST NOT set this field unless the host advertises
+     * {@link AutomationCapabilities.timeouts}.
+     */
+    val timeouts: AutomationTimeouts? = null
+)
+
+@KeepGeneratedSerializer
+@Serializable(with = AutomationTimeoutsSerializer::class)
+data class AutomationTimeouts(
+    /**
+     * Maximum continuous wait for input from a person, in whole minutes.
+     * Counts this run's `chatInput`, `toolConfirmation`, and
+     * `toolAuthentication` requests in {@link SessionState.inputNeeded},
+     * not `toolClientExecution` or requests from unrelated work.
+     *
+     * The clock starts with the first outstanding qualifying request and
+     * resets only when none remain. `0` cancels as soon as one appears.
+     * Absent means no definition-imposed input limit.
+     */
+    val inputMinutes: Long? = null,
+    /**
+     * Maximum elapsed time from the run's first `startedAt`, in whole minutes.
+     * Excludes `pending` time and includes input waits and client-side work.
+     * Absent means no definition-imposed run limit.
+     */
+    val runMinutes: Long? = null,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object AutomationTimeoutsSerializer : UnknownMembersSerializer<AutomationTimeouts>(
+    AutomationTimeouts.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
 )
 
 @Serializable
@@ -7029,7 +7093,13 @@ data class AutomationDefinitionPatch(
     /**
      * Replacement {@link AutomationDefinition.target}.
      */
-    val target: AutomationTarget? = null
+    val target: AutomationTarget? = null,
+    /**
+     * Complete replacement {@link AutomationDefinition.timeouts}.
+     * Omit to leave unchanged; supply `{}` to clear both definition-imposed
+     * limits. Omitted members of a supplied object are cleared, not retained.
+     */
+    val timeouts: AutomationTimeouts? = null
 )
 
 @KeepGeneratedSerializer
@@ -7316,7 +7386,11 @@ data class AutomationCancelledRunLifecycle(
     /**
      * Cancellation completion timestamp in ISO 8601 format.
      */
-    val completedAt: String
+    val completedAt: String,
+    /**
+     * Required on timeout cancellation; otherwise absent when the reason is unspecified.
+     */
+    val reason: AutomationRunCancellationReason? = null
 )
 
 @Serializable

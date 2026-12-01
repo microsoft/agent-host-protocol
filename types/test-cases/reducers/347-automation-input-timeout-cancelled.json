@@ -1,0 +1,38 @@
+{
+  "description": "The host's input-timeout outcome replaces the run lifecycle, preserving the cancellation reason and linked sessions.",
+  "reducer": "automationRun",
+  "initial": {
+    "resource": "ahp-automation-run:/r1",
+    "automation": "ahp-automation:/a1",
+    "origin": { "kind": "manual" },
+    "lifecycle": {
+      "status": "running",
+      "createdAt": "2026-11-30T00:00:00Z",
+      "startedAt": "2026-11-30T00:01:00Z"
+    },
+    "sessions": ["ahp-session:/s1"]
+  },
+  "actions": [{
+    "type": "automationRun/lifecycleChanged",
+    "lifecycle": {
+      "status": "cancelled",
+      "createdAt": "2026-11-30T00:00:00Z",
+      "startedAt": "2026-11-30T00:01:00Z",
+      "completedAt": "2026-11-30T00:06:00Z",
+      "reason": "inputTimeout"
+    }
+  }],
+  "expected": {
+    "resource": "ahp-automation-run:/r1",
+    "automation": "ahp-automation:/a1",
+    "origin": { "kind": "manual" },
+    "lifecycle": {
+      "status": "cancelled",
+      "createdAt": "2026-11-30T00:00:00Z",
+      "startedAt": "2026-11-30T00:01:00Z",
+      "completedAt": "2026-11-30T00:06:00Z",
+      "reason": "inputTimeout"
+    },
+    "sessions": ["ahp-session:/s1"]
+  }
+}
