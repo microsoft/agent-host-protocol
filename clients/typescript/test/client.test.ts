@@ -759,3 +759,131 @@ test('connectionState transitions are observable via stateChanges()', async () =
   await drain;
   assert.deepEqual(transitions, ['connected', 'closing', 'closed']);
 });
+
+test('setResourceRequestHandlers ignores Object.prototype properties and returns MethodNotFound', async () => {
+  const [c, s] = InMemoryTransport.pair();
+  const client = new AhpClient(c);
+  client.setResourceRequestHandlers({
+    resourceRead: async () => ({ data: '', encoding: ContentEncoding.Utf8 }),
+  });
+  client.connect();
+
+  s.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9103,
+    method: 'toString',
+    params: { channel: ROOT },
+  }));
+
+  const frame = await s.recv();
+  assert.ok(frame);
+  if (frame.kind !== 'text') throw new Error('expected text frame');
+  const response = JSON.parse(frame.text);
+  assert.equal(response.id, 9103);
+  assert.equal(response.error.code, JsonRpcErrorCodes.MethodNotFound);
+
+  await client.shutdown();
+});
+
+test('setResourceRequestHandlers dispatches class-instance and prototype-inherited handlers while rejecting unsupported methods', async () => {
+  class BaseHandlers {
+    protected readonly prefix = 'from-class:';
+    async resourceRead(params: { uri: string }) {
+      return { data: `${this.prefix}${params.uri}`, encoding: ContentEncoding.Utf8 };
+    }
+    helperMethod() {
+      return { unexpected: true };
+    }
+  }
+  class DerivedHandlers extends BaseHandlers {}
+
+  // 1. Class-instance (and subclass-inherited) handler dispatches valid ServerCommandMap methods
+  //    with `this` preserved, while rejecting Object.prototype & non-protocol methods.
+  const [c1, s1] = InMemoryTransport.pair();
+  const client1 = new AhpClient(c1);
+  client1.setResourceRequestHandlers(new DerivedHandlers());
+  client1.connect();
+
+  s1.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9104,
+    method: 'resourceRead',
+    params: { channel: ROOT, uri: 'file:///demo.txt' },
+  }));
+  const okFrame = await s1.recv();
+  assert.ok(okFrame && okFrame.kind === 'text');
+  const okRes = JSON.parse(okFrame.text);
+  assert.equal(okRes.id, 9104);
+  assert.deepEqual(okRes.result, { data: 'from-class:file:///demo.txt', encoding: ContentEncoding.Utf8 });
+
+  for (const [id, method] of [[9105, 'constructor'], [9106, 'toString'], [9107, 'helperMethod']] as const) {
+    s1.send(JSON.stringify({ jsonrpc: '2.0', id, method, params: { channel: ROOT } }));
+    const errFrame = await s1.recv();
+    assert.ok(errFrame && errFrame.kind === 'text');
+    const errRes = JSON.parse(errFrame.text);
+    assert.equal(errRes.id, id);
+    assert.equal(errRes.error.code, JsonRpcErrorCodes.MethodNotFound);
+  }
+  await client1.shutdown();
+
+  // 2. Object.create()-inherited handler also dispatches valid methods and rejects unsupported ones.
+  const protoHandlers = {
+    async resourceRead(params: { uri: string }) {
+      return { data: `from-proto:${params.uri}`, encoding: ContentEncoding.Utf8 };
+    },
+  };
+  const [c2, s2] = InMemoryTransport.pair();
+  const client2 = new AhpClient(c2);
+  client2.setResourceRequestHandlers(Object.create(protoHandlers));
+  client2.connect();
+
+  s2.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9108,
+    method: 'resourceRead',
+    params: { channel: ROOT, uri: 'file:///proto.txt' },
+  }));
+  const protoOkFrame = await s2.recv();
+  assert.ok(protoOkFrame && protoOkFrame.kind === 'text');
+  const protoOkRes = JSON.parse(protoOkFrame.text);
+  assert.equal(protoOkRes.id, 9108);
+  assert.deepEqual(protoOkRes.result, { data: 'from-proto:file:///proto.txt', encoding: ContentEncoding.Utf8 });
+
+  s2.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9109,
+    method: 'resourceDelete',
+    params: { channel: ROOT, uri: 'file:///proto.txt' },
+  }));
+  const protoErrFrame = await s2.recv();
+  assert.ok(protoErrFrame && protoErrFrame.kind === 'text');
+  const protoErrRes = JSON.parse(protoErrFrame.text);
+  assert.equal(protoErrRes.id, 9109);
+  assert.equal(protoErrRes.error.code, JsonRpcErrorCodes.MethodNotFound);
+
+  await client2.shutdown();
+});
+
+test('connect() after shutdown() before ever connecting is a no-op', async () => {
+  const [c] = InMemoryTransport.pair();
+  const client = new AhpClient(c, { requestTimeoutMs: 0 });
+  await client.shutdown();
+  assert.equal(client.connectionState.status, 'closed');
+
+  client.connect();
+  assert.equal(client.connectionState.status, 'closed');
+});
+
+test('non-finite requestTimeoutMs disables the timeout instead of firing immediately', async () => {
+  const [c, s] = InMemoryTransport.pair();
+  const client = new AhpClient(c, { requestTimeoutMs: Number.POSITIVE_INFINITY });
+  client.connect();
+
+  const pingPromise = client.ping();
+  const req = await readRequest(s);
+  await new Promise(resolve => setTimeout(resolve, 25));
+  reply(s, req.id, {});
+  await pingPromise;
+
+  await client.shutdown();
+});
