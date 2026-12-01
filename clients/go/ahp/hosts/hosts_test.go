@@ -3,6 +3,7 @@ package hosts
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"sync"
 	"sync/atomic"
@@ -532,4 +533,190 @@ func TestOpenHostCapturesNotificationsSentDuringInitialize(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("timed out waiting for notification emitted during initialize")
 	}
+}
+
+func TestClientHandleReturnsErrHostNotConnectedAfterRemoveAndShutdown(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	multi := NewMultiHostClient()
+	defer multi.Shutdown(context.Background())
+
+	newCfg := func(id HostID) HostConfig {
+		return NewHostConfig(id, string(id), func(_ context.Context, _ HostID) (ahp.Transport, error) {
+			clientSide, serverSide := newFakePair()
+			go runFakeServer(t, serverSide)
+			return clientSide, nil
+		})
+	}
+
+	if _, err := multi.AddHost(ctx, newCfg("host-remove")); err != nil {
+		t.Fatalf("AddHost host-remove: %v", err)
+	}
+	if _, err := multi.AddHost(ctx, newCfg("host-shutdown")); err != nil {
+		t.Fatalf("AddHost host-shutdown: %v", err)
+	}
+
+	removeHandle, err := multi.ClientHandle("host-remove")
+	if err != nil {
+		t.Fatalf("ClientHandle host-remove: %v", err)
+	}
+	shutdownHandle, err := multi.ClientHandle("host-shutdown")
+	if err != nil {
+		t.Fatalf("ClientHandle host-shutdown: %v", err)
+	}
+
+	if err := multi.RemoveHost(ctx, "host-remove"); err != nil {
+		t.Fatalf("RemoveHost: %v", err)
+	}
+	if _, err := removeHandle.Client(); !errors.Is(err, ErrHostNotConnected) {
+		t.Fatalf("removeHandle.Client() after RemoveHost = %v, want ErrHostNotConnected", err)
+	}
+
+	if err := multi.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+	if _, err := shutdownHandle.Client(); !errors.Is(err, ErrHostNotConnected) {
+		t.Fatalf("shutdownHandle.Client() after Shutdown = %v, want ErrHostNotConnected", err)
+	}
+}
+
+func TestClientHandleReturnsErrHostNotConnectedBetweenReconnectAttempts(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	multi := NewMultiHostClient()
+	defer multi.Shutdown(context.Background())
+
+	servers := make(chan *fakeTransport, 2)
+	cfg := NewHostConfig("drop-host", "Drop Host", func(_ context.Context, _ HostID) (ahp.Transport, error) {
+		clientSide, serverSide := newFakePair()
+		go runFakeServer(t, serverSide)
+		servers <- serverSide
+		return clientSide, nil
+	})
+	cfg.ReconnectPolicy = ReconnectPolicy{
+		MaxAttempts:       1,
+		InitialBackoff:    5 * time.Second,
+		MaxBackoff:        5 * time.Second,
+		BackoffMultiplier: 1,
+		ResetOnSuccess:    true,
+	}
+
+	events := multi.Events()
+	if _, err := multi.AddHost(ctx, cfg); err != nil {
+		t.Fatalf("AddHost: %v", err)
+	}
+	handle, err := multi.ClientHandle(cfg.ID)
+	if err != nil {
+		t.Fatalf("ClientHandle: %v", err)
+	}
+
+	if err := (<-servers).Close(ctx); err != nil {
+		t.Fatalf("close server: %v", err)
+	}
+
+	for {
+		select {
+		case ev := <-events:
+			if ev.State.Kind == HostStateReconnecting {
+				if _, err := handle.Client(); !errors.Is(err, ErrHostNotConnected) {
+					t.Fatalf("handle.Client() while reconnecting = %v, want ErrHostNotConnected", err)
+				}
+				return
+			}
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for HostStateReconnecting")
+		}
+	}
+}
+
+func TestAddHostRejectsAfterShutdown(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	multi := NewMultiHostClient()
+	if err := multi.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	var opens atomic.Int32
+	cfg := NewHostConfig("late-host", "Late Host", func(_ context.Context, _ HostID) (ahp.Transport, error) {
+		opens.Add(1)
+		clientSide, serverSide := newFakePair()
+		go runFakeServer(t, serverSide)
+		return clientSide, nil
+	})
+
+	if _, err := multi.AddHost(ctx, cfg); !errors.Is(err, context.Canceled) {
+		t.Fatalf("AddHost after Shutdown = %v, want context.Canceled", err)
+	}
+	if got := opens.Load(); got != 0 {
+		t.Fatalf("transport opened %d times after Shutdown, want 0", got)
+	}
+}
+
+type blockingClientIDStore struct {
+	mu      sync.Mutex
+	entered chan struct{}
+	release chan struct{}
+	data    map[HostID]string
+}
+
+func (s *blockingClientIDStore) Load(host HostID) (string, error) {
+	s.entered <- struct{}{}
+	<-s.release
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.data[host], nil
+}
+
+func (s *blockingClientIDStore) Store(host HostID, clientID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data[host] = clientID
+	return nil
+}
+
+func TestAddHostRejectsConcurrentDuplicateID(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	store := &blockingClientIDStore{
+		entered: make(chan struct{}, 2),
+		release: make(chan struct{}),
+		data:    make(map[HostID]string),
+	}
+	multi := NewMultiHostClient().WithClientIDStore(store)
+	defer multi.Shutdown(context.Background())
+
+	var opens atomic.Int32
+	cfg := NewHostConfig("dup-host", "Dup Host", func(_ context.Context, _ HostID) (ahp.Transport, error) {
+		opens.Add(1)
+		clientSide, serverSide := newFakePair()
+		go runFakeServer(t, serverSide)
+		return clientSide, nil
+	})
+
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() {
+			_, err := multi.AddHost(ctx, cfg)
+			errs <- err
+		}()
+	}
+
+	<-store.entered
+	<-store.entered
+	close(store.release)
+
+	err1 := <-errs
+	err2 := <-errs
+	if (err1 == nil && errors.Is(err2, ErrDuplicateHost)) || (err2 == nil && errors.Is(err1, ErrDuplicateHost)) {
+		if got := opens.Load(); got != 1 {
+			t.Fatalf("transport opened %d times for duplicate concurrent AddHost, want 1", got)
+		}
+		return
+	}
+	t.Fatalf("concurrent AddHost errors = (%v, %v), want one nil and one ErrDuplicateHost", err1, err2)
 }

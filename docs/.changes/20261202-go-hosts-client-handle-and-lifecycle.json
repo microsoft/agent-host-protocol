@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Clear the active client on disconnect, `RemoveHost`, and `Shutdown` in Go `hosts.MultiHostClient` so `HostClientHandle.Client()` returns `ErrHostNotConnected`; also reject `AddHost` after `Shutdown` or on concurrent duplicate host IDs and close transports if `ahp.Connect` fails.",
+  "targets": ["go"]
+}
