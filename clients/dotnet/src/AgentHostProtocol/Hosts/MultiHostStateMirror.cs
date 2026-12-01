@@ -25,6 +25,8 @@ public sealed class MultiHostStateMirror
     private readonly ConcurrentDictionary<HostedResourceKey, TerminalState> _terminals = new();
     private readonly ConcurrentDictionary<HostedResourceKey, ChangesetState> _changesets = new();
     private readonly ConcurrentDictionary<HostedResourceKey, SearchState> _searches = new();
+    private readonly ConcurrentDictionary<HostedResourceKey, AnnotationsState> _annotations = new();
+    private readonly ConcurrentDictionary<HostedResourceKey, ResourceWatchState> _resourceWatches = new();
 
     /// <summary>Stores <paramref name="root"/> for <paramref name="hostId"/>.</summary>
     public void PutRoot(HostId hostId, RootState root)
@@ -116,9 +118,36 @@ public sealed class MultiHostStateMirror
     public (SearchState? Value, bool Found) Search(HostId hostId, string uri) =>
         _searches.TryGetValue(new HostedResourceKey(hostId, uri), out var v) ? (v, true) : (default, false);
 
+    /// <summary>Stores an annotations snapshot under (hostId, uri).</summary>
+    public void PutAnnotations(HostId hostId, string uri, AnnotationsState state)
+    {
+        Guard.ThrowIfNull(hostId, nameof(hostId));
+        Guard.ThrowIfNull(uri, nameof(uri));
+        Guard.ThrowIfNull(state, nameof(state));
+        _annotations[new HostedResourceKey(hostId, uri)] = state;
+    }
+
+    /// <summary>Returns the annotations snapshot at (hostId, uri), or (default, false) if absent.</summary>
+    public (AnnotationsState? Value, bool Found) Annotations(HostId hostId, string uri) =>
+        _annotations.TryGetValue(new HostedResourceKey(hostId, uri), out var v) ? (v, true) : (default, false);
+
+    /// <summary>Stores a resource-watch snapshot under (hostId, uri).</summary>
+    public void PutResourceWatch(HostId hostId, string uri, ResourceWatchState state)
+    {
+        Guard.ThrowIfNull(hostId, nameof(hostId));
+        Guard.ThrowIfNull(uri, nameof(uri));
+        Guard.ThrowIfNull(state, nameof(state));
+        _resourceWatches[new HostedResourceKey(hostId, uri)] = state;
+    }
+
+    /// <summary>Returns the resource-watch snapshot at (hostId, uri), or (default, false) if absent.</summary>
+    public (ResourceWatchState? Value, bool Found) ResourceWatch(HostId hostId, string uri) =>
+        _resourceWatches.TryGetValue(new HostedResourceKey(hostId, uri), out var v) ? (v, true) : (default, false);
+
     /// <summary>Removes every snapshot belonging to <paramref name="hostId"/>.</summary>
     public void DropHost(HostId hostId)
     {
+        Guard.ThrowIfNull(hostId, nameof(hostId));
         _roots.TryRemove(hostId, out _);
         foreach (var k in _sessions.Keys) if (k.HostId.Equals(hostId)) _sessions.TryRemove(k, out _);
         foreach (var k in _chats.Keys) if (k.HostId.Equals(hostId)) _chats.TryRemove(k, out _);
@@ -126,11 +155,19 @@ public sealed class MultiHostStateMirror
         foreach (var k in _terminals.Keys) if (k.HostId.Equals(hostId)) _terminals.TryRemove(k, out _);
         foreach (var k in _changesets.Keys) if (k.HostId.Equals(hostId)) _changesets.TryRemove(k, out _);
         foreach (var k in _searches.Keys) if (k.HostId.Equals(hostId)) _searches.TryRemove(k, out _);
+        foreach (var k in _annotations.Keys) if (k.HostId.Equals(hostId)) _annotations.TryRemove(k, out _);
+        foreach (var k in _resourceWatches.Keys) if (k.HostId.Equals(hostId)) _resourceWatches.TryRemove(k, out _);
     }
 
     /// <summary>Removes the snapshot at (hostId, uri) across every resource kind.</summary>
     public void DropResource(HostId hostId, string uri)
     {
+        Guard.ThrowIfNull(hostId, nameof(hostId));
+        Guard.ThrowIfNull(uri, nameof(uri));
+        if (uri == ProtocolVersion.RootResourceUri)
+        {
+            _roots.TryRemove(hostId, out _);
+        }
         var key = new HostedResourceKey(hostId, uri);
         _sessions.TryRemove(key, out _);
         _chats.TryRemove(key, out _);
@@ -138,5 +175,7 @@ public sealed class MultiHostStateMirror
         _terminals.TryRemove(key, out _);
         _changesets.TryRemove(key, out _);
         _searches.TryRemove(key, out _);
+        _annotations.TryRemove(key, out _);
+        _resourceWatches.TryRemove(key, out _);
     }
 }

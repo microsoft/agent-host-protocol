@@ -1,0 +1,7 @@
+{
+  "type": "added",
+  "message": "Add Annotations and ResourceWatch snapshot storage to .NET MultiHostStateMirror and drop root snapshots when DropResource is called with ahp-root://.",
+  "targets": [
+    "dotnet"
+  ]
+}

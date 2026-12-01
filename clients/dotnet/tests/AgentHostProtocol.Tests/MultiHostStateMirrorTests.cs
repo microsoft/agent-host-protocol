@@ -263,4 +263,103 @@ public sealed class MultiHostStateMirrorTests
         Assert.True(rootBFound);     // host-b survives
         Assert.Equal(2, gotB!.ActiveSessions);
     }
+
+    [Fact]
+    public void DropResource_RootUri_DropsOnlyTargetHostRoot()
+    {
+        var m = new MultiHostStateMirror();
+        m.PutRoot("host-a", Root(1));
+        m.PutSession("host-a", "ahp-session:/s1", Session("a"));
+        m.PutRoot("host-b", Root(2));
+
+        m.DropResource("host-a", ProtocolVersion.RootResourceUri);
+
+        var (_, rootAFound) = m.Root("host-a");
+        var (sessA, sessAFound) = m.Session("host-a", "ahp-session:/s1");
+        var (rootB, rootBFound) = m.Root("host-b");
+
+        Assert.False(rootAFound);
+        Assert.True(sessAFound);
+        Assert.Equal("a", sessA!.Title);
+        Assert.True(rootBFound);
+        Assert.Equal(2, rootB!.ActiveSessions);
+    }
+
+    [Fact]
+    public void AnnotationsState_IsIsolatedAndDroppedWithItsResourceAndHost()
+    {
+        var mirror = new MultiHostStateMirror();
+        const string uri = "ahp-annotations:/s1";
+        AnnotationsState State() => new() { Annotations = new List<Annotation>() };
+
+        mirror.PutAnnotations("host-a", uri, State());
+        mirror.PutAnnotations("host-b", uri, State());
+
+        var (target, foundA) = mirror.Annotations("host-a", uri);
+        Assert.True(foundA);
+        var outcome = Reducers.ApplyToAnnotations(target!, new StateAction(new AnnotationsSetAction
+        {
+            Type = ActionType.AnnotationsSet,
+            Annotation = new Annotation
+            {
+                Id = "ann-1",
+                Origin = new AnnotationOrigin { Session = "ahp-session:/s1" },
+                Resource = "file:///workspace/app.cs",
+                Entries = new List<AnnotationEntry>
+                {
+                    new() { Id = "e-1", Text = StringOrMarkdown.FromPlain("Check nullability") },
+                },
+            },
+        }));
+        Assert.Equal(ReduceOutcome.Applied, outcome);
+
+        var (retained, foundB) = mirror.Annotations("host-b", uri);
+        Assert.True(foundB);
+        Assert.Single(target!.Annotations);
+        Assert.Empty(retained!.Annotations);
+
+        mirror.DropResource("host-a", uri);
+        var (_, resourceFound) = mirror.Annotations("host-a", uri);
+        Assert.False(resourceFound);
+
+        mirror.PutAnnotations("host-a", uri, State());
+        mirror.DropHost("host-a");
+        var (_, hostFound) = mirror.Annotations("host-a", uri);
+        var (_, otherFound) = mirror.Annotations("host-b", uri);
+        Assert.False(hostFound);
+        Assert.True(otherFound);
+    }
+
+    [Fact]
+    public void ResourceWatchState_IsIsolatedAndDroppedWithItsResourceAndHost()
+    {
+        var mirror = new MultiHostStateMirror();
+        const string uri = "ahp-watch:/w1";
+        ResourceWatchState State(string root) => new()
+        {
+            Root = root,
+            Recursive = true,
+        };
+
+        mirror.PutResourceWatch("host-a", uri, State("file:///a"));
+        mirror.PutResourceWatch("host-b", uri, State("file:///b"));
+
+        var (gotA, foundA) = mirror.ResourceWatch("host-a", uri);
+        var (gotB, foundB) = mirror.ResourceWatch("host-b", uri);
+        Assert.True(foundA);
+        Assert.True(foundB);
+        Assert.Equal("file:///a", gotA!.Root);
+        Assert.Equal("file:///b", gotB!.Root);
+
+        mirror.DropResource("host-a", uri);
+        var (_, resourceFound) = mirror.ResourceWatch("host-a", uri);
+        Assert.False(resourceFound);
+
+        mirror.PutResourceWatch("host-a", uri, State("file:///a"));
+        mirror.DropHost("host-a");
+        var (_, hostFound) = mirror.ResourceWatch("host-a", uri);
+        var (_, otherFound) = mirror.ResourceWatch("host-b", uri);
+        Assert.False(hostFound);
+        Assert.True(otherFound);
+    }
 }
