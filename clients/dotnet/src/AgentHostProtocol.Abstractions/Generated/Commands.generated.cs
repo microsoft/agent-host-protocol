@@ -662,6 +662,24 @@ public sealed record AutomationCapabilities
     /// Absence means each run creates a session.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AutomationTargetsCapabilities? Targets { get; init; }
+
+    /// <summary>Describes whether automatic runs require a connected client. Absent means unspecified.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationExecutionCapabilities? Execution { get; init; }
+}
+
+/// <summary>Host-wide requirements for starting automatic automation runs.</summary>
+public sealed record AutomationExecutionCapabilities
+{
+    /// <summary>`true` when automatic runs can start with no client connected.
+    /// `false` when they require a connected client authenticated for the run's
+    /// required resources. Without one, schedule and one-time occurrences follow
+    /// their misfire policy; other triggered runs remain `pending`.
+    ///
+    /// Clients SHOULD warn when authoring automatic triggers on a host that
+    /// advertises `false`. This is not a permission grant or a guarantee that a
+    /// run can complete without input or client-provided tools.</summary>
+    public bool Unattended { get; init; }
 }
 
 /// <summary>Presence capability for {@link AutomationCreateRequestedAction |

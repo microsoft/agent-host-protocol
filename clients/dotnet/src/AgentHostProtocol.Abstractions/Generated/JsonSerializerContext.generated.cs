@@ -49,6 +49,7 @@ namespace Microsoft.AgentHostProtocol;
 [JsonSerializable(typeof(AutomationDisableConditionKind))]
 [JsonSerializable(typeof(AutomationEntry))]
 [JsonSerializable(typeof(AutomationEventTrigger))]
+[JsonSerializable(typeof(AutomationExecutionCapabilities))]
 [JsonSerializable(typeof(AutomationFailedRunLifecycle))]
 [JsonSerializable(typeof(AutomationManualRunOrigin))]
 [JsonSerializable(typeof(AutomationMisfirePolicy))]

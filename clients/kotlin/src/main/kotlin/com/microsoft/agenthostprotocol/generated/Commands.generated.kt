@@ -619,7 +619,26 @@ data class AutomationCapabilities(
      * Present when definitions may set {@link AutomationDefinition.target}.
      * Absence means each run creates a session.
      */
-    val targets: AutomationTargetsCapabilities? = null
+    val targets: AutomationTargetsCapabilities? = null,
+    /**
+     * Describes whether automatic runs require a connected client. Absent means unspecified.
+     */
+    val execution: AutomationExecutionCapabilities? = null
+)
+
+@Serializable
+data class AutomationExecutionCapabilities(
+    /**
+     * `true` when automatic runs can start with no client connected.
+     * `false` when they require a connected client authenticated for the run's
+     * required resources. Without one, schedule and one-time occurrences follow
+     * their misfire policy; other triggered runs remain `pending`.
+     *
+     * Clients SHOULD warn when authoring automatic triggers on a host that
+     * advertises `false`. This is not a permission grant or a guarantee that a
+     * run can complete without input or client-provided tools.
+     */
+    val unattended: Boolean
 )
 
 @Serializable

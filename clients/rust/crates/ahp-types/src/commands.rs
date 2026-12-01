@@ -544,6 +544,24 @@ pub struct AutomationCapabilities {
     /// Absence means each run creates a session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub targets: Option<AutomationTargetsCapabilities>,
+    /// Describes whether automatic runs require a connected client. Absent means unspecified.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub execution: Option<AutomationExecutionCapabilities>,
+}
+
+/// Host-wide requirements for starting automatic automation runs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationExecutionCapabilities {
+    /// `true` when automatic runs can start with no client connected.
+    /// `false` when they require a connected client authenticated for the run's
+    /// required resources. Without one, schedule and one-time occurrences follow
+    /// their misfire policy; other triggered runs remain `pending`.
+    ///
+    /// Clients SHOULD warn when authoring automatic triggers on a host that
+    /// advertises `false`. This is not a permission grant or a guarantee that a
+    /// run can complete without input or client-provided tools.
+    pub unattended: bool,
 }
 
 /// Presence capability for {@link AutomationCreateRequestedAction |

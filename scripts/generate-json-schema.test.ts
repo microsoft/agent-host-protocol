@@ -381,6 +381,22 @@ describe('generated JSON schemas', () => {
         assert.equal(properties.minIntervalMinutes.type, 'number');
       });
 
+      it('distinguishes unspecified, false, and true unattended support', () => {
+        if (file !== 'commands.schema.json') return;
+        const defs = schema.$defs as Record<string, Record<string, unknown>>;
+        const capabilities = defs.AutomationCapabilities;
+        for (const value of [
+          {}, { execution: { unattended: false } }, { execution: { unattended: true } },
+        ]) {
+          assert.equal(schemaAccepts(schema, capabilities, value), true, JSON.stringify(value));
+        }
+        for (const value of [
+          { execution: {} }, { execution: { unattended: 'false' } },
+        ]) {
+          assert.equal(schemaAccepts(schema, capabilities, value), false, JSON.stringify(value));
+        }
+      });
+
       it('exposes the optional authenticate token lifetime', () => {
         if (file !== 'commands.schema.json') {
           return;

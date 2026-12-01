@@ -624,6 +624,8 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
     /// Present when definitions may set {@link AutomationDefinition.target}.
     /// Absence means each run creates a session.
     public var targets: AutomationTargetsCapabilities?
+    /// Describes whether automatic runs require a connected client. Absent means unspecified.
+    public var execution: AutomationExecutionCapabilities?
 
     public init(
         create: AutomationCreateCapability? = nil,
@@ -632,7 +634,8 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
         runCancellation: AutomationRunCancellationCapability? = nil,
         runHistoryLimit: Int? = nil,
         customizations: AutomationCustomizationsCapability? = nil,
-        targets: AutomationTargetsCapabilities? = nil
+        targets: AutomationTargetsCapabilities? = nil,
+        execution: AutomationExecutionCapabilities? = nil
     ) {
         self.create = create
         self.schedules = schedules
@@ -641,6 +644,25 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
         self.runHistoryLimit = runHistoryLimit
         self.customizations = customizations
         self.targets = targets
+        self.execution = execution
+    }
+}
+
+public struct AutomationExecutionCapabilities: Codable, Sendable, Equatable {
+    /// `true` when automatic runs can start with no client connected.
+    /// `false` when they require a connected client authenticated for the run's
+    /// required resources. Without one, schedule and one-time occurrences follow
+    /// their misfire policy; other triggered runs remain `pending`.
+    ///
+    /// Clients SHOULD warn when authoring automatic triggers on a host that
+    /// advertises `false`. This is not a permission grant or a guarantee that a
+    /// run can complete without input or client-provided tools.
+    public var unattended: Bool
+
+    public init(
+        unattended: Bool
+    ) {
+        self.unattended = unattended
     }
 }
 

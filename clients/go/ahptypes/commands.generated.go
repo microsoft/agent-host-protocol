@@ -348,6 +348,21 @@ type AutomationCapabilities struct {
 	// Present when definitions may set {@link AutomationDefinition.target}.
 	// Absence means each run creates a session.
 	Targets *AutomationTargetsCapabilities `json:"targets,omitempty"`
+	// Describes whether automatic runs require a connected client. Absent means unspecified.
+	Execution *AutomationExecutionCapabilities `json:"execution,omitempty"`
+}
+
+// Host-wide requirements for starting automatic automation runs.
+type AutomationExecutionCapabilities struct {
+	// `true` when automatic runs can start with no client connected.
+	// `false` when they require a connected client authenticated for the run's
+	// required resources. Without one, schedule and one-time occurrences follow
+	// their misfire policy; other triggered runs remain `pending`.
+	//
+	// Clients SHOULD warn when authoring automatic triggers on a host that
+	// advertises `false`. This is not a permission grant or a guarantee that a
+	// run can complete without input or client-provided tools.
+	Unattended bool `json:"unattended"`
 }
 
 // Presence capability for {@link AutomationCreateRequestedAction |

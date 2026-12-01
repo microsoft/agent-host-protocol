@@ -1,0 +1,14 @@
+{
+  "type": "added",
+  "message": "Let hosts advertise whether automatic runs can start without a connected client, so clients can warn users before they rely on unattended automations.",
+  "details": [
+    "```ts",
+    "automations: {",
+    "  execution: { unattended: true },",
+    "}",
+    "```",
+    "`false` requires a connected, authenticated client; omitting `execution` leaves the requirement unspecified. See [Unattended execution](https://microsoft.github.io/agent-host-protocol/guide/automations#unattended-execution).",
+    "Rust consumers using exhaustive `AutomationCapabilities` literals must initialize the new `execution` field to `None` or use `..Default::default()`."
+  ],
+  "issues": [574]
+}

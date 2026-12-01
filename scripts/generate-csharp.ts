@@ -2530,6 +2530,7 @@ const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; csName?: str
   { name: 'ClientCapabilities' },
   { name: 'DeferredTurnsCapability' },
   { name: 'AutomationCapabilities' },
+  { name: 'AutomationExecutionCapabilities' },
   { name: 'AutomationCreateCapability' },
   { name: 'AutomationScheduleCapabilities' },
   { name: 'AutomationRunCancellationCapability' },

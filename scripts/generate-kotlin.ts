@@ -2010,6 +2010,7 @@ const COMMAND_STRUCTS = [
   'CreateTcpConnectionParams', 'CreateTcpConnectionResult',
   'InitializeParams', 'HostEnvironment', 'InitializeResult',
   'ClientCapabilities', 'DeferredTurnsCapability', 'AutomationCapabilities',
+  'AutomationExecutionCapabilities',
   'AutomationCreateCapability',
   'AutomationScheduleCapabilities',
   'AutomationRunCancellationCapability',

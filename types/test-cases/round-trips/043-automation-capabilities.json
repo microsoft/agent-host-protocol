@@ -9,6 +9,7 @@
     "snapshots": [],
     "automations": {
       "create": {},
+      "execution": { "unattended": true },
       "schedules": {
         "minIntervalMinutes": 5
       },
@@ -27,6 +28,7 @@
     "snapshots": [],
     "automations": {
       "create": {},
+      "execution": { "unattended": true },
       "schedules": {
         "minIntervalMinutes": 5
       },

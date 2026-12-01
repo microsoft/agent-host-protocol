@@ -260,8 +260,25 @@
         "targets": {
           "$ref": "#/$defs/AutomationTargetsCapabilities",
           "description": "Present when definitions may set {@link AutomationDefinition.target}.\nAbsence means each run creates a session."
+        },
+        "execution": {
+          "$ref": "#/$defs/AutomationExecutionCapabilities",
+          "description": "Describes whether automatic runs require a connected client. Absent means unspecified."
         }
       }
+    },
+    "AutomationExecutionCapabilities": {
+      "type": "object",
+      "description": "Host-wide requirements for starting automatic automation runs.",
+      "properties": {
+        "unattended": {
+          "type": "boolean",
+          "description": "`true` when automatic runs can start with no client connected.\n`false` when they require a connected client authenticated for the run's\nrequired resources. Without one, schedule and one-time occurrences follow\ntheir misfire policy; other triggered runs remain `pending`.\n\nClients SHOULD warn when authoring automatic triggers on a host that\nadvertises `false`. This is not a permission grant or a guarantee that a\nrun can complete without input or client-provided tools."
+        }
+      },
+      "required": [
+        "unattended"
+      ]
     },
     "AutomationTargetsCapabilities": {
       "type": "object",

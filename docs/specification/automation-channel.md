@@ -120,6 +120,21 @@ and the previous time no longer fires. See the
 the operation is advertised. A host atomically associates a scheduled
 occurrence with at most one run.
 
+### Connected-client requirements
+
+`InitializeResult.automations.execution`, when present, MUST include
+`unattended`. `true` means automatic runs can start without a connected client;
+`false` means they require a connected client authenticated for the run's
+required resources. Absence of `execution` leaves this unspecified.
+
+When `unattended` is `false` and no such client is connected, the host MUST
+apply the trigger's misfire policy to recurring and one-time occurrences.
+Other triggered runs MUST remain `pending` until that requirement is met.
+Clients SHOULD warn users when authoring automatic triggers on such hosts.
+This capability describes a host-wide requirement, not per-run authorization
+or a guarantee that every dependency is available. Disconnecting a client does
+not by itself require cancellation of a running automation.
+
 ## Security
 
 Definitions contain no credentials or durable permission grants. The host

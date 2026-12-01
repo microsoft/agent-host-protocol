@@ -41,6 +41,9 @@ AutomationCapabilities {
     previousSession?: {}
     chat?: {}
   }
+  execution?: {
+    unattended: boolean
+  }
 }
 ```
 
@@ -61,6 +64,24 @@ room for future feature-specific options without changing capability detection.
 `targets.chat` are presence capabilities for the `previousSession` and `chat`
 targets; clients shouldn't author those targets without them. When `targets`
 is absent, every run creates a session.
+
+### Unattended execution
+
+`execution.unattended` describes the host, not an individual automation:
+
+- `true`: automatic runs can start with no client connected.
+- `false`: starting automatic runs requires a connected client authenticated
+  for the run's required resources. Without one, recurring and one-time
+  occurrences follow their misfire policy; other triggered runs wait in
+  `pending`.
+- `execution` absent: the requirement is unspecified, preserving older hosts'
+  behavior.
+
+Clients should warn users when they add automatic triggers on a host that
+advertises `false`. Neither value grants credentials or permissions.
+`true` does not promise that a run will finish without a person or
+client-provided tools. Losing the last client does not itself cancel an
+already-running automation.
 
 ## Resource model
 
