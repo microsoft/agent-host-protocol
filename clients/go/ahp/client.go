@@ -543,7 +543,7 @@ func errorFromHandler(err error) *ahptypes.JsonRpcError {
 	return &ahptypes.JsonRpcError{Code: ahptypes.ErrorCodeInternalError, Message: err.Error()}
 }
 
-func runResourceHandler[P any, R any](method string, params json.RawMessage, handler func(context.Context, P) (*R, error)) (json.RawMessage, *ahptypes.JsonRpcError) {
+func runResourceHandler[P any, R any](ctx context.Context, method string, params json.RawMessage, handler func(context.Context, P) (*R, error)) (json.RawMessage, *ahptypes.JsonRpcError) {
 	if handler == nil {
 		return nil, methodNotFound(method)
 	}
@@ -551,7 +551,7 @@ func runResourceHandler[P any, R any](method string, params json.RawMessage, han
 	if err := json.Unmarshal(params, &decoded); err != nil {
 		return nil, &ahptypes.JsonRpcError{Code: ahptypes.ErrorCodeInvalidParams, Message: err.Error()}
 	}
-	result, err := handler(context.Background(), decoded)
+	result, err := handler(ctx, decoded)
 	if err != nil {
 		return nil, errorFromHandler(err)
 	}
@@ -582,27 +582,29 @@ func (c *Client) ClearServerRequestHandler() {
 // requests.
 func (c *Client) SetResourceRequestHandlers(h ResourceRequestHandlers) {
 	c.SetServerRequestHandler(func(method string, params json.RawMessage) (json.RawMessage, *ahptypes.JsonRpcError) {
+		ctx, cancel := contextWithDone(context.Background(), c.done)
+		defer cancel()
 		switch method {
 		case "resourceRead":
-			return runResourceHandler(method, params, h.OnResourceRead)
+			return runResourceHandler(ctx, method, params, h.OnResourceRead)
 		case "resourceWrite":
-			return runResourceHandler(method, params, h.OnResourceWrite)
+			return runResourceHandler(ctx, method, params, h.OnResourceWrite)
 		case "resourceList":
-			return runResourceHandler(method, params, h.OnResourceList)
+			return runResourceHandler(ctx, method, params, h.OnResourceList)
 		case "resourceCopy":
-			return runResourceHandler(method, params, h.OnResourceCopy)
+			return runResourceHandler(ctx, method, params, h.OnResourceCopy)
 		case "resourceDelete":
-			return runResourceHandler(method, params, h.OnResourceDelete)
+			return runResourceHandler(ctx, method, params, h.OnResourceDelete)
 		case "resourceMove":
-			return runResourceHandler(method, params, h.OnResourceMove)
+			return runResourceHandler(ctx, method, params, h.OnResourceMove)
 		case "resourceResolve":
-			return runResourceHandler(method, params, h.OnResourceResolve)
+			return runResourceHandler(ctx, method, params, h.OnResourceResolve)
 		case "resourceMkdir":
-			return runResourceHandler(method, params, h.OnResourceMkdir)
+			return runResourceHandler(ctx, method, params, h.OnResourceMkdir)
 		case "resourceRequest":
-			return runResourceHandler(method, params, h.OnResourceRequest)
+			return runResourceHandler(ctx, method, params, h.OnResourceRequest)
 		case "createResourceWatch":
-			return runResourceHandler(method, params, h.OnCreateResourceWatch)
+			return runResourceHandler(ctx, method, params, h.OnCreateResourceWatch)
 		default:
 			return nil, methodNotFound(method)
 		}
@@ -650,6 +652,18 @@ func (c *Client) Request(ctx context.Context, method string, params any, out any
 		return ErrShutdown
 	default:
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Apply the configured default timeout before sending so a stalled
+	// outbound write is bounded too.
+	if c.cfg.DefaultRequestTimeout > 0 {
+		if _, ok := ctx.Deadline(); !ok {
+			var cancel context.CancelFunc
+			ctx, cancel = context.WithTimeout(ctx, c.cfg.DefaultRequestTimeout)
+			defer cancel()
+		}
+	}
 	rawParams, err := encodeParams(params)
 	if err != nil {
 		return err
@@ -678,15 +692,6 @@ func (c *Client) Request(ctx context.Context, method string, params any, out any
 		delete(c.pending, id)
 		c.pendingMu.Unlock()
 		return err
-	}
-
-	// Apply the configured default timeout if no deadline is set.
-	if c.cfg.DefaultRequestTimeout > 0 {
-		if _, ok := ctx.Deadline(); !ok {
-			var cancel context.CancelFunc
-			ctx, cancel = context.WithTimeout(ctx, c.cfg.DefaultRequestTimeout)
-			defer cancel()
-		}
 	}
 
 	select {
@@ -720,6 +725,9 @@ func (c *Client) Notify(ctx context.Context, method string, params any) error {
 		return ErrShutdown
 	default:
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	rawParams, err := encodeParams(params)
 	if err != nil {
 		return err
@@ -733,6 +741,14 @@ func (c *Client) Notify(ctx context.Context, method string, params any) error {
 }
 
 func (c *Client) send(ctx context.Context, msg ahptypes.JsonRpcMessage) error {
+	select {
+	case <-c.done:
+		return ErrShutdown
+	default:
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	done := make(chan error, 1)
 	select {
 	case c.outbound <- outboundMsg{msg: msg, done: done}:
