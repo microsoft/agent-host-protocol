@@ -9,7 +9,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { TransportError } from '../src/client/index.js';
+import { AhpClient, TransportError, type JsonRpcMessage } from '../src/client/index.js';
 
 type Listener = (ev: unknown) => void;
 
@@ -29,8 +29,9 @@ class MockWebSocket {
   readonly CLOSED = MockWebSocket.CLOSED;
 
   private listeners = new Map<string, Listener[]>();
+  readonly sent: Array<string | ArrayBufferLike> = [];
 
-  send(_data: string | ArrayBufferLike): void { void _data; }
+  send(data: string | ArrayBufferLike): void { this.sent.push(data); }
   close(): void { this.readyState = MockWebSocket.CLOSED; }
 
   addEventListener(event: string, listener: Listener): void {
@@ -113,4 +114,60 @@ test('recv() delivers frames buffered before an abnormal close before rejecting'
     transport.recv(),
     (err: unknown) => err instanceof TransportError && (err as TransportError).kind === 'closed',
   );
+});
+
+test('local close() immediately unblocks pending recv() waiters and rejects subsequent send()', async () => {
+  const { ws, transport } = await makeTransport();
+  ws.fire('message', { data: '{"jsonrpc":"2.0","id":1,"result":{}}' });
+  const first = await transport.recv();
+  assert.ok(first);
+
+  const pendingA = transport.recv();
+  const pendingB = transport.recv();
+
+  // MockWebSocket.close() does not emit a 'close' event — simulating a
+  // stalled or half-open peer during local teardown.
+  await transport.close();
+
+  assert.deepEqual(await Promise.all([pendingA, pendingB]), [null, null]);
+  assert.equal(await transport.recv(), null);
+  assert.throws(
+    () => transport.send('{"jsonrpc":"2.0","method":"ping"}'),
+    (err: unknown) => err instanceof TransportError && (err as TransportError).kind === 'closed',
+  );
+});
+
+test('late socket events after local close() keep recv() clean while recording lastClose', async () => {
+  const { ws, transport } = await makeTransport();
+
+  await transport.close();
+
+  ws.fire('message', { data: '{"jsonrpc":"2.0","id":2,"result":{}}' });
+  ws.fire('error', {});
+  ws.fire('close', { code: 1006, reason: 'peer dropped during close', wasClean: false });
+
+  assert.equal(await transport.recv(), null);
+  assert.deepEqual(transport.lastClose, {
+    code: 1006,
+    reason: 'peer dropped during close',
+    wasClean: false,
+  });
+});
+
+test('AhpClient.shutdown() resolves promptly without waiting for a remote close event', async () => {
+  const { transport } = await makeTransport();
+  const client = new AhpClient(transport);
+  client.connect();
+
+  await client.shutdown();
+  assert.equal(client.connectionState.status, 'closed');
+});
+
+test('send() accepts JsonRpcMessage directly and serializes it', async () => {
+  const { ws, transport } = await makeTransport();
+  const msg: JsonRpcMessage = { jsonrpc: '2.0', id: 7, method: 'custom/echo', params: { ok: true } };
+
+  transport.send(msg);
+
+  assert.deepEqual(ws.sent, [JSON.stringify(msg)]);
 });

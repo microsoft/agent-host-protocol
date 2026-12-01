@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Mark TypeScript WebSocketTransport closed and unblock pending recv() waiters immediately in close(), ignore late post-close socket errors without masking lastClose, and accept JsonRpcMessage in send() to match AhpTransport.",
+  "targets": ["typescript"]
+}
