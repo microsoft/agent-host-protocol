@@ -43,6 +43,7 @@ type WsStream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 /// ```
 pub struct WebSocketTransport {
     inner: WsStream,
+    closed: bool,
 }
 
 impl WebSocketTransport {
@@ -56,7 +57,10 @@ impl WebSocketTransport {
     pub async fn connect(url: &str) -> Result<Self, WebSocketTransportError> {
         let _parsed = Url::parse(url)?; // validate early
         let (stream, _resp) = connect_async(url).await?;
-        Ok(Self { inner: stream })
+        Ok(Self {
+            inner: stream,
+            closed: false,
+        })
     }
 
     /// Wrap an already-connected WebSocket stream.
@@ -65,12 +69,18 @@ impl WebSocketTransport {
     /// handshake yourself — for custom TLS configuration, request
     /// headers, or to reuse an existing socket.
     pub fn from_stream(inner: WsStream) -> Self {
-        Self { inner }
+        Self {
+            inner,
+            closed: false,
+        }
     }
 }
 
 impl Transport for WebSocketTransport {
     async fn send(&mut self, msg: TransportMessage) -> Result<(), TransportError> {
+        if self.closed {
+            return Err(TransportError::Closed);
+        }
         let frame = match msg {
             TransportMessage::Parsed(m) => {
                 let s = serde_json::to_string(&m)
@@ -80,16 +90,27 @@ impl Transport for WebSocketTransport {
             TransportMessage::Text(s) => Message::Text(s.into()),
             TransportMessage::Binary(b) => Message::Binary(b.into()),
         };
-        self.inner
-            .send(frame)
-            .await
-            .map_err(|e| TransportError::Io(e.to_string()))
+        self.inner.send(frame).await.map_err(|e| match e {
+            WsError::ConnectionClosed
+            | WsError::AlreadyClosed
+            | WsError::Protocol(ProtocolError::SendAfterClosing) => {
+                self.closed = true;
+                TransportError::Closed
+            }
+            other => TransportError::Io(other.to_string()),
+        })
     }
 
     async fn recv(&mut self) -> Result<Option<TransportMessage>, TransportError> {
+        if self.closed {
+            return Ok(None);
+        }
         loop {
             match self.inner.next().await {
-                None => return Ok(None),
+                None | Some(Err(WsError::ConnectionClosed | WsError::AlreadyClosed)) => {
+                    self.closed = true;
+                    return Ok(None);
+                }
                 Some(Err(e)) => return Err(TransportError::Io(e.to_string())),
                 Some(Ok(Message::Text(s))) => {
                     return Ok(Some(TransportMessage::Text(s.to_string())))
@@ -98,9 +119,13 @@ impl Transport for WebSocketTransport {
                     return Ok(Some(TransportMessage::Binary(b.into())))
                 }
                 Some(Ok(Message::Close(frame))) => match frame {
-                    None => return Ok(None),
+                    None => {
+                        self.closed = true;
+                        return Ok(None);
+                    }
                     Some(cf) if matches!(cf.code, CloseCode::Normal | CloseCode::Away) => {
-                        return Ok(None)
+                        self.closed = true;
+                        return Ok(None);
                     }
                     Some(cf) => {
                         return Err(TransportError::Io(format!(
@@ -116,6 +141,10 @@ impl Transport for WebSocketTransport {
     }
 
     async fn close(&mut self) -> Result<(), TransportError> {
+        if self.closed {
+            return Ok(());
+        }
+        self.closed = true;
         match self.inner.close(None).await {
             Ok(())
             | Err(
@@ -243,5 +272,71 @@ mod tests {
 
         tr.close().await.expect("first close");
         tr.close().await.expect("second close");
+    }
+
+    #[tokio::test]
+    async fn send_after_local_close_returns_closed_and_recv_returns_none() {
+        let url =
+            spawn_ws_server(|mut ws| async move { while let Some(Ok(_)) = ws.next().await {} })
+                .await;
+
+        let mut tr = WebSocketTransport::connect(&url)
+            .await
+            .expect("connect to loopback server");
+
+        tr.close().await.expect("close");
+        let send_err = tr
+            .send(TransportMessage::Text("{}".into()))
+            .await
+            .expect_err("send after close must fail with Closed");
+        assert!(matches!(send_err, TransportError::Closed));
+        assert!(tr.recv().await.expect("recv after close").is_none());
+    }
+
+    #[tokio::test]
+    async fn send_after_remote_clean_close_returns_closed_and_recv_stays_none() {
+        let url = spawn_ws_server(|mut ws| async move {
+            let _ = ws
+                .close(Some(CloseFrame {
+                    code: CloseCode::Normal,
+                    reason: "bye".into(),
+                }))
+                .await;
+        })
+        .await;
+
+        let mut tr = WebSocketTransport::connect(&url)
+            .await
+            .expect("connect to loopback server");
+
+        assert!(tr.recv().await.expect("clean close").is_none());
+        assert!(tr
+            .recv()
+            .await
+            .expect("second recv after clean close")
+            .is_none());
+        let send_err = tr
+            .send(TransportMessage::Text("{}".into()))
+            .await
+            .expect_err("send after remote clean close must fail with Closed");
+        assert!(matches!(send_err, TransportError::Closed));
+    }
+
+    #[tokio::test]
+    async fn abrupt_tcp_drop_returns_transport_io_error() {
+        let url = spawn_ws_server(|ws| async move {
+            // Drop the accepted WebSocket stream without sending a Close frame.
+            drop(ws);
+        })
+        .await;
+
+        let mut tr = WebSocketTransport::connect(&url)
+            .await
+            .expect("connect to loopback server");
+
+        let err = tr.recv().await.expect_err(
+            "abrupt TCP EOF without close handshake must surface as TransportError::Io",
+        );
+        assert!(matches!(err, TransportError::Io(_)), "got {err:?}");
     }
 }

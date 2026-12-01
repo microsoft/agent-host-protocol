@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Track closed state in Rust `ahp_ws::WebSocketTransport` so `send()` returns `TransportError::Closed` and `recv()` returns `Ok(None)` after local or clean remote close while preserving `TransportError::Io` for abrupt TCP drops.",
+  "targets": ["rust"]
+}
