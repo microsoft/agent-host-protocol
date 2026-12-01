@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Create .NET `FileClientIdStore` directory with owner-only `UnixFileMode` (`0700`) via `Directory.CreateDirectory(string, UnixFileMode)` on Unix under .NET 8+ instead of creating with default permissions and tightening afterward.",
+  "targets": ["dotnet"]
+}

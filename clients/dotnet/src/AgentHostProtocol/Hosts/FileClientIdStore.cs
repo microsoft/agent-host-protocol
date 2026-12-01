@@ -180,6 +180,16 @@ public sealed class FileClientIdStore : IClientIdStore, IDisposable
     private void EnsureDirectory()
     {
         if (System.IO.Directory.Exists(Directory)) return;
+#if NET8_0_OR_GREATER
+        if (!OperatingSystem.IsWindows())
+        {
+            System.IO.Directory.CreateDirectory(
+                Directory,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            TrySetOwnerOnlyDirectory(Directory);
+            return;
+        }
+#endif
         System.IO.Directory.CreateDirectory(Directory);
         // Best-effort restrict the directory to owner-only on Unix (0o700).
         TrySetOwnerOnlyDirectory(Directory);

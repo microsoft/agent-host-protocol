@@ -143,6 +143,31 @@ public sealed class FileClientIdStoreTests : IDisposable
         }
     }
 
+    [Fact]
+    [UnsupportedOSPlatform("windows")]
+    public async Task FileClientIdStore_CreatedDirectoryIsOwnerOnlyOnUnix()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Directory.CreateDirectory(_tempDir);
+        var storeDir = Path.Combine(_tempDir, "nested");
+        var store = new FileClientIdStore(storeDir);
+
+        await store.StoreAsync(new HostId("h"), "value", TestContext.Current.CancellationToken);
+
+        Assert.True(Directory.Exists(storeDir), $"expected created directory at {storeDir}");
+        var mode = File.GetUnixFileMode(storeDir);
+        var permBits = mode & (UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            | UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+            | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute);
+        Assert.Equal(
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
+            permBits);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
