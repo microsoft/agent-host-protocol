@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Swift `AHPClient` lifecycle and JSON-RPC frame-ID parsing: return immediately finished streams from `events`, `stateChanges`, and `attachSubscription` after `shutdown()`, reject `connect()` after a prior disconnect on a single-shot client, wait for full teardown across concurrent `shutdown()` calls, and reject boolean/floating-point JSON-RPC `id` values instead of bridging `true`/`false` to `1`/`0`.",
+  "targets": ["swift"]
+}
