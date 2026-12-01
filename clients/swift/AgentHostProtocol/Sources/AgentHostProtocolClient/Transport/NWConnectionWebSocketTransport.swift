@@ -29,8 +29,9 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
 
     private enum BufferRead {
         case message(CompleteMessage)
-        case close
-        case none
+        case close(Data)
+        case consumed
+        case needMoreData
     }
 
     private enum NativeWebSocketError: Error, LocalizedError, Sendable, Equatable {
@@ -41,6 +42,8 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
         case missingAcceptHeader
         case invalidAcceptHeader
         case disconnected
+        case unexpectedEOF
+        case abnormalClose(code: UInt16, reason: String?)
         case unsupportedFrameLength(UInt64)
         case malformedFrame
         case connectTimeout
@@ -62,6 +65,13 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
                 return "WebSocket handshake returned an invalid Sec-WebSocket-Accept header"
             case .disconnected:
                 return "WebSocket is disconnected"
+            case .unexpectedEOF:
+                return "WebSocket connection closed unexpectedly without a close frame"
+            case .abnormalClose(let code, let reason):
+                if let reason, !reason.isEmpty {
+                    return "WebSocket closed abnormally (code \(code): \(reason))"
+                }
+                return "WebSocket closed abnormally (code \(code))"
             case .unsupportedFrameLength(let length):
                 return "WebSocket frame length is unsupported: \(length)"
             case .malformedFrame:
@@ -84,6 +94,7 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
 
     private var connection: NWConnection?
     private var connectTask: Task<Void, Error>?
+    private var connectTimeoutTask: Task<Void, Never>?
     private var connectContinuation: CheckedContinuation<Void, Error>?
     private var pingContinuation: CheckedContinuation<Void, Error>?
     private var pingTimeoutTask: Task<Void, Never>?
@@ -92,6 +103,7 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
     private var fragmentedPayload = Data()
     private var handshakeComplete = false
     private var closed = false
+    private var localCloseInitiated = false
 
     /// Creates a native WebSocket transport.
     ///
@@ -136,19 +148,23 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
                     case .text(let text): return .text(text)
                     case .binary(let data): return .binary(data)
                     }
-                case .close:
-                    try await closeAfterPeerClose()
-                    return nil
-                case .none:
+                case .close(let payload):
+                    return try await handlePeerClose(payload: payload)
+                case .consumed:
+                    continue
+                case .needMoreData:
                     let chunk = try await receiveRaw()
                     if chunk.isEmpty {
+                        if localCloseInitiated {
+                            return nil
+                        }
                         markClosed()
-                        return nil
+                        throw NativeWebSocketError.unexpectedEOF
                     }
                     readBuffer.append(chunk)
                 }
             }
-        } catch where closed {
+        } catch where localCloseInitiated {
             return nil
         } catch {
             throw mapError(error)
@@ -157,9 +173,12 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
 
     public func close() async throws {
         guard !closed else { return }
+        localCloseInitiated = true
         closed = true
         connectTask?.cancel()
         connectTask = nil
+        connectTimeoutTask?.cancel()
+        connectTimeoutTask = nil
 
         if let connection {
             if handshakeComplete {
@@ -244,7 +263,8 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
 
         let defaultPort = scheme == "wss" ? 443 : 80
         let portValue = components.port ?? defaultPort
-        guard let port = NWEndpoint.Port(rawValue: UInt16(portValue)) else {
+        guard let rawPort = UInt16(exactly: portValue), rawPort > 0,
+              let port = NWEndpoint.Port(rawValue: rawPort) else {
             throw NativeWebSocketError.invalidURL(url.absoluteString)
         }
 
@@ -276,7 +296,8 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
                 connectContinuation = continuation
                 connection.start(queue: queue)
                 let timeout = connectTimeoutNanoseconds
-                Task { [weak self] in
+                connectTimeoutTask?.cancel()
+                connectTimeoutTask = Task { [weak self] in
                     try? await Task.sleep(nanoseconds: timeout)
                     await self?.timeoutConnectIfPending(for: connection)
                 }
@@ -309,6 +330,8 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
     }
 
     private func resolveConnectContinuation(with result: Result<Void, Error>) {
+        connectTimeoutTask?.cancel()
+        connectTimeoutTask = nil
         guard let continuation = connectContinuation else { return }
         connectContinuation = nil
         continuation.resume(with: result)
@@ -459,7 +482,15 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
     // MARK: - Frames
 
     private func nextMessageFromBuffer() async throws -> BufferRead {
-        guard let frame = try parseFrameFromBuffer() else { return .none }
+        guard let frame = try parseFrameFromBuffer() else { return .needMoreData }
+
+        // RFC 6455 §5.5: control frames (opcodes 0x8..0xF) must not be
+        // fragmented and must carry at most 125 bytes of payload.
+        if (frame.opcode & 0x08) != 0 {
+            guard frame.fin, frame.payload.count <= 125 else {
+                throw NativeWebSocketError.malformedFrame
+            }
+        }
 
         switch frame.opcode {
         case 0x0:
@@ -471,25 +502,48 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
                 fragmentedPayload.removeAll(keepingCapacity: false)
                 return .message(try completeMessage(forOpcode: opcode, payload: completePayload))
             }
-            return .none
+            return .consumed
         case 0x1, 0x2:
+            guard fragmentedOpcode == nil else { throw NativeWebSocketError.malformedFrame }
             if frame.fin {
                 return .message(try completeMessage(forOpcode: frame.opcode, payload: frame.payload))
             }
             fragmentedOpcode = frame.opcode
             fragmentedPayload = frame.payload
-            return .none
+            return .consumed
         case 0x8:
-            return .close
+            return .close(frame.payload)
         case 0x9:
             try await sendRaw(makeClientFrame(opcode: 0xA, payload: frame.payload))
-            return .none
+            return .consumed
         case 0xA:
             resolvePendingPing(with: .success(()))
-            return .none
+            return .consumed
         default:
-            return .none
+            return .consumed
         }
+    }
+
+    private func handlePeerClose(payload: Data) async throws -> TransportMessage? {
+        if payload.isEmpty {
+            try await closeAfterPeerClose()
+            return nil
+        }
+        guard payload.count >= 2 else {
+            markClosed()
+            throw NativeWebSocketError.malformedFrame
+        }
+        let code = (UInt16(payload[payload.startIndex]) << 8) | UInt16(payload[payload.startIndex + 1])
+        try await closeAfterPeerClose()
+        // Only whitelist explicitly clean close codes (matching
+        // URLSessionWebSocketTransport); everything else is surfaced as an I/O
+        // failure so higher-layer reconnect supervisors can react appropriately.
+        if code == 1000 || code == 1001 {
+            return nil
+        }
+        let reasonData = payload.dropFirst(2)
+        let reason = reasonData.isEmpty ? nil : String(data: reasonData, encoding: .utf8)
+        throw NativeWebSocketError.abnormalClose(code: code, reason: reason)
     }
 
     private func closeAfterPeerClose() async throws {
@@ -541,10 +595,6 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
             break
         }
 
-        guard payloadLength <= UInt64(Int.max) else {
-            throw NativeWebSocketError.unsupportedFrameLength(payloadLength)
-        }
-
         var maskKey: [UInt8] = []
         if masked {
             guard readBuffer.count >= index + 4 else { return nil }
@@ -552,8 +602,12 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
             index += 4
         }
 
+        guard payloadLength <= UInt64(Int.max - index) else {
+            throw NativeWebSocketError.unsupportedFrameLength(payloadLength)
+        }
+
         let payloadCount = Int(payloadLength)
-        guard readBuffer.count >= index + payloadCount else { return nil }
+        guard readBuffer.count - index >= payloadCount else { return nil }
 
         var payload = Data(readBuffer[index..<(index + payloadCount)])
         readBuffer.removeSubrange(0..<(index + payloadCount))
@@ -670,7 +724,7 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
                  .missingAcceptHeader, .invalidAcceptHeader, .unsupportedFrameLength,
                  .malformedFrame:
                 return TransportError.protocol(nativeError.localizedDescription)
-            case .connectTimeout, .pingTimeout:
+            case .connectTimeout, .pingTimeout, .unexpectedEOF, .abnormalClose:
                 return TransportError.io(nativeError.localizedDescription)
             }
         }
