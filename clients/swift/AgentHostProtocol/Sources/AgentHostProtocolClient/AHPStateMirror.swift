@@ -65,20 +65,16 @@ public actor AHPStateMirror {
             terminals[channel] = terminal
             return
         }
-        if changesets[channel] != nil {
-            // Changesets are also seeded by `applySnapshot` and currently
-            // mutated only when fresh snapshots arrive.
+        if let changeset = changesets[channel] {
+            changesets[channel] = changesetReducer(state: changeset, action: action)
             return
         }
-        if annotations[channel] != nil {
-            // Annotations are also seeded by `applySnapshot` and currently
-            // mutated only when fresh snapshots arrive.
+        if let annotationState = annotations[channel] {
+            annotations[channel] = annotationsReducer(state: annotationState, action: action)
             return
         }
-        if resourceWatches[channel] != nil {
-            // Resource watches are descriptor-only and never mutated by
-            // actions — `resourceWatch/changed` is an event channel, not
-            // a reducer input. The slot is seeded by `applySnapshot`.
+        if let watch = resourceWatches[channel] {
+            resourceWatches[channel] = resourceWatchReducer(state: watch, action: action)
             return
         }
         if channel == "ahp-automations://" {

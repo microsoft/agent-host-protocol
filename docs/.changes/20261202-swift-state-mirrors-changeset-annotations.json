@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Route changeset, annotations, and resource-watch action envelopes through their reducers in Swift AHPStateMirror and MultiHostStateMirror instead of dropping them.",
+  "targets": [
+    "swift"
+  ]
+}
