@@ -18,7 +18,9 @@ use ahp::hosts::{
     InMemoryClientIdStore, MultiHostClient, ReconnectPolicy,
 };
 use ahp::transport::BoxedTransport;
-use ahp::{Transport, TransportError, TransportMessage};
+use ahp::{
+    ClientConfig, StreamReceive, SubscriptionEvent, Transport, TransportError, TransportMessage,
+};
 use ahp_types::commands::AutomationCapabilities;
 use ahp_types::messages::{
     JsonRpcMessage, JsonRpcNotification, JsonRpcRequest, JsonRpcSuccessResponse, JsonRpcVersion,
@@ -1292,4 +1294,137 @@ where
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("condition did not become true within {timeout_ms} ms");
+}
+
+#[tokio::test]
+async fn host_runtime_surfaces_events_lagged_and_forwards_retained_events() {
+    let multi = MultiHostClient::new();
+    let mut host_events = multi.host_events();
+    let mut sub_events = multi.events();
+    let state = FakeHostState::new();
+
+    let cfg = HostConfig::new("laggy", "Laggy Host", move |_| {
+        let state = state.clone();
+        Box::pin(async move {
+            let (client_side, mut server_side) = pair();
+            tokio::spawn(async move {
+                loop {
+                    let frame = match server_side.recv().await {
+                        Ok(Some(f)) => f,
+                        _ => return,
+                    };
+                    let msg = match frame.into_parsed() {
+                        Ok(m) => m,
+                        Err(_) => continue,
+                    };
+                    if let JsonRpcMessage::Request(req) = msg {
+                        // Push 4 actions into a buffer of size 2 before replying to
+                        // `listSessions` so the runtime's internal `ClientEventStream`
+                        // deterministically lags by 2 before `run_connection` drains it.
+                        if req.method == "listSessions" {
+                            for seq in 1..=4 {
+                                let notif = JsonRpcMessage::Notification(JsonRpcNotification {
+                                    jsonrpc: JsonRpcVersion::V2,
+                                    method: "action".to_string(),
+                                    params: Some(serde_json::json!({
+                                        "channel": ahp_types::ROOT_RESOURCE_URI,
+                                        "action": {
+                                            "type": "root/activeSessionsChanged",
+                                            "activeSessions": seq,
+                                        },
+                                        "serverSeq": seq,
+                                        "origin": null,
+                                    })),
+                                });
+                                server_side
+                                    .send(TransportMessage::encode(&notif).unwrap())
+                                    .await
+                                    .unwrap();
+                            }
+                        }
+                        let result = handle_request(&req, &state);
+                        let resp = JsonRpcMessage::SuccessResponse(JsonRpcSuccessResponse {
+                            jsonrpc: JsonRpcVersion::V2,
+                            id: req.id,
+                            result: ahp_types::common::AnyValue::from(result),
+                        });
+                        if server_side
+                            .send(TransportMessage::encode(&resp).unwrap())
+                            .await
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                }
+            });
+            Ok(BoxedTransport::new(client_side))
+        })
+    })
+    .with_client_config(ClientConfig {
+        subscription_buffer: 2,
+        ..ClientConfig::default()
+    });
+
+    multi.add_host(cfg).await.unwrap();
+
+    // Observe `HostEvent::EventsLagged` via `HostEventStream::recv_loss_aware`.
+    let lag_signal = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            match host_events.recv_loss_aware().await {
+                StreamReceive::Event(HostEvent::EventsLagged {
+                    host_id,
+                    generation,
+                    skipped,
+                }) => return (host_id, generation, skipped),
+                StreamReceive::Event(_) => continue,
+                other => panic!("unexpected host event stream outcome: {other:?}"),
+            }
+        }
+    })
+    .await
+    .expect("timed out waiting for HostEvent::EventsLagged");
+
+    assert_eq!(lag_signal, (HostId::new("laggy"), 1, 2));
+
+    // Retained events (serverSeq 3 and 4) are still forwarded in order.
+    let mut seqs = Vec::new();
+    for _ in 0..2 {
+        let received = tokio::time::timeout(Duration::from_secs(2), sub_events.recv_loss_aware())
+            .await
+            .expect("timed out waiting for retained event");
+        match received {
+            StreamReceive::Event(ev) => {
+                assert_eq!(ev.host_id, HostId::new("laggy"));
+                match ev.event {
+                    SubscriptionEvent::Action(env) => seqs.push(env.server_seq),
+                    other => panic!("expected action event, got {other:?}"),
+                }
+            }
+            other => panic!("expected retained event, got {other:?}"),
+        }
+    }
+    assert_eq!(seqs, vec![3, 4]);
+
+    multi.remove_host(&HostId::new("laggy")).await.unwrap();
+    drop(multi);
+    // Drain the `Removed` host event emitted before the broadcast closes.
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_secs(2), host_events.recv_loss_aware())
+            .await
+            .expect("timed out waiting for Removed event"),
+        StreamReceive::Event(HostEvent::Removed { .. })
+    ));
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_secs(2), sub_events.recv_loss_aware())
+            .await
+            .expect("timed out waiting for sub_events close"),
+        StreamReceive::Closed
+    ));
+    assert!(matches!(
+        tokio::time::timeout(Duration::from_secs(2), host_events.recv_loss_aware())
+            .await
+            .expect("timed out waiting for host_events close"),
+        StreamReceive::Closed
+    ));
 }

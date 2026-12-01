@@ -328,3 +328,223 @@ async fn abort_request_racing_response_or_shutdown_cleans_pending() {
         }
     }
 }
+
+fn action_notification(channel: &str, server_seq: u64) -> JsonRpcMessage {
+    JsonRpcMessage::Notification(JsonRpcNotification {
+        jsonrpc: JsonRpcVersion::V2,
+        method: "action".to_string(),
+        params: Some(serde_json::json!({
+            "channel": channel,
+            "action": {
+                "type": "root/activeSessionsChanged",
+                "activeSessions": server_seq,
+            },
+            "serverSeq": server_seq,
+            "origin": null,
+        })),
+    })
+}
+
+fn event_server_seq(event: &SubscriptionEvent) -> u64 {
+    match event {
+        SubscriptionEvent::Action(env) => env.server_seq,
+        other => panic!("expected action event, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn client_event_stream_recv_loss_aware_reports_lag_retained_events_and_close() {
+    let (transport, _peer) = pair();
+    let client = Client::connect(
+        transport,
+        ClientConfig {
+            subscription_buffer: 2,
+            ..ClientConfig::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut loss_aware = client.events();
+    let mut legacy = client.events();
+
+    for seq in 1..=5 {
+        dispatch_inbound(&client.shared, action_notification(ROOT_RESOURCE_URI, seq)).await;
+    }
+
+    assert_eq!(
+        loss_aware.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Lagged(3)
+    );
+    assert_eq!(
+        loss_aware.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(4)
+    );
+    assert_eq!(
+        loss_aware.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(5)
+    );
+
+    // Legacy `recv()` retains its documented skip-and-continue behavior.
+    assert_eq!(event_server_seq(&legacy.recv().await.unwrap().event), 4);
+    assert_eq!(event_server_seq(&legacy.recv().await.unwrap().event), 5);
+
+    client.shutdown().await;
+    assert_eq!(
+        loss_aware.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Closed
+    );
+    assert!(legacy.recv().await.is_none());
+}
+
+#[tokio::test]
+async fn session_subscription_recv_loss_aware_reports_lag_retained_events_and_close() {
+    let (transport, _peer) = pair();
+    let client = Client::connect(
+        transport,
+        ClientConfig {
+            subscription_buffer: 2,
+            ..ClientConfig::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut loss_aware = client.attach_subscription(ROOT_RESOURCE_URI).await;
+    let mut legacy = client.attach_subscription(ROOT_RESOURCE_URI).await;
+
+    for seq in 1..=5 {
+        dispatch_inbound(&client.shared, action_notification(ROOT_RESOURCE_URI, seq)).await;
+    }
+
+    assert_eq!(
+        loss_aware.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Lagged(3)
+    );
+    assert_eq!(
+        loss_aware.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(4)
+    );
+    assert_eq!(
+        loss_aware.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(5)
+    );
+
+    assert_eq!(event_server_seq(&legacy.recv().await.unwrap()), 4);
+    assert_eq!(event_server_seq(&legacy.recv().await.unwrap()), 5);
+
+    client.shutdown().await;
+    assert_eq!(
+        loss_aware.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Closed
+    );
+    assert!(legacy.recv().await.is_none());
+}
+
+#[tokio::test]
+async fn recv_loss_aware_cancellation_preserves_cursor_on_both_streams() {
+    let (transport, _peer) = pair();
+    let client = Client::connect(
+        transport,
+        ClientConfig {
+            subscription_buffer: 2,
+            ..ClientConfig::default()
+        },
+    )
+    .await
+    .unwrap();
+
+    let mut events = client.events();
+    let mut sub = client.attach_subscription(ROOT_RESOURCE_URI).await;
+
+    // Poll pending receives and cancel them before any event arrives.
+    {
+        let mut pending_events = Box::pin(events.recv_loss_aware());
+        poll_pending(pending_events.as_mut()).await;
+    }
+    {
+        let mut pending_sub = Box::pin(sub.recv_loss_aware());
+        poll_pending(pending_sub.as_mut()).await;
+    }
+
+    dispatch_inbound(&client.shared, action_notification(ROOT_RESOURCE_URI, 1)).await;
+    assert_eq!(
+        events.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(1)
+    );
+    assert_eq!(
+        sub.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(1)
+    );
+
+    // Cancel pending receives again, then overflow the bounded ring.
+    {
+        let mut pending_events = Box::pin(events.recv_loss_aware());
+        poll_pending(pending_events.as_mut()).await;
+    }
+    {
+        let mut pending_sub = Box::pin(sub.recv_loss_aware());
+        poll_pending(pending_sub.as_mut()).await;
+    }
+
+    for seq in 2..=5 {
+        dispatch_inbound(&client.shared, action_notification(ROOT_RESOURCE_URI, seq)).await;
+    }
+    assert_eq!(
+        events.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Lagged(2)
+    );
+    assert_eq!(
+        events.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(4)
+    );
+    assert_eq!(
+        events.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(5)
+    );
+    assert_eq!(
+        sub.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Lagged(2)
+    );
+    assert_eq!(
+        sub.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(4)
+    );
+    assert_eq!(
+        sub.recv_loss_aware().await.map_seq(),
+        LossAwareSeq::Event(5)
+    );
+
+    client.shutdown().await;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum LossAwareSeq {
+    Event(u64),
+    Lagged(u64),
+    Closed,
+}
+
+trait MapSeq {
+    fn map_seq(self) -> LossAwareSeq;
+}
+
+impl MapSeq for StreamReceive<ClientEvent> {
+    fn map_seq(self) -> LossAwareSeq {
+        match self {
+            StreamReceive::Event(ev) => LossAwareSeq::Event(event_server_seq(&ev.event)),
+            StreamReceive::Lagged { skipped } => LossAwareSeq::Lagged(skipped),
+            StreamReceive::Closed => LossAwareSeq::Closed,
+        }
+    }
+}
+
+impl MapSeq for StreamReceive<SubscriptionEvent> {
+    fn map_seq(self) -> LossAwareSeq {
+        match self {
+            StreamReceive::Event(ev) => LossAwareSeq::Event(event_server_seq(&ev)),
+            StreamReceive::Lagged { skipped } => LossAwareSeq::Lagged(skipped),
+            StreamReceive::Closed => LossAwareSeq::Closed,
+        }
+    }
+}

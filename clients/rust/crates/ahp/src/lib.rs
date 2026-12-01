@@ -157,7 +157,8 @@ pub use ahp_types;
 
 pub use client::{
     Client, ClientConfig, ClientEvent, ClientEventStream, DispatchHandle, ResourceRequestHandlers,
-    ServerRequestFuture, ServerRequestHandler, SessionSubscription, SubscriptionEvent,
+    ServerRequestFuture, ServerRequestHandler, SessionSubscription, StreamReceive,
+    SubscriptionEvent,
 };
 pub use error::{ClientError, TransportError};
 pub use multi_host_state_mirror::{HostedResourceKey, MultiHostStateMirror};

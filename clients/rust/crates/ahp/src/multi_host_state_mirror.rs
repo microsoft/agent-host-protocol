@@ -16,11 +16,15 @@
 //! [`tokio::sync::broadcast`]-backed and **drop envelopes on slow
 //! consumers** once their buffer fills:
 //!
-//! - [`crate::hosts::MultiHostClient::events`] — the cross-host fan-in.
+//! - [`crate::hosts::MultiHostClient::events`] — the cross-host fan-in
+//!   (detect local lag via
+//!   [`crate::hosts::HostSubscriptionStream::recv_loss_aware`] and runtime
+//!   upstream lag via [`crate::hosts::HostEvent::EventsLagged`]).
 //! - [`crate::Client::subscribe`] /
 //!   [`crate::Client::attach_subscription`] — the per-channel
-//!   [`crate::SessionSubscription`] (lag is reported via
-//!   [`crate::SubscriptionEvent`] but envelopes are still dropped).
+//!   [`crate::SessionSubscription`] (detect local lag via
+//!   [`crate::SessionSubscription::recv_loss_aware`], or
+//!   [`crate::ClientEventStream::recv_loss_aware`] on [`crate::Client::events`]).
 //!
 //! Neither survives a reconnect's replayed envelopes the way the Swift
 //! SDK's per-channel `events(host:uri:)` does. A dropped envelope (or

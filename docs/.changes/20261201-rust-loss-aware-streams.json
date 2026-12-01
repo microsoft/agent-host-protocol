@@ -1,0 +1,6 @@
+{
+  "type": "added",
+  "message": "Add `StreamReceive<T>` and `recv_loss_aware()` on `ClientEventStream`, `SessionSubscription`, `HostSubscriptionStream`, and `HostEventStream`, plus `HostEvent::EventsLagged`, so Rust consumers can detect local broadcast lag and re-sync cached state while preserving legacy `recv()` behavior.",
+  "targets": ["rust"],
+  "issues": [466]
+}
