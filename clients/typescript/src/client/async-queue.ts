@@ -35,7 +35,11 @@ export class AsyncBroadcastQueue<T> implements AsyncIterable<T> {
   private readonly bufferLimit: number;
 
   constructor(bufferLimit = 4096) {
-    this.bufferLimit = Number.isFinite(bufferLimit) && bufferLimit >= 1 ? Math.floor(bufferLimit) : 1;
+    if (bufferLimit === Infinity) {
+      this.bufferLimit = Infinity;
+    } else {
+      this.bufferLimit = Number.isFinite(bufferLimit) && bufferLimit >= 1 ? Math.floor(bufferLimit) : 1;
+    }
   }
 
   /** Whether the queue has been closed. New readers see immediate end-of-stream. */
