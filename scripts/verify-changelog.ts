@@ -55,14 +55,44 @@ interface ChangelogTarget {
   readonly hint: string;
 }
 
-function changelogHasHeading(changelogPath: string, version: string): boolean {
-  if (!fs.existsSync(changelogPath)) return false;
-  const body = fs.readFileSync(changelogPath, 'utf-8');
+/**
+ * Check whether a CHANGELOG markdown body contains a top-level `## [X.Y.Z]`
+ * release heading outside fenced code blocks.
+ */
+export function changelogBodyHasHeading(body: string, version: string): boolean {
   // Escape regex metacharacters in the version (e.g. the dot in `0.2.0`
   // and the hyphen in `-SNAPSHOT`) so an unusual version string can't
   // produce false matches.
   const escaped = version.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`^## \\[${escaped}\\]`, 'm').test(body);
+  const headingPattern = new RegExp(`^## \\[${escaped}\\](?:\\s|$)`);
+
+  let activeFence: { char: string; length: number } | undefined;
+  for (const line of body.replace(/\r\n/g, '\n').split('\n')) {
+    const trimmed = line.trimStart();
+    if (activeFence) {
+      const closeMatch = /^(?:`{3,}|~{3,})/.exec(trimmed);
+      if (
+        closeMatch
+        && closeMatch[0][0] === activeFence.char
+        && closeMatch[0].length >= activeFence.length
+        && trimmed.slice(closeMatch[0].length).trim() === ''
+      ) {
+        activeFence = undefined;
+      }
+      continue;
+    }
+
+    const openMatch = /^(?:`{3,}|~{3,})/.exec(trimmed);
+    if (openMatch) {
+      activeFence = { char: openMatch[0][0], length: openMatch[0].length };
+      continue;
+    }
+
+    if (headingPattern.test(line)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -76,7 +106,7 @@ function changelogHasHeading(changelogPath: string, version: string): boolean {
  * left alone — those *are* shippable, distinct versions and should
  * have their own CHANGELOG entries.
  */
-function changelogVersionFor(rawVersion: string): string {
+export function changelogVersionFor(rawVersion: string): string {
   return rawVersion.endsWith('-SNAPSHOT')
     ? rawVersion.slice(0, -'-SNAPSHOT'.length)
     : rawVersion;
@@ -184,14 +214,14 @@ function main(): void {
       });
       continue;
     }
-    if (!changelogHasHeading(target.changelogPath, expectedVersion)) {
+    const body = fs.readFileSync(target.changelogPath, 'utf-8');
+    if (!changelogBodyHasHeading(body, expectedVersion)) {
       failures.push({
         target,
         relative,
         expectedVersion,
       });
     }
-    const body = fs.readFileSync(target.changelogPath, 'utf-8');
     for (const match of findUnlinkedIssueReferences(body.replace(/\r\n/g, '\n').split('\n'))) {
       unlinkedIssues.push({ relative, line: match.line, reference: match.reference });
     }
@@ -220,4 +250,6 @@ function main(): void {
   );
 }
 
-main();
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
