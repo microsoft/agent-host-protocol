@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Prevent Go chat turn finalization reducers from panicking or partially mutating `ChatState` when `ActiveTurn.StartedAt` is invalid or `Duration` overflows `time.Duration`.",
+  "targets": ["go"]
+}

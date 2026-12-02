@@ -25,16 +25,16 @@ const (
 	ReduceOutcomeOutOfScope
 )
 
-func addMillisecondsToTimestamp(timestamp string, duration int64) string {
+func addMillisecondsToTimestamp(timestamp string, duration int64) (string, bool) {
 	start, err := time.Parse(time.RFC3339Nano, timestamp)
 	if err != nil {
-		panic("invalid ISO 8601 timestamp: " + timestamp)
+		return "", false
 	}
 	delta := time.Duration(duration) * time.Millisecond
 	if int64(delta/time.Millisecond) != duration {
-		panic("timestamp duration overflows time.Duration")
+		return "", false
 	}
-	return start.Add(delta).UTC().Format("2006-01-02T15:04:05.000Z")
+	return start.Add(delta).UTC().Format("2006-01-02T15:04:05.000Z"), true
 }
 
 // ─── Status helpers ────────────────────────────────────────────────────
@@ -204,6 +204,17 @@ func endTurn(state *ahptypes.ChatState, turnID string, duration int64, turnState
 		return ReduceOutcomeNoOp
 	}
 	active := state.ActiveTurn
+	// Defensive clamp: duration is producer-supplied and opaque to this
+	// reducer, but a negative value would be nonsensical to display.
+	if duration < 0 {
+		duration = 0
+	}
+	// Validate and derive the timestamp before mutating state so an invalid
+	// timestamp or overflowing duration leaves the chat state untouched.
+	modifiedAt, ok := addMillisecondsToTimestamp(active.StartedAt, duration)
+	if !ok {
+		return ReduceOutcomeNoOp
+	}
 	state.ActiveTurn = nil
 
 	parts := make([]ahptypes.ResponsePart, 0, len(active.ResponseParts))
@@ -241,11 +252,6 @@ func endTurn(state *ahptypes.ChatState, turnID string, duration int64, turnState
 		parts = append(parts, ahptypes.ResponsePart{Value: errorPart})
 	}
 
-	// Defensive clamp: duration is producer-supplied and opaque to this
-	// reducer, but a negative value would be nonsensical to display.
-	if duration < 0 {
-		duration = 0
-	}
 	startedAt := active.StartedAt
 	turn := ahptypes.MaterializedTurn{
 		Id:            active.Id,
@@ -258,7 +264,7 @@ func endTurn(state *ahptypes.ChatState, turnID string, duration int64, turnState
 	}
 
 	state.Turns = append(state.Turns, ahptypes.Turn{Value: &turn})
-	state.ModifiedAt = addMillisecondsToTimestamp(active.StartedAt, duration)
+	state.ModifiedAt = modifiedAt
 	state.Status = summaryStatus(state, terminalStatus)
 	return ReduceOutcomeApplied
 }
