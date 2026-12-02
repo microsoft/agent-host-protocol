@@ -20,7 +20,7 @@ function createFixtureDirs(): { root: string; typesDir: string; outDir: string }
       'export const enum ActionType {',
       "  RootPing = 'root/ping',",
       '}',
-      '/** @category root */',
+      '/** @category Root Actions */',
       'export interface RootPingAction {',
       '  type: ActionType.RootPing;',
       '}',
