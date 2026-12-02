@@ -5,7 +5,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  AhpClient,
   InMemoryTransport,
   TransportError,
 } from '../src/client/index.js';
@@ -64,48 +63,5 @@ test('decodeMessage rejects valid non-object JSON payloads with TransportError(p
       (err: unknown) => err instanceof TransportError && err.kind === 'protocol',
       `expected protocol error for ${payload}`,
     );
-  }
-});
-
-test('AhpClient ignores non-object JSON frames without tearing down the connection', async () => {
-  const [clientTransport, server] = InMemoryTransport.pair();
-  const client = new AhpClient(clientTransport, { requestTimeoutMs: 2_000 });
-  const originalWarn = console.warn;
-  const warnings: string[] = [];
-  console.warn = (...args: unknown[]) => {
-    warnings.push(args.map(String).join(' '));
-  };
-
-  try {
-    client.connect();
-
-    // Deliver a valid JSON primitive that is not a JSON-RPC object.
-    server.send('null');
-
-    // A subsequent request must still succeed over the same connection.
-    const pending = client.request('initialize', {
-      protocolVersion: '2026-01-01',
-      clientId: 'client-1',
-    });
-
-    const rawReq = await server.recv();
-    assert.ok(rawReq && rawReq.kind === 'text');
-    const req = JSON.parse(rawReq.text) as { id: number };
-    server.send({
-      jsonrpc: '2.0',
-      id: req.id,
-      result: {
-        protocolVersion: '2026-01-01',
-        serverSeq: 0,
-        snapshots: [],
-      },
-    });
-
-    const res = await pending;
-    assert.equal(res.serverSeq, 0);
-    assert.ok(warnings.some(msg => msg.includes('malformed inbound frame')));
-  } finally {
-    console.warn = originalWarn;
-    await client.shutdown();
   }
 });

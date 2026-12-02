@@ -14,6 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  AhpClient,
   InMemoryTransport,
   type AhpTransport,
   type JsonRpcMessage,
@@ -53,6 +54,7 @@ import {
   type HostSubscriptionEvent,
   type HostTransportFactory,
 } from '../src/client/hosts/index.js';
+import { HostClientHandle, type HostClientHandleSource } from '../src/client/hosts/host-client-handle.js';
 
 import { PROTOCOL_VERSION } from '../src/types/version/registry.js';
 import { SessionLifecycle, SessionStatus } from '../src/types/channels-session/state.js';
@@ -64,6 +66,22 @@ import { SearchCompletionReason, SearchLifecycleStatus, SearchTargetKind, type S
 import { ActionType, type ActionEnvelope } from '../src/types/common/actions.js';
 
 const ROOT = 'ahp-root://' as const;
+
+test('HostClientHandle rejects a disconnected client before generation changes', async () => {
+  const [transport] = InMemoryTransport.pair();
+  const client = new AhpClient(transport);
+  const source: HostClientHandleSource = {
+    hostId: 'h1', generation: 1, currentClient: client, shutdownReason: null,
+  };
+  const handle = new HostClientHandle(source, 1, client);
+  source.currentClient = null;
+  assert.throws(() => handle.checkAlive(), HostNotConnectedError);
+  source.generation = 2;
+  assert.throws(() => handle.checkAlive(), HostReconnectedError);
+  source.shutdownReason = 'removed';
+  assert.throws(() => handle.checkAlive(), HostShutDownError);
+  await client.shutdown();
+});
 
 // ─── Fake host harness ───────────────────────────────────────────────────────
 

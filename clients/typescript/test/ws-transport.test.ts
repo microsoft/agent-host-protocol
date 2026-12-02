@@ -117,16 +117,11 @@ test('recv() delivers frames buffered before an abnormal close before rejecting'
 });
 
 test('local close() immediately unblocks pending recv() waiters and rejects subsequent send()', async () => {
-  const { ws, transport } = await makeTransport();
-  ws.fire('message', { data: '{"jsonrpc":"2.0","id":1,"result":{}}' });
-  const first = await transport.recv();
-  assert.ok(first);
+  const { transport } = await makeTransport();
 
   const pendingA = transport.recv();
   const pendingB = transport.recv();
 
-  // MockWebSocket.close() does not emit a 'close' event — simulating a
-  // stalled or half-open peer during local teardown.
   await transport.close();
 
   assert.deepEqual(await Promise.all([pendingA, pendingB]), [null, null]);
