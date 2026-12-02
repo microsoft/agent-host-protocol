@@ -24,7 +24,32 @@ test('rejects missing and unsupported sidebars explicitly', () => {
     'export default {};',
     'export default { themeConfig: { sidebar: loadSidebar() } };',
     'export default { themeConfig: { sidebar: createVersionedSidebar() } };',
+    'export default { themeConfig: { sidebar: createVersionedSidebar(...args) } };',
   ]) {
     assert.throws(() => readDocSidebarSource(config), /Expected themeConfig.sidebar/);
   }
+});
+
+test('unwraps type assertions, satisfies, parentheses, and quoted keys on themeConfig and sidebar', () => {
+  const sidebar = "{ '/guide/': [{ text: 'Guide', link: '/guide/start' }] }";
+  assert.equal(
+    readDocSidebarSource(`
+      export default defineConfig({
+        'themeConfig': ({
+          'sidebar': createVersionedSidebar((${sidebar} as const) satisfies Record<string, unknown>),
+        }) satisfies Record<string, unknown>,
+      });
+    `),
+    sidebar,
+  );
+  assert.equal(
+    readDocSidebarSource(`
+      export default defineConfig({
+        themeConfig: {
+          sidebar: (${sidebar}) as const,
+        },
+      });
+    `),
+    sidebar,
+  );
 });
