@@ -109,7 +109,10 @@ export function delayWithJitter(
 
 /** Whether `attempt` exceeds the policy's `maxAttempts`. */
 export function attemptsExhausted(policy: ReconnectPolicy, attempt: number): boolean {
-  return policy.maxAttempts !== null && attempt > policy.maxAttempts;
+  if (policy.maxAttempts === null) return false;
+  if (Number.isNaN(policy.maxAttempts)) return true;
+  const safeAttempt = Number.isNaN(attempt) ? 1 : attempt;
+  return safeAttempt > policy.maxAttempts;
 }
 
 /**

@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Guard `NaN` `maxAttempts` and `NaN` `attempt` values in TypeScript `attemptsExhausted()` so invalid numeric caps exhaust reconnects instead of retrying indefinitely.",
+  "targets": ["typescript"]
+}
