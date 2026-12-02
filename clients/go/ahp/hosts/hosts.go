@@ -446,6 +446,7 @@ type hostState struct {
 	terminals   []ahptypes.TerminalInfo
 	updatedAt   time.Time
 	generation  uint64
+	shutDown    bool
 	cancel      context.CancelFunc
 	supervised  sync.WaitGroup
 }
@@ -528,6 +529,10 @@ func (m *MultiHostClient) AddHost(ctx context.Context, cfg HostConfig) (*HostHan
 	}
 
 	m.mu.Lock()
+	if m.rootCtx.Err() != nil {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("hosts: multi-host client is shut down: %w", m.rootCtx.Err())
+	}
 	if _, exists := m.hosts[cfg.ID]; exists {
 		m.mu.Unlock()
 		return nil, ErrDuplicateHost
@@ -563,13 +568,27 @@ func (m *MultiHostClient) AddHost(ctx context.Context, cfg HostConfig) (*HostHan
 	}
 
 	m.mu.Lock()
+	if m.rootCtx.Err() != nil {
+		m.mu.Unlock()
+		cancel()
+		return nil, fmt.Errorf("hosts: multi-host client is shut down: %w", m.rootCtx.Err())
+	}
+	if _, exists := m.hosts[cfg.ID]; exists {
+		m.mu.Unlock()
+		cancel()
+		return nil, ErrDuplicateHost
+	}
 	m.hosts[cfg.ID] = hs
 	m.mu.Unlock()
 
-	// Initial connect attempt before returning.
-	if err := m.openHost(ctx, hs); err != nil {
+	openCtx, openCancel := context.WithCancel(ctx)
+	stopAfter := context.AfterFunc(hostCtx, openCancel)
+	err := m.openHost(openCtx, hs)
+	stopAfter()
+	openCancel()
+	if err != nil {
 		m.setHostState(hs, HostState{Kind: HostStateFailed, Err: err})
-		_ = m.removeHostLocked(cfg.ID)
+		m.removeHostIfMatch(cfg.ID, hs)
 		cancel()
 		return nil, err
 	}
@@ -594,6 +613,7 @@ func (m *MultiHostClient) openHost(ctx context.Context, hs *hostState) error {
 
 	client, err := ahp.Connect(ctx, boxed, hs.cfg.ClientConfig)
 	if err != nil {
+		_ = transport.Close(context.Background())
 		return fmt.Errorf("hosts: connect: %w", err)
 	}
 
@@ -610,6 +630,12 @@ func (m *MultiHostClient) openHost(ctx context.Context, hs *hostState) error {
 	}
 
 	hs.mu.Lock()
+	if hs.shutDown {
+		hs.mu.Unlock()
+		stream.Close()
+		_ = client.Shutdown(context.Background())
+		return fmt.Errorf("hosts: host shut down: %w", context.Canceled)
+	}
 	hs.client = client
 	hs.protoVer = result.ProtocolVersion
 	hs.automations = cloneAutomationCapabilities(result.Automations)
@@ -669,16 +695,26 @@ func (m *MultiHostClient) supervise(ctx context.Context, hs *hostState) {
 			return
 		default:
 		}
-		if policy.IsDisabled() {
-			m.setHostState(hs, HostState{Kind: HostStateFailed, Err: errors.New("hosts: transport closed and reconnect disabled")})
-			return
+
+		// Clear the dead client pointer before tearing down or backing off so
+		// existing HostClientHandles report ErrHostNotConnected while no live
+		// client is attached.
+		hs.mu.Lock()
+		if hs.client == client {
+			hs.client = nil
 		}
+		hs.mu.Unlock()
 
 		// Ensure the old client is fully torn down before opening a
 		// replacement (a no-op if Done fired from Shutdown already).
 		shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_ = client.Shutdown(shutdownCtx)
 		shutdownCancel()
+
+		if policy.IsDisabled() {
+			m.setHostState(hs, HostState{Kind: HostStateFailed, Err: errors.New("hosts: transport closed and reconnect disabled")})
+			return
+		}
 
 		for {
 			if attempt < math.MaxUint32 {
@@ -832,9 +868,11 @@ func (m *MultiHostClient) RemoveHost(ctx context.Context, id HostID) error {
 		return ErrUnknownHost
 	}
 	hs.cancel()
-	hs.mu.RLock()
+	hs.mu.Lock()
+	hs.shutDown = true
 	client := hs.client
-	hs.mu.RUnlock()
+	hs.client = nil
+	hs.mu.Unlock()
 	if client != nil {
 		_ = client.Shutdown(ctx)
 	}
@@ -842,11 +880,12 @@ func (m *MultiHostClient) RemoveHost(ctx context.Context, id HostID) error {
 	return nil
 }
 
-func (m *MultiHostClient) removeHostLocked(id HostID) error {
+func (m *MultiHostClient) removeHostIfMatch(id HostID, hs *hostState) {
 	m.mu.Lock()
-	delete(m.hosts, id)
+	if m.hosts[id] == hs {
+		delete(m.hosts, id)
+	}
 	m.mu.Unlock()
-	return nil
 }
 
 // Events returns a fresh event stream of every host-level state
@@ -883,9 +922,11 @@ func (m *MultiHostClient) Shutdown(ctx context.Context) error {
 	m.mu.Unlock()
 	for _, hs := range hosts {
 		hs.cancel()
-		hs.mu.RLock()
+		hs.mu.Lock()
+		hs.shutDown = true
 		client := hs.client
-		hs.mu.RUnlock()
+		hs.client = nil
+		hs.mu.Unlock()
 		if client != nil {
 			_ = client.Shutdown(ctx)
 		}
