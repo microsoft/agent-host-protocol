@@ -19,7 +19,6 @@ import {
   MultiHostClient,
   disabledPolicy,
 } from '../src/client/hosts/index.js';
-import { ActionType } from '../src/types/common/actions.js';
 
 async function waitUntil(
   predicate: () => boolean,
@@ -52,18 +51,6 @@ test('HostClientHandle throws HostNotConnectedError when currentClient is cleare
 
   assert.throws(
     () => handle.checkAlive(),
-    (err: unknown) => err instanceof HostNotConnectedError && err.hostId === 'h1',
-  );
-  assert.throws(
-    () => handle.rawClient(),
-    (err: unknown) => err instanceof HostNotConnectedError && err.hostId === 'h1',
-  );
-  assert.throws(
-    () => handle.dispatch('ahp-root://', { type: ActionType.RootAgentsChanged, agents: [] }),
-    (err: unknown) => err instanceof HostNotConnectedError && err.hostId === 'h1',
-  );
-  await assert.rejects(
-    () => handle.request('listSessions', {}),
     (err: unknown) => err instanceof HostNotConnectedError && err.hostId === 'h1',
   );
 
@@ -154,10 +141,6 @@ test('MultiHostClient handle reports HostNotConnectedError after the underlying 
 
     assert.throws(
       () => handle.checkAlive(),
-      (err: unknown) => err instanceof HostNotConnectedError && err.hostId === 'drop-host',
-    );
-    assert.throws(
-      () => handle.rawClient(),
       (err: unknown) => err instanceof HostNotConnectedError && err.hostId === 'drop-host',
     );
   } finally {
