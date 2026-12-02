@@ -3087,4 +3087,53 @@ public sealed class MultiHostClientTests
             return seqs.Count == 2 && seqs[0] == 42 && seqs[1] == 43;
         }, cts.Token, 8000);
     }
+
+    [Fact]
+    public async Task MultiHost_BackoffExceedingTimerCeiling_ClampsTimerAndReconnects()
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var timeProvider = new FakeTimeProvider();
+        var m = new MultiHostClient();
+        await using var _mh = m;
+
+        var attempts = 0;
+        HostTransportFactory factory = (id, ct) =>
+        {
+            var n = Interlocked.Increment(ref attempts);
+            var (c, s) = MemTransport.CreatePair();
+            if (n == 1)
+            {
+                _ = Task.Run(() => RunHandshakeThenDropAsync(s, ct));
+            }
+            else
+            {
+                _ = Task.Run(async () => { try { await s.ReceiveAsync(ct).ConfigureAwait(false); } catch { } });
+            }
+            return Task.FromResult<ITransport>(c);
+        };
+
+        await m.AddHostAsync(new HostConfig
+        {
+            Id = new HostId("long-backoff"),
+            Label = "LongBackoff",
+            TransportFactory = factory,
+            ClientConfig = new ClientConfig { TimeProvider = timeProvider },
+            ReconnectPolicy = new ReconnectPolicy
+            {
+                InitialBackoff = TimeSpan.FromDays(60),
+                MaxBackoff = TimeSpan.Zero,
+                BackoffMultiplier = 2.0,
+                Jitter = 0.0,
+            },
+        }, cts.Token);
+        await WaitForHostStateAsync(m, new HostId("long-backoff"), s => s.Kind == HostStateKind.Connected, cts.Token);
+
+        await WaitForHostStateAsync(m, new HostId("long-backoff"), s => s.Kind == HostStateKind.Reconnecting, cts.Token, 8000);
+        Assert.Equal(HostStateKind.Reconnecting, m.Host(new HostId("long-backoff"))!.State.Kind);
+        Assert.Equal(1, Volatile.Read(ref attempts));
+
+        timeProvider.Advance(ReconnectPolicy.MaxTimerDelay);
+        await WaitUntilAsync(() => Volatile.Read(ref attempts) == 2, cts.Token);
+        Assert.Equal(2, Volatile.Read(ref attempts));
+    }
 }
