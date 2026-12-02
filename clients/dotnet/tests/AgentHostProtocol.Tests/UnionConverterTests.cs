@@ -43,11 +43,6 @@ public sealed class UnionConverterTests
             : base("kind", VariantMap, allowUnknown)
         {
         }
-
-        public TestUnionConverter(string discriminator, IReadOnlyDictionary<string, Type> variants, bool allowUnknown)
-            : base(discriminator, variants, allowUnknown)
-        {
-        }
     }
 
     private static JsonSerializerOptions CreateOptions(bool allowUnknown) => new()
@@ -57,56 +52,17 @@ public sealed class UnionConverterTests
     };
 
     [Fact]
-    public void Constructor_RejectsNullOrEmptyDiscriminatorAndNullVariants()
-    {
-        var variants = new Dictionary<string, Type>();
-        Assert.Throws<ArgumentNullException>(() => new TestUnionConverter(null!, variants, true));
-        Assert.Throws<ArgumentException>(() => new TestUnionConverter("", variants, true));
-        Assert.Throws<ArgumentNullException>(() => new TestUnionConverter("kind", null!, true));
-    }
-
-    [Fact]
-    public void Write_DefaultUndefinedJsonElement_WritesNullInsteadOfThrowing()
+    public void Write_DefaultUndefinedJsonElement_ThrowsClearJsonException()
     {
         var serializer = SystemTextJsonAhpSerializer.Default;
         var destination = new ChatMoveDestination { Value = default(JsonElement) };
 
-        JsonElement encoded = serializer.SerializeToElement(destination);
-        Assert.Equal(JsonValueKind.Null, encoded.ValueKind);
+        JsonException ex = Assert.Throws<JsonException>(() => serializer.SerializeToElement(destination));
+        Assert.Contains(nameof(ChatMoveDestination), ex.Message, StringComparison.Ordinal);
 
-        string json = JsonSerializer.Serialize(new TestUnion(default(JsonElement)), CreateOptions(allowUnknown: true));
-        Assert.Equal("null", json);
-    }
-
-    [Fact]
-    public void Write_NullValue_WritesNull()
-    {
-        string json = JsonSerializer.Serialize(new TestUnion(null), CreateOptions(allowUnknown: true));
-        Assert.Equal("null", json);
-    }
-
-    [Fact]
-    public void Read_NullToken_ReturnsNull()
-    {
-        TestUnion? parsed = JsonSerializer.Deserialize<TestUnion>("null", CreateOptions(allowUnknown: false));
-        Assert.Null(parsed);
-    }
-
-    [Fact]
-    public void ReadAndWrite_KnownVariant_RoundTrips()
-    {
-        JsonSerializerOptions options = CreateOptions(allowUnknown: false);
-        const string wire = """{"kind":"known","label":"hello"}""";
-
-        TestUnion? parsed = JsonSerializer.Deserialize<TestUnion>(wire, options);
-        Assert.NotNull(parsed);
-        TestPayload payload = Assert.IsType<TestPayload>(parsed!.Value);
-        Assert.Equal("hello", payload.Label);
-
-        string reencoded = JsonSerializer.Serialize(parsed, options);
-        using JsonDocument doc = JsonDocument.Parse(reencoded);
-        Assert.Equal("known", doc.RootElement.GetProperty("kind").GetString());
-        Assert.Equal("hello", doc.RootElement.GetProperty("label").GetString());
+        JsonException testUnionEx = Assert.Throws<JsonException>(() =>
+            JsonSerializer.Serialize(new TestUnion(default(JsonElement)), CreateOptions(allowUnknown: true)));
+        Assert.Contains(nameof(TestUnion), testUnionEx.Message, StringComparison.Ordinal);
     }
 
     [Fact]

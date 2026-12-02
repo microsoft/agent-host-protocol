@@ -1,5 +1,5 @@
 {
   "type": "fixed",
-  "message": "Guard `UnionConverter<T>` against `default(JsonElement)` (`JsonValueKind.Undefined`) when serializing and validate constructor arguments (`discriminator`, `variants`).",
+  "message": "Throw a descriptive `JsonException` in .NET `UnionConverter<T>.Write` when serializing a union whose `Value` is an uninitialized `default(JsonElement)`.",
   "targets": ["dotnet"]
 }

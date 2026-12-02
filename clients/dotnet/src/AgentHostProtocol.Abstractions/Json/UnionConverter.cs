@@ -36,13 +36,8 @@ public abstract class UnionConverter<T> : JsonConverter<T>
         IReadOnlyDictionary<string, Type> variants,
         bool allowUnknown)
     {
-        _discriminator = discriminator ?? throw new ArgumentNullException(nameof(discriminator));
-        if (_discriminator.Length == 0)
-        {
-            throw new ArgumentException("Discriminator must not be empty.", nameof(discriminator));
-        }
-
-        _variants = variants ?? throw new ArgumentNullException(nameof(variants));
+        _discriminator = discriminator;
+        _variants = variants;
         _allowUnknown = allowUnknown;
     }
 
@@ -99,8 +94,7 @@ public abstract class UnionConverter<T> : JsonConverter<T>
         {
             if (raw.ValueKind == JsonValueKind.Undefined)
             {
-                writer.WriteNullValue();
-                return;
+                throw new JsonException($"{typeof(T).Name} has an uninitialized JsonElement value.");
             }
 
             // Unknown variant — emit the preserved JSON exactly as received.
