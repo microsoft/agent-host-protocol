@@ -60,6 +60,8 @@ final class NWConnectionWebSocketTransportTests: XCTestCase {
         try await server.sendClose(code: 1000, reason: "bye")
         let next = try await withTimeout { try await transport.recv() }
         XCTAssertNil(next)
+        let repeated = try await withTimeout { try await transport.recv() }
+        XCTAssertNil(repeated)
 
         try await transport.close()
         await server.stop()

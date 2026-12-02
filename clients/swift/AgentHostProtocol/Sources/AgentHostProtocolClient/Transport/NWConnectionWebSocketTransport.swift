@@ -104,6 +104,7 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
     private var handshakeComplete = false
     private var closed = false
     private var localCloseInitiated = false
+    private var peerClosedCleanly = false
 
     /// Creates a native WebSocket transport.
     ///
@@ -139,6 +140,9 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
     }
 
     public func recv() async throws -> TransportMessage? {
+        if localCloseInitiated || peerClosedCleanly {
+            return nil
+        }
         do {
             try await connectIfNeeded()
             while true {
@@ -155,7 +159,7 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
                 case .needMoreData:
                     let chunk = try await receiveRaw()
                     if chunk.isEmpty {
-                        if localCloseInitiated {
+                        if localCloseInitiated || peerClosedCleanly {
                             return nil
                         }
                         markClosed()
@@ -164,7 +168,7 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
                     readBuffer.append(chunk)
                 }
             }
-        } catch where localCloseInitiated {
+        } catch where localCloseInitiated || peerClosedCleanly {
             return nil
         } catch {
             throw mapError(error)
@@ -526,6 +530,7 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
 
     private func handlePeerClose(payload: Data) async throws -> TransportMessage? {
         if payload.isEmpty {
+            peerClosedCleanly = true
             try await closeAfterPeerClose()
             return nil
         }
@@ -534,13 +539,15 @@ public actor NWConnectionWebSocketTransport: AHPTransport, AHPKeepAliveTransport
             throw NativeWebSocketError.malformedFrame
         }
         let code = (UInt16(payload[payload.startIndex]) << 8) | UInt16(payload[payload.startIndex + 1])
-        try await closeAfterPeerClose()
         // Only whitelist explicitly clean close codes (matching
         // URLSessionWebSocketTransport); everything else is surfaced as an I/O
         // failure so higher-layer reconnect supervisors can react appropriately.
         if code == 1000 || code == 1001 {
+            peerClosedCleanly = true
+            try await closeAfterPeerClose()
             return nil
         }
+        try await closeAfterPeerClose()
         let reasonData = payload.dropFirst(2)
         let reason = reasonData.isEmpty ? nil : String(data: reasonData, encoding: .utf8)
         throw NativeWebSocketError.abnormalClose(code: code, reason: reason)
