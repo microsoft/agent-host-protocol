@@ -355,4 +355,100 @@ describe('change fragments', () => {
       existing,
     );
   });
+
+  it('preserves an existing release section when fragments only target other artifacts', () => {
+    const existing = [
+      '# Changelog',
+      '',
+      '## [Unreleased]',
+      '',
+      '## [0.6.0] — 2026-07-10',
+      '',
+      'Implements AHP 0.6.0.',
+      '',
+      '### Added',
+      '',
+      '- Existing TypeScript release note.',
+      '',
+    ].join('\n');
+
+    const rustOnly: ChangeFragment[] = [
+      {
+        filePath: 'docs/.changes/rust-only.json',
+        type: 'fixed',
+        message: 'Rust-only fix.',
+        details: [],
+        targets: ['rust'],
+        issues: [],
+      },
+    ];
+
+    assert.equal(
+      applyReleaseToChangelog(existing, 'typescript', '0.6.0', '2026-07-11', rustOnly),
+      existing,
+    );
+  });
+
+  it('ignores level-2 headings inside fenced code blocks when replacing a release section', () => {
+    const existing = [
+      '# Changelog',
+      '',
+      '## [Unreleased]',
+      '',
+      '## [0.6.0] — Unreleased',
+      '',
+      'Spec version: `0.6.0`',
+      '',
+      '```md',
+      '## [0.6.0] — Example heading inside code fence',
+      '```',
+      '',
+      '## [0.5.2] — 2026-07-09',
+      '',
+      'Spec version: `0.5.2`',
+      '',
+    ].join('\n');
+
+    const next = applyReleaseToChangelog(existing, 'spec', '0.6.0', '2026-07-10', [
+      {
+        filePath: 'docs/.changes/spec.json',
+        type: 'added',
+        message: 'Finalized release notes.',
+        details: [],
+        targets: ['spec'],
+        issues: [],
+      },
+    ]);
+
+    assert.equal(
+      next,
+      [
+        '# Changelog',
+        '',
+        '## [Unreleased]',
+        '',
+        '## [0.6.0] — 2026-07-10',
+        '',
+        'Spec version: `0.6.0`',
+        '',
+        '### Added',
+        '',
+        '- Finalized release notes.',
+        '',
+        '## [0.5.2] — 2026-07-09',
+        '',
+        'Spec version: `0.5.2`',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('ignores multi-backtick inline code spans when scanning for unlinked issue references', () => {
+    assert.deepEqual(
+      findUnlinkedIssueReferences([
+        'Keep ``code with ` #123 inside`` ignored but flag #456 outside.',
+      ]),
+      [{ line: 1, reference: '#456' }],
+    );
+  });
 });

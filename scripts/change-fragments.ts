@@ -52,29 +52,44 @@ export interface UnlinkedIssueMatch {
   readonly reference: string;
 }
 
+interface FenceState {
+  readonly char: string;
+  readonly length: number;
+}
+
+function nextFenceState(
+  line: string,
+  openFence: FenceState | undefined,
+): { readonly fence: FenceState | undefined; readonly isFenceLine: boolean } {
+  const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+  if (!fenceMatch) {
+    return { fence: openFence, isFenceLine: false };
+  }
+  const marker = fenceMatch[1];
+  const rest = fenceMatch[2];
+  if (!openFence) {
+    return { fence: { char: marker[0], length: marker.length }, isFenceLine: true };
+  }
+  if (marker[0] === openFence.char && marker.length >= openFence.length && rest.trim().length === 0) {
+    return { fence: undefined, isFenceLine: true };
+  }
+  return { fence: openFence, isFenceLine: true };
+}
+
 export function findUnlinkedIssueReferences(lines: readonly string[]): UnlinkedIssueMatch[] {
   const matches: UnlinkedIssueMatch[] = [];
-  let openFence: { char: string; length: number } | undefined;
+  let openFence: FenceState | undefined;
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
-    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const rest = fenceMatch[2];
-      if (!openFence) {
-        openFence = { char: marker[0], length: marker.length };
-      } else if (marker[0] === openFence.char && marker.length >= openFence.length && rest.trim().length === 0) {
-        openFence = undefined;
-      }
-      continue;
-    }
-    if (openFence) {
+    const fenceStep = nextFenceState(line, openFence);
+    openFence = fenceStep.fence;
+    if (fenceStep.isFenceLine || openFence) {
       continue;
     }
 
     const stripped = line
-      .replace(/`[^`]*`/g, '')
+      .replace(/(`+).*?\1/g, '')
       .replace(/\[[^\]]*\]\([^)]*\)/g, '');
     for (const match of stripped.matchAll(/(?<![A-Za-z0-9_/#-])#(\d+)\b/g)) {
       matches.push({ line: index + 1, reference: match[0] });
@@ -238,17 +253,11 @@ function validateDetails(filePath: string, value: unknown, errors: FragmentValid
     return [];
   }
 
-  let openFence: { char: string; length: number } | undefined;
+  let openFence: FenceState | undefined;
   for (const line of lines) {
-    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const rest = fenceMatch[2];
-      if (!openFence) {
-        openFence = { char: marker[0], length: marker.length };
-      } else if (marker[0] === openFence.char && marker.length >= openFence.length && rest.trim().length === 0) {
-        openFence = undefined;
-      }
+    const fenceStep = nextFenceState(line, openFence);
+    openFence = fenceStep.fence;
+    if (fenceStep.isFenceLine) {
       continue;
     }
 
@@ -390,23 +399,28 @@ export function renderChangeSections(fragments: readonly ChangeFragment[], targe
 
 function parseMarkdownSections(markdown: string): { preamble: string[]; sections: ParsedMarkdownSection[] } {
   const lines = markdown.replace(/\r\n/g, '\n').trimEnd().split('\n');
-  const firstSectionIndex = lines.findIndex((line) => line.startsWith('## '));
-  if (firstSectionIndex < 0) {
-    return { preamble: lines, sections: [] };
+  const preamble: string[] = [];
+  const sections: ParsedMarkdownSection[] = [];
+  let current: ParsedMarkdownSection | undefined;
+  let openFence: FenceState | undefined;
+
+  for (const line of lines) {
+    const fenceStep = nextFenceState(line, openFence);
+    openFence = fenceStep.fence;
+
+    if (!fenceStep.isFenceLine && !openFence && line.startsWith('## ')) {
+      current = { heading: line, body: [] };
+      sections.push(current);
+      continue;
+    }
+
+    if (current) {
+      current.body.push(line);
+    } else {
+      preamble.push(line);
+    }
   }
 
-  const preamble = lines.slice(0, firstSectionIndex);
-  const sections: ParsedMarkdownSection[] = [];
-  let index = firstSectionIndex;
-  while (index < lines.length) {
-    const heading = lines[index];
-    let end = index + 1;
-    while (end < lines.length && !lines[end].startsWith('## ')) {
-      end++;
-    }
-    sections.push({ heading, body: lines.slice(index + 1, end) });
-    index = end;
-  }
   return { preamble, sections };
 }
 
@@ -437,10 +451,11 @@ export function applyReleaseToChangelog(
 ): string {
   const parsed = parseMarkdownSections(markdown);
   const releaseHeading = `## [${version}] — ${date}`;
-  const releaseBody = releaseSectionBody(target, version, fragments);
+  const matchingFragments = fragments.filter((fragment) => fragment.targets.includes(target));
+  const releaseBody = releaseSectionBody(target, version, matchingFragments);
   const existingRelease = parsed.sections.findIndex((section) => section.heading.startsWith(`## [${version}]`));
   if (existingRelease >= 0) {
-    if (fragments.length === 0) {
+    if (matchingFragments.length === 0) {
       return `${markdown.replace(/\r\n/g, '\n').trimEnd()}\n`;
     }
     const next = parsed.sections.slice();
