@@ -34,6 +34,7 @@ public actor MultiHostClient {
     /// secondary tie-breaking in aggregated views.
     private var hostOrder: [HostId] = []
     private var didShutDown: Bool = false
+    private var shutdownTask: Task<Void, Never>?
 
     // Multicast bookkeeping. Each `events()` / `hostEvents()` call gets a
     // fresh `AsyncStream`; we register its continuation on the actor and
@@ -312,6 +313,13 @@ public actor MultiHostClient {
     /// caller — no events fired between `events()` and the next `await` are
     /// missed.
     public func events() async -> AsyncStream<HostSubscriptionEvent> {
+        makeSubscriptionEventStream()
+    }
+
+    private func makeSubscriptionEventStream() -> AsyncStream<HostSubscriptionEvent> {
+        if didShutDown {
+            return AsyncStream<HostSubscriptionEvent> { $0.finish() }
+        }
         let id = bumpListenerId()
         return AsyncStream<HostSubscriptionEvent>(
             bufferingPolicy: .bufferingNewest(defaultFanInBuffer)
@@ -384,6 +392,13 @@ public actor MultiHostClient {
     /// Subscribe to connection-state events for UX. Each call returns a
     /// fresh stream.
     public func hostEvents() async -> AsyncStream<HostEvent> {
+        makeHostEventStream()
+    }
+
+    private func makeHostEventStream() -> AsyncStream<HostEvent> {
+        if didShutDown {
+            return AsyncStream<HostEvent> { $0.finish() }
+        }
         let id = bumpListenerId()
         return AsyncStream<HostEvent>(
             bufferingPolicy: .bufferingNewest(defaultFanInBuffer)
@@ -422,12 +437,17 @@ public actor MultiHostClient {
     /// Returns `nil` if no host with `host` is registered.
     public func hostSnapshots(host: HostId) async -> AsyncStream<HostHandle>? {
         guard let runtime = hosts[host] else { return nil }
+        // Register both internal listeners synchronously on the actor before
+        // returning so an immediate `remove(host)` or `shutdown()` cannot race
+        // ahead of the watcher Task and leave the returned stream hanging.
+        let hostStream = makeHostEventStream()
+        let subStream = makeSubscriptionEventStream()
         return AsyncStream<HostHandle>(bufferingPolicy: .bufferingNewest(1)) { cont in
             // Dispatch the initial snapshot as the first stream element.
             // We can't `await runtime.snapshot()` inline because this
             // build closure is synchronous; the short-lived `Task` hop
             // is what "immediately" in the docstring above refers to.
-            Task { [runtime] in
+            let initialTask = Task { [runtime] in
                 cont.yield(await runtime.snapshot())
             }
 
@@ -437,9 +457,8 @@ public actor MultiHostClient {
             // signal; both can drive an observable change to the
             // snapshot.
             let watcher = Task { [weak self, host] in
+                defer { cont.finish() }
                 guard let self else { return }
-                let hostStream = await self.hostEvents()
-                let subStream = await self.events()
                 await withTaskGroup(of: Void.self) { group in
                     group.addTask {
                         for await event in hostStream {
@@ -454,10 +473,6 @@ public actor MultiHostClient {
                                 }
                             case .removed(let id):
                                 if id == host {
-                                    // Exit this child task; the outer
-                                    // `cont.finish()` below handles the
-                                    // terminal yield so we don't
-                                    // double-finish.
                                     return
                                 }
                             }
@@ -474,9 +489,9 @@ public actor MultiHostClient {
                     await group.next()
                     group.cancelAll()
                 }
-                cont.finish()
             }
             cont.onTermination = { _ in
+                initialTask.cancel()
                 watcher.cancel()
             }
         }
@@ -502,15 +517,16 @@ public actor MultiHostClient {
     /// Returns `nil` if no host with `host` is registered.
     public func sessionSummaries(host: HostId) async -> AsyncStream<[SessionSummary]>? {
         guard let runtime = hosts[host] else { return nil }
+        let hostStream = makeHostEventStream()
+        let subStream = makeSubscriptionEventStream()
         return AsyncStream<[SessionSummary]>(bufferingPolicy: .bufferingNewest(1)) { cont in
-            Task { [runtime] in
+            let initialTask = Task { [runtime] in
                 cont.yield(await runtime.snapshot().sessionSummaries)
             }
 
             let watcher = Task { [weak self, host] in
+                defer { cont.finish() }
                 guard let self else { return }
-                let hostStream = await self.hostEvents()
-                let subStream = await self.events()
                 await withTaskGroup(of: Void.self) { group in
                     group.addTask {
                         for await event in hostStream {
@@ -522,9 +538,6 @@ public actor MultiHostClient {
                                 }
                             case .removed(let id):
                                 if id == host {
-                                    // See `hostSnapshots`: exit and let
-                                    // the outer `cont.finish()` run
-                                    // exactly once.
                                     return
                                 }
                             case .added, .stateChanged, .reconnectResult:
@@ -556,9 +569,9 @@ public actor MultiHostClient {
                     await group.next()
                     group.cancelAll()
                 }
-                cont.finish()
             }
             cont.onTermination = { _ in
+                initialTask.cancel()
                 watcher.cancel()
             }
         }
@@ -683,16 +696,28 @@ public actor MultiHostClient {
     // MARK: - Shutdown
 
     /// Tear down every registered host's supervisor and finish all event
-    /// streams. Safe to call multiple times.
+    /// streams. Safe to call multiple times; concurrent callers wait for
+    /// full teardown to complete.
     public func shutdown() async {
-        if didShutDown { return }
+        if let existing = shutdownTask {
+            await existing.value
+            return
+        }
         didShutDown = true
         let runtimes = hosts.values.map { $0 }
         hosts.removeAll()
         hostOrder.removeAll()
-        for runtime in runtimes {
-            await runtime.shutdown()
+        let task = Task { [weak self] in
+            for runtime in runtimes {
+                await runtime.shutdown()
+            }
+            await self?.finishAllListeners()
         }
+        shutdownTask = task
+        await task.value
+    }
+
+    private func finishAllListeners() {
         for cont in subscriptionListeners.values { cont.finish() }
         subscriptionListeners.removeAll()
         for cont in hostEventListeners.values { cont.finish() }

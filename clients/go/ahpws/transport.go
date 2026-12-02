@@ -115,6 +115,10 @@ func (t *Transport) Send(ctx context.Context, m ahp.TransportMessage) error {
 		if t.closed.Load() {
 			return fmt.Errorf("ahpws: %w", ahp.ErrClosed)
 		}
+		if isCleanCloseStatus(websocket.CloseStatus(err)) {
+			t.closed.Store(true)
+			return fmt.Errorf("ahpws: %w", ahp.ErrClosed)
+		}
 		return fmt.Errorf("ahpws: write: %w", err)
 	}
 	return nil
@@ -138,6 +142,7 @@ func (t *Transport) Recv(ctx context.Context) (ahp.TransportMessage, error) {
 				return ahp.TransportMessage{}, err
 			}
 			if isCleanCloseStatus(websocket.CloseStatus(err)) {
+				t.closed.Store(true)
 				return ahp.TransportMessage{}, fmt.Errorf("ahpws: %w", ahp.ErrClosed)
 			}
 			return ahp.TransportMessage{}, fmt.Errorf("ahpws: read: %w", err)

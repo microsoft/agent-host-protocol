@@ -122,3 +122,14 @@ test('bufferLimit <= 0 is clamped to 1 so published values are still delivered',
   q.publish(42);
   assert.deepEqual(await pending, { value: 42, done: false });
 });
+
+test('bufferLimit of Infinity retains all unread values without dropping', async () => {
+  const q = new AsyncBroadcastQueue<number>(Infinity);
+  const r = q.reader();
+  for (let i = 1; i <= 5; i++) {
+    q.publish(i);
+  }
+  for (let i = 1; i <= 5; i++) {
+    assert.deepEqual(await r.next(), { value: i, done: false });
+  }
+});

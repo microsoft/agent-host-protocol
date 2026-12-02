@@ -82,7 +82,9 @@ public actor AHPClient {
     // ── State ────────────────────────────────────────────────────────────
     public private(set) var connectionState: ConnectionState = .disconnected
     public private(set) var lastSeenServerSeq: Int = 0
+    private var hasConnected: Bool = false
     private var didShutdown: Bool = false
+    private var shutdownTask: Task<Void, Never>?
 
     /// Handler for inbound server-initiated requests (the symmetrical
     /// `resource*` family). `nil` → the client replies `MethodNotFound`.
@@ -110,9 +112,15 @@ public actor AHPClient {
         if didShutdown {
             throw AHPClientError.shutdown
         }
-        if connectionState == .connected {
+        if connectionState == .connected || connectionState == .connecting {
             return
         }
+        // AHPClient is single-shot: once connected and subsequently torn down
+        // by a transport drop, reopening belongs to a fresh client instance.
+        if hasConnected {
+            throw AHPClientError.shutdown
+        }
+        hasConnected = true
         await transition(to: .connecting)
 
         // Set up the writer pipeline. Sends are pushed onto `outboundContinuation`
@@ -154,9 +162,13 @@ public actor AHPClient {
 
     /// Shut the client down: cancel loops, close the transport, fail pending
     /// requests with `AHPClientError.shutdown`, and finish all subscription
-    /// streams.
+    /// streams. Safe to call multiple times; concurrent callers wait for
+    /// teardown to finish.
     public func shutdown() async {
-        if didShutdown { return }
+        if let existing = shutdownTask {
+            await existing.value
+            return
+        }
         didShutdown = true
 
         // Stop the writer (no more sends). Order matters: finishing the
@@ -172,8 +184,16 @@ public actor AHPClient {
         receiveTask?.cancel()
         receiveTask = nil
 
-        try? await transport.close()
+        let transport = self.transport
+        let task = Task { [weak self] in
+            try? await transport.close()
+            await self?.finishShutdownAfterTransportClose()
+        }
+        shutdownTask = task
+        await task.value
+    }
 
+    private func finishShutdownAfterTransportClose() async {
         failAllPending(with: .shutdown)
         finishAllSubscriptions()
         finishAllEventListeners()
@@ -219,6 +239,9 @@ public actor AHPClient {
     /// consumers will lose advisory events. For a delivery-guaranteed stream
     /// of action envelopes, use `subscribe(uri)` instead.
     public var events: AsyncStream<ClientEvent> {
+        if didShutdown {
+            return AsyncStream<ClientEvent> { $0.finish() }
+        }
         let bufferSize = config.subscriptionBufferSize
         let listenerId = nextListenerId()
         return AsyncStream<ClientEvent>(bufferingPolicy: .bufferingNewest(bufferSize)) { cont in
@@ -238,6 +261,9 @@ public actor AHPClient {
     /// synchronously via `connectionState`; this stream only delivers
     /// *future* changes after attachment.
     public var stateChanges: AsyncStream<ConnectionState> {
+        if didShutdown {
+            return AsyncStream<ConnectionState> { $0.finish() }
+        }
         let bufferSize = max(8, config.subscriptionBufferSize)
         let listenerId = nextListenerId()
         return AsyncStream<ConnectionState>(bufferingPolicy: .bufferingNewest(bufferSize)) { cont in
@@ -356,6 +382,9 @@ public actor AHPClient {
     private func attachSubscriptionInternal(
         _ uri: String
     ) -> (AsyncStream<SubscriptionEvent>, UInt64) {
+        if didShutdown {
+            return (AsyncStream<SubscriptionEvent> { $0.finish() }, 0)
+        }
         let listenerId = nextListenerId()
         let stream = AsyncStream<SubscriptionEvent>(bufferingPolicy: .unbounded) { cont in
             let listener = SubscriptionListener(id: listenerId, continuation: cont)
@@ -854,11 +883,21 @@ public actor AHPClient {
         case notification(method: String, params: Data?)
     }
 
+    private static func extractJsonRpcId(_ raw: Any?) -> Int? {
+        guard let raw, let number = raw as? NSNumber else { return nil }
+        // Reject JSON booleans (`CFBoolean` / `__NSCFBoolean`), which bridge to
+        // `NSNumber` and cast to `Int` (`1` / `0`) on Apple platforms.
+        if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+        let objCType = String(cString: number.objCType)
+        if objCType == "f" || objCType == "d" { return nil }
+        return raw as? Int
+    }
+
     private func parseRawFrame(from data: Data) -> RawFrame? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             return nil
         }
-        let id = object["id"] as? Int
+        let id = Self.extractJsonRpcId(object["id"])
         let method = object["method"] as? String
 
         if let id, method == nil {

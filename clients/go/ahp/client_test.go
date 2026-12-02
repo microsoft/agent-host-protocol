@@ -887,3 +887,150 @@ func TestClientShutdownDeterministicallyReturnsErrShutdown(t *testing.T) {
 		}
 	}
 }
+
+type blockingSendTransport struct {
+	closeCh   chan struct{}
+	closeOnce sync.Once
+	mu        sync.Mutex
+	sends     int
+}
+
+func newBlockingSendTransport() *blockingSendTransport {
+	return &blockingSendTransport{closeCh: make(chan struct{})}
+}
+
+func (t *blockingSendTransport) Send(ctx context.Context, _ TransportMessage) error {
+	t.mu.Lock()
+	t.sends++
+	t.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.closeCh:
+		return ErrClosed
+	}
+}
+
+func (t *blockingSendTransport) Recv(ctx context.Context) (TransportMessage, error) {
+	select {
+	case <-ctx.Done():
+		return TransportMessage{}, ctx.Err()
+	case <-t.closeCh:
+		return TransportMessage{}, ErrClosed
+	}
+}
+
+func (t *blockingSendTransport) Close(_ context.Context) error {
+	t.closeOnce.Do(func() { close(t.closeCh) })
+	return nil
+}
+
+func (t *blockingSendTransport) sendCount() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.sends
+}
+
+func TestRequestDefaultTimeoutBoundsStalledSend(t *testing.T) {
+	tr := newBlockingSendTransport()
+	cfg := DefaultConfig()
+	cfg.DefaultRequestTimeout = 50 * time.Millisecond
+	client, err := Connect(context.Background(), tr, cfg)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer client.Shutdown(context.Background())
+
+	err = client.Request(context.Background(), "ping", nil, nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Request err = %v, want context.DeadlineExceeded", err)
+	}
+
+	client.pendingMu.Lock()
+	pendingCount := len(client.pending)
+	client.pendingMu.Unlock()
+	if pendingCount != 0 {
+		t.Fatalf("pending len = %d after send timeout, want 0", pendingCount)
+	}
+}
+
+func TestPreCancelledContextDoesNotTransmitFrames(t *testing.T) {
+	tr := newBlockingSendTransport()
+	client, err := Connect(context.Background(), tr, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer client.Shutdown(context.Background())
+
+	cancelledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := client.Request(cancelledCtx, "ping", nil, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Request err = %v, want context.Canceled", err)
+	}
+	if err := client.Notify(cancelledCtx, "unsubscribe", nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Notify err = %v, want context.Canceled", err)
+	}
+
+	if got := tr.sendCount(); got != 0 {
+		t.Fatalf("transport.Send called %d times for pre-cancelled contexts, want 0", got)
+	}
+}
+
+func TestResourceHandlerContextCancelsOnShutdown(t *testing.T) {
+	clientSide, serverSide := newMemTransportPair()
+	client, err := Connect(context.Background(), clientSide, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+
+	started := make(chan struct{})
+	cancelled := make(chan error, 1)
+	client.SetResourceRequestHandlers(ResourceRequestHandlers{
+		OnResourceRead: func(ctx context.Context, _ ahptypes.ResourceReadParams) (*ahptypes.ResourceReadResult, error) {
+			close(started)
+			<-ctx.Done()
+			cancelled <- ctx.Err()
+			return nil, ctx.Err()
+		},
+	})
+
+	reqParams, err := json.Marshal(ahptypes.ResourceReadParams{
+		Channel: ahptypes.RootResourceURI,
+		Uri:     "ahp-resource:/slow.txt",
+	})
+	if err != nil {
+		t.Fatalf("marshal params: %v", err)
+	}
+	frame, err := EncodeMessage(ahptypes.JsonRpcMessage{Request: &ahptypes.JsonRpcRequest{
+		JsonRpc: ahptypes.JsonRpcV2,
+		ID:      99,
+		Method:  "resourceRead",
+		Params:  reqParams,
+	}})
+	if err != nil {
+		t.Fatalf("EncodeMessage: %v", err)
+	}
+	if err := serverSide.Send(context.Background(), frame); err != nil {
+		t.Fatalf("server send: %v", err)
+	}
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for resource handler to start")
+	}
+
+	if err := client.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	select {
+	case err := <-cancelled:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("handler ctx err = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("resource handler context was not cancelled on Client.Shutdown")
+	}
+}

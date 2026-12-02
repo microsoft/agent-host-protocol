@@ -193,4 +193,35 @@ public sealed class ResourceCommandsTests
         Assert.NotNull(reply.ErrorResponse);
         Assert.Equal(JsonRpcErrorCodes.MethodNotFound, reply.ErrorResponse!.Error.Code);
     }
+
+    [Fact]
+    public async Task ResourceRequestHandlers_MalformedParams_RepliesInvalidParams()
+    {
+        var (clientSide, serverSide) = MemTransport.CreatePair();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await using var client = AhpClient.Connect(clientSide);
+        client.SetResourceRequestHandlers(new ResourceRequestHandlers
+        {
+            OnResourceRead = _ => Task.FromResult(new ResourceReadResult { Data = "", Encoding = ContentEncoding.Utf8 }),
+        });
+
+        using var badParamsDoc = System.Text.Json.JsonDocument.Parse("\"not-an-object\"");
+        var req = new JsonRpcMessage
+        {
+            Request = new JsonRpcRequest
+            {
+                Id = 14,
+                Method = "resourceRead",
+                Params = badParamsDoc.RootElement.Clone(),
+            },
+        };
+        await serverSide.SendAsync(Ser.EncodeMessage(req), cts.Token);
+
+        var replyFrame = await serverSide.ReceiveAsync(cts.Token);
+        var reply = Ser.DecodeMessage(replyFrame);
+        Assert.NotNull(reply.ErrorResponse);
+        Assert.Equal(14UL, reply.ErrorResponse!.Id);
+        Assert.Equal(JsonRpcErrorCodes.InvalidParams, reply.ErrorResponse.Error.Code);
+    }
 }

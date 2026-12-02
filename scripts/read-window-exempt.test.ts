@@ -67,3 +67,61 @@ test('@windowExempt is rejected on requests, with a value, or when repeated', ()
   const valid = '/**\n * @method example/control\n * @messageType Notification\n * @windowExempt\n */\nexport interface ExampleParams {}';
   assert.deepEqual(readWindowExemptMethods(fixtureProject(valid)), ['example/control']);
 });
+
+test('ignores leading @module JSDoc blocks and rejects duplicate @method, @messageType, or colliding @windowExempt methods', () => {
+  const withModuleDoc = `
+    /**
+     * File-level module overview.
+     *
+     * @module
+     * @method ignored/module
+     * @messageType Request
+     */
+
+    /**
+     * @method example/control
+     * @messageType Notification
+     * @windowExempt
+     */
+    export interface ExampleParams {}
+  `;
+  assert.deepEqual(readWindowExemptMethods(fixtureProject(withModuleDoc)), ['example/control']);
+
+  const duplicateMethodTag = `
+    /**
+     * @method example/one
+     * @method example/two
+     * @messageType Notification
+     * @windowExempt
+     */
+    export interface DuplicateMethodTag {}
+  `;
+  assert.throws(() => readWindowExemptMethods(fixtureProject(duplicateMethodTag)), /single @method/);
+
+  const duplicateMessageTypeTag = `
+    /**
+     * @method example/control
+     * @messageType Notification
+     * @messageType Request
+     * @windowExempt
+     */
+    export interface DuplicateMessageTypeTag {}
+  `;
+  assert.throws(() => readWindowExemptMethods(fixtureProject(duplicateMessageTypeTag)), /single @method/);
+
+  const duplicateAcrossInterfaces = `
+    /**
+     * @method example/control
+     * @messageType Notification
+     * @windowExempt
+     */
+    export interface FirstParams {}
+    /**
+     * @method example/control
+     * @messageType Notification
+     * @windowExempt
+     */
+    export interface SecondParams {}
+  `;
+  assert.throws(() => readWindowExemptMethods(fixtureProject(duplicateAcrossInterfaces)), /duplicate @windowExempt @method 'example\/control'/);
+});
