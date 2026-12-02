@@ -193,4 +193,41 @@ public sealed class ResourceCommandsTests
         Assert.NotNull(reply.ErrorResponse);
         Assert.Equal(JsonRpcErrorCodes.MethodNotFound, reply.ErrorResponse!.Error.Code);
     }
+
+    // A registered resource handler receiving a request with no params replies InvalidParams.
+    [Fact]
+    public async Task ResourceRequestHandlers_MissingParams_RepliesInvalidParams()
+    {
+        var (clientSide, serverSide) = MemTransport.CreatePair();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await using var client = AhpClient.Connect(clientSide);
+        client.SetResourceRequestHandlers(new ResourceRequestHandlers
+        {
+            OnResourceRead = _ => Task.FromResult(new ResourceReadResult
+            {
+                Data = "ok",
+                Encoding = ContentEncoding.Utf8,
+                ContentType = "text/plain",
+            }),
+        });
+
+        await serverSide.SendAsync(
+            Ser.EncodeMessage(new JsonRpcMessage
+            {
+                Request = new JsonRpcRequest
+                {
+                    Id = 14,
+                    Method = "resourceRead",
+                    Params = null,
+                },
+            }),
+            cts.Token);
+
+        var replyFrame = await serverSide.ReceiveAsync(cts.Token);
+        var reply = Ser.DecodeMessage(replyFrame);
+        Assert.NotNull(reply.ErrorResponse);
+        Assert.Equal(14UL, reply.ErrorResponse!.Id);
+        Assert.Equal(JsonRpcErrorCodes.InvalidParams, reply.ErrorResponse.Error.Code);
+    }
 }
