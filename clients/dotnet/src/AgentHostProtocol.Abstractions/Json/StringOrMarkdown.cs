@@ -51,10 +51,20 @@ public sealed class StringOrMarkdown : IEquatable<StringOrMarkdown>
     public string AsText() => Plain ?? Markdown ?? string.Empty;
 
     /// <inheritdoc />
-    public bool Equals(StringOrMarkdown? other) =>
-        other is not null
-        && string.Equals(Plain, other.Plain, StringComparison.Ordinal)
-        && string.Equals(Markdown, other.Markdown, StringComparison.Ordinal);
+    public bool Equals(StringOrMarkdown? other)
+    {
+        if (other is null)
+        {
+            return false;
+        }
+
+        if (Markdown is not null || other.Markdown is not null)
+        {
+            return string.Equals(Markdown, other.Markdown, StringComparison.Ordinal);
+        }
+
+        return string.Equals(Plain ?? string.Empty, other.Plain ?? string.Empty, StringComparison.Ordinal);
+    }
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is StringOrMarkdown other && Equals(other);
@@ -64,9 +74,11 @@ public sealed class StringOrMarkdown : IEquatable<StringOrMarkdown>
     {
         unchecked
         {
+            int tag = Markdown is not null ? 1 : 0;
+            string text = Markdown ?? Plain ?? string.Empty;
             int hash = 17;
-            hash = (hash * 31) + (Plain is null ? 0 : StringComparer.Ordinal.GetHashCode(Plain));
-            hash = (hash * 31) + (Markdown is null ? 1 : StringComparer.Ordinal.GetHashCode(Markdown) + 2);
+            hash = (hash * 31) + tag;
+            hash = (hash * 31) + StringComparer.Ordinal.GetHashCode(text);
             return hash;
         }
     }

@@ -30,19 +30,28 @@ public sealed class StringOrMarkdownTests
     }
 
     [Fact]
-    public void ValueEquality_DistinguishesPlainMarkdownAndEmptyForms()
+    public void ValueEquality_MatchesEffectiveWireForm()
     {
         var plain = StringOrMarkdown.FromPlain("same");
         var markdown = StringOrMarkdown.FromMarkdown("same");
         var emptyPlain = StringOrMarkdown.FromPlain("");
+        var emptyMarkdown = StringOrMarkdown.FromMarkdown("");
         var emptyA = new StringOrMarkdown();
         var emptyB = new StringOrMarkdown();
 
         Assert.NotEqual(plain, markdown);
         Assert.True(plain != markdown);
-        Assert.NotEqual(emptyA, emptyPlain);
+        Assert.Equal(emptyA, emptyPlain);
+        Assert.True(emptyA == emptyPlain);
+        Assert.Equal(emptyA.GetHashCode(), emptyPlain.GetHashCode());
+        Assert.NotEqual(emptyA, emptyMarkdown);
+        Assert.NotEqual(emptyPlain, emptyMarkdown);
         Assert.Equal(emptyA, emptyB);
         Assert.Equal(emptyA.GetHashCode(), emptyB.GetHashCode());
+
+        string encoded = SystemTextJsonAhpSerializer.Default.Serialize(emptyA);
+        StringOrMarkdown roundTripped = SystemTextJsonAhpSerializer.Default.Deserialize<StringOrMarkdown>(encoded);
+        Assert.Equal(emptyA, roundTripped);
     }
 
     [Fact]
