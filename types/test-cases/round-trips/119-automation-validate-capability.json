@@ -1,0 +1,24 @@
+{
+  "name": "automation-validate-capability",
+  "group": "A",
+  "description": "The automation validation capability preserves its empty presence marker.",
+  "type": "InitializeResult",
+  "input": {
+    "protocolVersion": "1.2.0",
+    "serverSeq": 1,
+    "snapshots": [],
+    "automations": {
+      "validate": {}
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "protocolVersion": "1.2.0",
+      "serverSeq": 1,
+      "snapshots": [],
+      "automations": {
+        "validate": {}
+      }
+    }
+  ]
+}

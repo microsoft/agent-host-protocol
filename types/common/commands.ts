@@ -17,6 +17,7 @@ import type {
 import type { ActionEnvelope, StateAction } from './actions.js';
 import type { AutomationRunCancelRequestedAction } from '../channels-automation-run/actions.js';
 import type { AutomationCreateRequestedAction } from '../channels-automation/actions.js';
+import type { ValidateAutomationParams } from '../channels-automation/commands.js';
 import type {
   AutomationDefinition,
   AutomationSchedule,
@@ -444,6 +445,11 @@ export interface AutomationCapabilities {
    * Absence means each run creates a session.
    */
   targets?: AutomationTargetsCapabilities;
+  /**
+   * Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+   * for side-effect-free validation and normalization of prospective automation definitions.
+   */
+  validate?: AutomationValidateCapability;
 }
 
 /**
@@ -515,6 +521,16 @@ export interface AutomationOneTimeCapability {}
  * @category Commands
  */
 export interface AutomationCreateCapability {}
+
+/**
+ * Presence capability for {@link ValidateAutomationParams | `validateAutomation`}.
+ *
+ * The empty object means "supported"; fields are reserved for future
+ * validation options.
+ *
+ * @category Commands
+ */
+export interface AutomationValidateCapability {}
 
 /**
  * Host restrictions on portable {@link AutomationSchedule} triggers.
