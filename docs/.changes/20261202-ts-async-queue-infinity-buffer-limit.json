@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Preserve `Infinity` as an unbounded `bufferLimit` in TypeScript `AsyncBroadcastQueue` instead of clamping it to `1`.",
+  "targets": ["typescript"]
+}

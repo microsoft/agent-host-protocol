@@ -122,3 +122,34 @@ test('bufferLimit <= 0 is clamped to 1 so published values are still delivered',
   q.publish(42);
   assert.deepEqual(await pending, { value: 42, done: false });
 });
+
+test('bufferLimit of Infinity retains all unread values without dropping', async () => {
+  const q = new AsyncBroadcastQueue<number>(Infinity);
+  const r = q.reader();
+  for (let i = 1; i <= 5; i++) {
+    q.publish(i);
+  }
+  for (let i = 1; i <= 5; i++) {
+    assert.deepEqual(await r.next(), { value: i, done: false });
+  }
+});
+
+test('non-positive, -Infinity, NaN, and fractional bufferLimits normalize cleanly', async () => {
+  for (const invalid of [-10, -Infinity, Number.NaN, 0.5]) {
+    const q = new AsyncBroadcastQueue<number>(invalid);
+    const r = q.reader();
+    q.publish(1);
+    q.publish(2);
+    // Normalized to 1, so only the newest entry remains buffered.
+    assert.deepEqual(await r.next(), { value: 2, done: false });
+  }
+
+  const fractional = new AsyncBroadcastQueue<number>(2.9);
+  const r = fractional.reader();
+  fractional.publish(1);
+  fractional.publish(2);
+  fractional.publish(3);
+  // Floored to 2, so 1 is dropped while 2 and 3 remain.
+  assert.deepEqual(await r.next(), { value: 2, done: false });
+  assert.deepEqual(await r.next(), { value: 3, done: false });
+});
