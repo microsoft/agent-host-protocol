@@ -1,7 +1,6 @@
 // Configuration supplied to MultiHostClient.AddHostAsync.
 #nullable enable
 
-using System;
 using System.Collections.Generic;
 
 namespace Microsoft.AgentHostProtocol.Hosts;
@@ -42,39 +41,19 @@ public sealed class HostConfig
     /// <summary>Protocol versions advertised on <c>initialize</c>. Defaults to <see cref="ProtocolVersion.Supported"/>.</summary>
     public IReadOnlyList<string>? ProtocolVersions { get; init; }
 
-    internal HostConfig Snapshot(string clientId)
+    internal HostConfig Snapshot(string clientId) => new()
     {
-        Guard.ThrowIfNull(Id, nameof(Id));
-        Guard.ThrowIfNull(TransportFactory, nameof(TransportFactory));
-
-        return new HostConfig
-        {
-            Id = Id,
-            Label = Label ?? "",
-            ClientId = clientId,
-            InitialSubscriptions = InitialSubscriptions is { Count: > 0 }
-                ? CopyNonEmptyStrings(InitialSubscriptions, nameof(InitialSubscriptions))
-                : new[] { ProtocolVersion.RootResourceUri },
-            ClientConfig = Microsoft.AgentHostProtocol.ClientConfig.Snapshot(ClientConfig),
-            TransportFactory = TransportFactory,
-            ReconnectPolicy = ReconnectPolicy ?? Microsoft.AgentHostProtocol.Hosts.ReconnectPolicy.Default,
-            ProtocolVersions = ProtocolVersions is { Count: > 0 }
-                ? CopyNonEmptyStrings(ProtocolVersions, nameof(ProtocolVersions))
-                : new List<string>(ProtocolVersion.Supported),
-        };
-    }
-
-    private static List<string> CopyNonEmptyStrings(IReadOnlyList<string> items, string paramName)
-    {
-        var copy = new List<string>(items.Count);
-        foreach (string item in items)
-        {
-            if (string.IsNullOrWhiteSpace(item))
-            {
-                throw new ArgumentException($"{paramName} must not contain null or empty entries.", paramName);
-            }
-            copy.Add(item);
-        }
-        return copy;
-    }
+        Id = Id,
+        Label = Label ?? "",
+        ClientId = clientId,
+        InitialSubscriptions = InitialSubscriptions is { Count: > 0 }
+            ? new List<string>(InitialSubscriptions)
+            : new[] { ProtocolVersion.RootResourceUri },
+        ClientConfig = Microsoft.AgentHostProtocol.ClientConfig.Snapshot(ClientConfig),
+        TransportFactory = TransportFactory,
+        ReconnectPolicy = ReconnectPolicy ?? Microsoft.AgentHostProtocol.Hosts.ReconnectPolicy.Default,
+        ProtocolVersions = ProtocolVersions is { Count: > 0 }
+            ? new List<string>(ProtocolVersions)
+            : new List<string>(ProtocolVersion.Supported),
+    };
 }

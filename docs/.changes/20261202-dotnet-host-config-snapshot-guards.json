@@ -1,5 +1,5 @@
 {
   "type": "fixed",
-  "message": "Validate `HostConfig.Id`, `HostConfig.TransportFactory`, and non-empty `InitialSubscriptions`/`ProtocolVersions` entries in .NET `HostConfig.Snapshot()`, and normalize `null` `Label` values to `\"\"`.",
+  "message": "Normalize `null` `HostConfig.Label` values to `\"\"` in .NET `HostConfig.Snapshot()`.",
   "targets": ["dotnet"]
 }

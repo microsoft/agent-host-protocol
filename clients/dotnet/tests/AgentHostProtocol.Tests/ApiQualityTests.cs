@@ -140,4 +140,19 @@ public sealed class ApiQualityTests
         Assert.Equal(1, snapshot.ClientConfig!.SubscriptionBufferCapacity);
         Assert.Same(timeProvider, snapshot.ClientConfig.TimeProvider);
     }
+
+    [Fact]
+    public void HostConfig_SnapshotNormalizesNullLabel()
+    {
+        var config = new HostConfig
+        {
+            Id = new HostId("host-a"),
+            Label = null!,
+            TransportFactory = (_, _) => throw new InvalidOperationException(),
+        };
+
+        var snapshot = config.Snapshot("client-a");
+
+        Assert.Equal("", snapshot.Label);
+    }
 }
