@@ -14,11 +14,18 @@ public enum AHPKeepAlivePolicy: Sendable, Equatable {
     case ping(interval: Duration, timeout: Duration)
 
     /// Convenience for the common WebSocket ping policy.
+    ///
+    /// Non-positive `interval` or `timeout` values normalize to `.disabled` so
+    /// callers cannot accidentally spin `Task.sleep(for:)` in a tight loop or
+    /// fail every ping immediately.
     public static func enabled(
         interval: Duration = .seconds(30),
         timeout: Duration = .seconds(5)
     ) -> AHPKeepAlivePolicy {
-        .ping(interval: interval, timeout: timeout)
+        guard interval > .zero, timeout > .zero else {
+            return .disabled
+        }
+        return .ping(interval: interval, timeout: timeout)
     }
 }
 
@@ -41,6 +48,9 @@ public struct AHPClientConfig: Sendable {
     public var subscriptionBufferSize: Int
 
     /// Optional transport liveness policy. Defaults to `.disabled`.
+    ///
+    /// `.ping(interval:timeout:)` values with a non-positive `interval` or
+    /// `timeout` are normalized to `.disabled` by the initializer.
     public var keepAlive: AHPKeepAlivePolicy
 
     public init(
@@ -53,7 +63,17 @@ public struct AHPClientConfig: Sendable {
         // with a negative count is undefined; clamp to 1 so the public API
         // never lets the consumer reach those edges by accident.
         self.subscriptionBufferSize = max(1, subscriptionBufferSize)
-        self.keepAlive = keepAlive
+        switch keepAlive {
+        case .disabled:
+            self.keepAlive = .disabled
+        case .ping(let interval, let timeout) where interval > .zero && timeout > .zero:
+            self.keepAlive = keepAlive
+        case .ping:
+            // A non-positive interval would turn `Task.sleep(for:)` into a
+            // busy-spin loop and a non-positive timeout would fail every ping
+            // immediately; disable keepalive instead.
+            self.keepAlive = .disabled
+        }
     }
 
     public static let `default` = AHPClientConfig()
