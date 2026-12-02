@@ -1,5 +1,5 @@
 {
   "type": "fixed",
-  "message": "Fix Swift AnyCodable numeric equality so floating-point NSNumbers are not truncated through Int bridging and large UInt64 values compare and decode without Double precision loss.",
+  "message": "Decode and re-encode JSON integers above `Int64.max` losslessly as `UInt64` in Swift `AnyCodable`, and compare `AnyCodable` numbers across representations (so `Int32(1) == Int(1)`, unsigned `NSNumber == UInt64`, and `1 == 1.0` now evaluate `true`).",
   "targets": ["swift"]
 }

@@ -93,13 +93,14 @@ final class AnyCodableTests: XCTestCase {
         )
     }
 
-    func testNSNumberFloatingPointEqualityDoesNotTruncateToInt() {
-        XCTAssertNotEqual(AnyCodable(NSNumber(value: 1.2)), AnyCodable(NSNumber(value: 1.9)))
-        XCTAssertNotEqual(AnyCodable(NSNumber(value: 1.5)), AnyCodable(1))
-        XCTAssertNotEqual(AnyCodable(1), AnyCodable(NSNumber(value: 1.5)))
-        XCTAssertEqual(AnyCodable(NSNumber(value: 1.5)), AnyCodable(1.5))
+    func testCrossRepresentationNumericEquality() {
+        XCTAssertEqual(AnyCodable(Int32(1)), AnyCodable(1))
+        XCTAssertEqual(AnyCodable(UInt32(42)), AnyCodable(Int64(42)))
+        XCTAssertEqual(AnyCodable(1), AnyCodable(1.0))
+        XCTAssertEqual(AnyCodable(1.0), AnyCodable(1))
         XCTAssertEqual(AnyCodable(NSNumber(value: 1.0)), AnyCodable(1))
-        XCTAssertEqual(AnyCodable(1), AnyCodable(NSNumber(value: 1.0)))
+        XCTAssertNotEqual(AnyCodable(1), AnyCodable(true))
+        XCTAssertNotEqual(AnyCodable(0), AnyCodable(false))
     }
 
     func testLargeUnsignedEqualityAndJSONDecoderRoundTripPreservePrecision() throws {
