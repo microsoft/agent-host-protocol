@@ -143,6 +143,8 @@ public sealed class ReconnectPolicyTests
             BackoffMultiplier = 2.0,
         };
 
+        Assert.True(p.BackoffFor(40) > TimeSpan.Zero);
+        Assert.Equal(TimeSpan.MaxValue, p.BackoffFor(41));
         Assert.Equal(TimeSpan.MaxValue, p.BackoffFor(uint.MaxValue));
     }
 
