@@ -6,10 +6,10 @@
  * The four sources, per client:
  *
  *   1. Native package version (Cargo.toml / gradle.properties /
- *      package.json / clients/swift/VERSION).
+ *      package.json / clients/{swift,go,dotnet}/VERSION).
  *   2. `release-metadata.json` (`packageVersion`,
  *      `supportedProtocolVersions`).
- *   3. Generated `Version.generated.{rs,kt,swift}` source files
+ *   3. Generated `Version.generated.*` / `version.rs` source files
  *      (`PROTOCOL_VERSION` and `SUPPORTED_PROTOCOL_VERSIONS` constants).
  *   4. Canonical `types/version/registry.ts` (`PROTOCOL_VERSION`,
  *      `SUPPORTED_PROTOCOL_VERSIONS`).
@@ -80,9 +80,18 @@ const GO_VERSION_FILE = path.join(
   'ahptypes',
   'version.generated.go',
 );
+const DOTNET_VERSION_FILE = path.join(
+  ROOT,
+  'clients',
+  'dotnet',
+  'src',
+  'AgentHostProtocol.Abstractions',
+  'Generated',
+  'Version.generated.cs',
+);
 const TS_REGISTRY_FILE = path.join(ROOT, 'types', 'version', 'registry.ts');
 
-interface Mismatch {
+export interface Mismatch {
   readonly client?: string;
   readonly source: string;
   readonly expected: unknown;
@@ -107,7 +116,7 @@ function fail(mismatches: readonly Mismatch[]): never {
 }
 
 /** Extracts `pub const PROTOCOL_VERSION: &str = "x.y.z";` from version.rs. */
-function rustVersionConstants(source: string): { current: string; supported: string[] } {
+export function rustVersionConstants(source: string): { current: string; supported: string[] } {
   const cur = source.match(/pub const PROTOCOL_VERSION: &str = "([^"]+)"/);
   const sup = source.match(
     /pub const SUPPORTED_PROTOCOL_VERSIONS: &\[&str\]\s*=\s*&\[([^\]]*)\]/,
@@ -120,7 +129,7 @@ function rustVersionConstants(source: string): { current: string; supported: str
 }
 
 /** Extracts the Kotlin constants from Version.generated.kt. */
-function kotlinVersionConstants(source: string): { current: string; supported: string[] } {
+export function kotlinVersionConstants(source: string): { current: string; supported: string[] } {
   const cur = source.match(/public const val PROTOCOL_VERSION: String = "([^"]+)"/);
   const sup = source.match(
     /public val SUPPORTED_PROTOCOL_VERSIONS: List<String> = listOf\(([\s\S]*?)\)/,
@@ -133,7 +142,7 @@ function kotlinVersionConstants(source: string): { current: string; supported: s
 }
 
 /** Extracts the Swift constants from Version.generated.swift. */
-function swiftVersionConstants(source: string): { current: string; supported: string[] } {
+export function swiftVersionConstants(source: string): { current: string; supported: string[] } {
   const cur = source.match(/public let PROTOCOL_VERSION: String = "([^"]+)"/);
   const sup = source.match(
     /public let SUPPORTED_PROTOCOL_VERSIONS: \[String\] = \[([\s\S]*?)\]/,
@@ -146,7 +155,7 @@ function swiftVersionConstants(source: string): { current: string; supported: st
 }
 
 /** Extracts the Go constants from version.generated.go. */
-function goVersionConstants(source: string): { current: string; supported: string[] } {
+export function goVersionConstants(source: string): { current: string; supported: string[] } {
   const cur = source.match(/const ProtocolVersion\s*=\s*"([^"]+)"/);
   // supportedProtocolVersions is declared as a `var ... = []string{ ... }` slice
   // literal; capture every quoted entry inside the braces.
@@ -160,12 +169,81 @@ function goVersionConstants(source: string): { current: string; supported: strin
   return { current: cur[1], supported };
 }
 
+/** Extracts the .NET constants from Version.generated.cs. */
+export function dotnetVersionConstants(source: string): { current: string; supported: string[] } {
+  const cur = source.match(/public const string Current\s*=\s*"([^"]+)"/);
+  const sup = source.match(
+    /private static readonly string\[\] s_supported\s*=\s*\{([\s\S]*?)\}/,
+  );
+  if (!cur || !sup) {
+    throw new Error('dotnetVersionConstants: failed to parse Version.generated.cs');
+  }
+  const supported = [...sup[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  return { current: cur[1], supported };
+}
+
 function arraysEqual(a: readonly string[], b: readonly string[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) return false;
   }
   return true;
+}
+
+/** Compares one client's serialized `release-metadata.json` against the expected payload. */
+export function diffReleaseMetadataJson(
+  client: string,
+  relativePath: string,
+  expected: ReleaseMetadata,
+  actualSerialized: string,
+): Mismatch[] {
+  const expectedSerialized = serializeReleaseMetadata(expected);
+  const normalizedActual = actualSerialized.replaceAll('\r\n', '\n');
+  if (expectedSerialized === normalizedActual) {
+    return [];
+  }
+
+  const clientMismatches: Mismatch[] = [];
+  // Parse the actual file for a more useful diff in the error message.
+  let actualParsed: Partial<ReleaseMetadata> = {};
+  try {
+    actualParsed = JSON.parse(normalizedActual) as Partial<ReleaseMetadata>;
+  } catch {
+    // Leave actualParsed empty; the full-text mismatch is still reported below.
+  }
+  if (actualParsed.packageVersion !== expected.packageVersion) {
+    clientMismatches.push({
+      client,
+      source: `${relativePath} packageVersion`,
+      expected: expected.packageVersion,
+      actual: actualParsed.packageVersion,
+    });
+  }
+  if (
+    !Array.isArray(actualParsed.supportedProtocolVersions) ||
+    !arraysEqual(
+      actualParsed.supportedProtocolVersions as string[],
+      expected.supportedProtocolVersions,
+    )
+  ) {
+    clientMismatches.push({
+      client,
+      source: `${relativePath} supportedProtocolVersions`,
+      expected: expected.supportedProtocolVersions,
+      actual: actualParsed.supportedProtocolVersions,
+    });
+  }
+  if (clientMismatches.length === 0) {
+    // Whitespace/formatting/other-field drift only — still a CI failure since the
+    // file is supposed to be regenerated-and-committed verbatim.
+    clientMismatches.push({
+      client,
+      source: `${relativePath} formatting`,
+      expected: 'regenerated output',
+      actual: 'on-disk content differs from `npm run generate:metadata`',
+    });
+  }
+  return clientMismatches;
 }
 
 function main(): void {
@@ -187,6 +265,7 @@ function main(): void {
     { lang: 'kotlin', file: KOTLIN_VERSION_FILE, parse: kotlinVersionConstants },
     { lang: 'swift', file: SWIFT_VERSION_FILE, parse: swiftVersionConstants },
     { lang: 'go', file: GO_VERSION_FILE, parse: goVersionConstants },
+    { lang: 'dotnet', file: DOTNET_VERSION_FILE, parse: dotnetVersionConstants },
   ] as const;
   for (const { lang, file, parse } of generatedSources) {
     if (!fs.existsSync(file)) {
@@ -230,52 +309,17 @@ function main(): void {
       continue;
     }
     const expected = computeReleaseMetadata(client, ROOT, registrySupported);
-    const expectedSerialized = serializeReleaseMetadata(expected);
     // Git may materialize text files with CRLF on Windows agents. Compare the
     // JSON's canonical formatting independently of checkout line endings.
-    const actualSerialized = fs.readFileSync(metaPath, 'utf-8').replaceAll('\r\n', '\n');
-
-    if (expectedSerialized !== actualSerialized) {
-      // Parse the actual file for a more useful diff in the error message.
-      let actualParsed: Partial<ReleaseMetadata> = {};
-      try {
-        actualParsed = JSON.parse(actualSerialized) as Partial<ReleaseMetadata>;
-      } catch {
-        // Leave actualParsed empty; the full-text mismatch is still reported below.
-      }
-      if (actualParsed.packageVersion !== expected.packageVersion) {
-        mismatches.push({
-          client,
-          source: `${path.relative(ROOT, metaPath)} packageVersion`,
-          expected: expected.packageVersion,
-          actual: actualParsed.packageVersion,
-        });
-      }
-      if (
-        !Array.isArray(actualParsed.supportedProtocolVersions) ||
-        !arraysEqual(
-          actualParsed.supportedProtocolVersions as string[],
-          expected.supportedProtocolVersions,
-        )
-      ) {
-        mismatches.push({
-          client,
-          source: `${path.relative(ROOT, metaPath)} supportedProtocolVersions`,
-          expected: expected.supportedProtocolVersions,
-          actual: actualParsed.supportedProtocolVersions,
-        });
-      }
-      if (expectedSerialized !== actualSerialized && mismatches.length === 0) {
-        // Whitespace/formatting drift only — still a CI failure since the
-        // file is supposed to be regenerated-and-committed verbatim.
-        mismatches.push({
-          client,
-          source: `${path.relative(ROOT, metaPath)} formatting`,
-          expected: 'regenerated output',
-          actual: 'on-disk content differs from `npm run generate:metadata`',
-        });
-      }
-    }
+    const actualSerialized = fs.readFileSync(metaPath, 'utf-8');
+    mismatches.push(
+      ...diffReleaseMetadataJson(
+        client,
+        path.relative(ROOT, metaPath),
+        expected,
+        actualSerialized,
+      ),
+    );
   }
 
   // ── Defensive: catch a broken registry parse ───────────────────────────
@@ -297,4 +341,9 @@ function main(): void {
   );
 }
 
-main();
+const isMain =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main();
+}
