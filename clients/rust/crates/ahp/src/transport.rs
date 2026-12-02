@@ -264,3 +264,181 @@ impl Transport for BoxedTransport {
         self.inner.close()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::VecDeque;
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+
+    use ahp_types::messages::{JsonRpcMessage, JsonRpcSuccessResponse, JsonRpcVersion};
+
+    use super::*;
+
+    fn sample_message(id: u64) -> JsonRpcMessage {
+        JsonRpcMessage::SuccessResponse(JsonRpcSuccessResponse {
+            jsonrpc: JsonRpcVersion::V2,
+            id,
+            result: serde_json::json!({ "ok": true }),
+        })
+    }
+
+    #[test]
+    fn transport_message_roundtrips_parsed_text_and_binary() {
+        let msg = sample_message(7);
+
+        let parsed = TransportMessage::Parsed(msg.clone())
+            .into_parsed()
+            .expect("parsed message should decode");
+        assert_eq!(parsed, msg);
+
+        let encoded = TransportMessage::encode(&msg).expect("message should encode");
+        assert!(matches!(encoded, TransportMessage::Text(_)));
+        let text = match encoded {
+            TransportMessage::Text(ref s) => s.clone(),
+            _ => unreachable!("asserted Text variant above"),
+        };
+        assert_eq!(
+            encoded
+                .into_parsed()
+                .expect("encoded text should round-trip"),
+            msg
+        );
+
+        let from_binary = TransportMessage::Binary(text.into_bytes())
+            .into_parsed()
+            .expect("UTF-8 binary JSON should decode");
+        assert_eq!(from_binary, msg);
+    }
+
+    #[test]
+    fn transport_message_rejects_malformed_text_and_binary() {
+        let bad_text = TransportMessage::Text("{not valid json".to_owned()).into_parsed();
+        assert!(matches!(bad_text, Err(TransportError::Protocol(_))));
+
+        let bad_json_bytes = TransportMessage::Binary(b"{\"jsonrpc\":".to_vec()).into_parsed();
+        assert!(matches!(bad_json_bytes, Err(TransportError::Protocol(_))));
+
+        let invalid_utf8 = TransportMessage::Binary(vec![0xff, 0xfe, 0xfd]).into_parsed();
+        assert!(matches!(invalid_utf8, Err(TransportError::Protocol(_))));
+    }
+
+    struct RecordingTransport {
+        sent: Arc<std::sync::Mutex<Vec<TransportMessage>>>,
+        inbound: VecDeque<Result<Option<TransportMessage>, TransportError>>,
+        closed: Arc<AtomicBool>,
+        close_error: Option<String>,
+    }
+
+    impl Transport for RecordingTransport {
+        async fn send(&mut self, msg: TransportMessage) -> Result<(), TransportError> {
+            self.sent
+                .lock()
+                .expect("sent mutex should not be poisoned")
+                .push(msg);
+            Ok(())
+        }
+
+        async fn recv(&mut self) -> Result<Option<TransportMessage>, TransportError> {
+            self.inbound.pop_front().unwrap_or(Ok(None))
+        }
+
+        async fn close(&mut self) -> Result<(), TransportError> {
+            self.closed.store(true, Ordering::SeqCst);
+            if let Some(reason) = &self.close_error {
+                return Err(TransportError::Io(reason.clone()));
+            }
+            Ok(())
+        }
+    }
+
+    struct DefaultCloseTransport;
+
+    impl Transport for DefaultCloseTransport {
+        async fn send(&mut self, _msg: TransportMessage) -> Result<(), TransportError> {
+            Ok(())
+        }
+
+        async fn recv(&mut self) -> Result<Option<TransportMessage>, TransportError> {
+            Ok(None)
+        }
+    }
+
+    #[tokio::test]
+    async fn boxed_transport_new_forwards_send_recv_close_and_debug() {
+        let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let closed = Arc::new(AtomicBool::new(false));
+        let msg_in = TransportMessage::Parsed(sample_message(1));
+        let msg_out = TransportMessage::encode(&sample_message(2)).expect("message should encode");
+
+        let inner = RecordingTransport {
+            sent: Arc::clone(&sent),
+            inbound: VecDeque::from([Ok(Some(msg_in.clone())), Ok(None)]),
+            closed: Arc::clone(&closed),
+            close_error: None,
+        };
+
+        let mut boxed = BoxedTransport::new(inner);
+        assert!(format!("{boxed:?}").contains("BoxedTransport"));
+
+        Transport::send(&mut boxed, msg_out.clone())
+            .await
+            .expect("send should succeed");
+        assert_eq!(
+            sent.lock()
+                .expect("sent mutex should not be poisoned")
+                .as_slice(),
+            &[msg_out]
+        );
+
+        assert_eq!(
+            Transport::recv(&mut boxed)
+                .await
+                .expect("first recv should succeed"),
+            Some(msg_in)
+        );
+        assert_eq!(
+            Transport::recv(&mut boxed)
+                .await
+                .expect("EOF recv should succeed"),
+            None
+        );
+
+        Transport::close(&mut boxed)
+            .await
+            .expect("close should succeed");
+        assert!(closed.load(Ordering::SeqCst));
+    }
+
+    #[tokio::test]
+    async fn boxed_transport_from_dyn_propagates_errors_and_default_close_succeeds() {
+        let inner: Box<dyn DynTransport> = Box::new(RecordingTransport {
+            sent: Arc::new(std::sync::Mutex::new(Vec::new())),
+            inbound: VecDeque::from([Err(TransportError::Closed)]),
+            closed: Arc::new(AtomicBool::new(false)),
+            close_error: Some("socket reset".to_owned()),
+        });
+        let mut boxed = BoxedTransport::from_dyn(inner);
+        assert!(matches!(
+            Transport::recv(&mut boxed).await,
+            Err(TransportError::Closed)
+        ));
+        assert!(matches!(
+            Transport::close(&mut boxed).await,
+            Err(TransportError::Io(ref msg)) if msg == "socket reset"
+        ));
+
+        let mut default_close = BoxedTransport::new(DefaultCloseTransport);
+        Transport::close(&mut default_close)
+            .await
+            .expect("default close should succeed");
+        assert_eq!(
+            Transport::recv(&mut default_close)
+                .await
+                .expect("recv should return None"),
+            None
+        );
+    }
+}
