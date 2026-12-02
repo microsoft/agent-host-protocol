@@ -102,6 +102,13 @@ func TestTransportCleanCloseReturnsErrClosed(t *testing.T) {
 			if !errors.Is(err, ahp.ErrClosed) {
 				t.Fatalf("expected ahp.ErrClosed for %v, got %v", code, err)
 			}
+			// Subsequent Recv and Send calls must also surface ahp.ErrClosed.
+			if _, err := tr.Recv(ctx); !errors.Is(err, ahp.ErrClosed) {
+				t.Fatalf("subsequent Recv after remote close: expected ahp.ErrClosed, got %v", err)
+			}
+			if err := tr.Send(ctx, ahp.NewTextMessage(`{}`)); !errors.Is(err, ahp.ErrClosed) {
+				t.Fatalf("subsequent Send after remote close: expected ahp.ErrClosed, got %v", err)
+			}
 			// Closing after remote close should remain clean and idempotent.
 			if err := tr.Close(ctx); err != nil {
 				t.Fatalf("Close after remote close: %v", err)
