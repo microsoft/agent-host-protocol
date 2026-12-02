@@ -115,6 +115,9 @@ pub enum ReduceError {
     },
 }
 
+const MIN_RFC3339_MS: i64 = -62_135_596_800_000; // 0001-01-01T00:00:00.000Z
+const MAX_RFC3339_MS: i64 = 253_402_300_799_999; // 9999-12-31T23:59:59.999Z
+
 fn add_milliseconds_to_timestamp(timestamp: &str, duration: i64) -> Result<String, ReduceError> {
     let start: Timestamp =
         timestamp
@@ -130,6 +133,14 @@ fn add_milliseconds_to_timestamp(timestamp: &str, duration: i64) -> Result<Strin
             duration_ms: duration,
             reason: error.to_string(),
         })?;
+    let end_ms = end.as_millisecond();
+    if !(MIN_RFC3339_MS..=MAX_RFC3339_MS).contains(&end_ms) {
+        return Err(ReduceError::TimestampArithmetic {
+            timestamp: timestamp.to_owned(),
+            duration_ms: duration,
+            reason: "timestamp outside [0001-01-01T00:00:00.000Z, 9999-12-31T23:59:59.999Z]".into(),
+        });
+    }
     Ok(format!("{end:.3}"))
 }
 
@@ -350,13 +361,8 @@ fn end_turn(
         return ReduceOutcome::NoOp;
     }
 
-    // Validate and derive the timestamp before consuming the active turn so an
-    // invalid action leaves state untouched.
     let duration = duration.max(0);
-    let modified_at = match add_milliseconds_to_timestamp(&active.started_at, duration) {
-        Ok(timestamp) => timestamp,
-        Err(error) => return ReduceOutcome::Invalid(error),
-    };
+    let modified_at = add_milliseconds_to_timestamp(&active.started_at, duration).ok();
     let Some(active) = state.active_turn.take() else {
         return ReduceOutcome::NoOp;
     };
@@ -423,7 +429,9 @@ fn end_turn(
     };
 
     state.turns.push(Turn::Materialized(turn));
-    state.modified_at = modified_at;
+    if let Some(modified_at) = modified_at {
+        state.modified_at = modified_at;
+    }
     state.status = summary_status(state, terminal_status);
     ReduceOutcome::Applied
 }
@@ -2543,8 +2551,9 @@ mod tests {
     }
 
     #[test]
-    fn turn_complete_rejects_invalid_timestamp_without_mutating_state() {
+    fn turn_complete_preserves_modified_at_on_invalid_timestamp() {
         let mut state = empty_chat("copilot:/s1/chat/1");
+        state.modified_at = "2026-01-01T00:00:00.000Z".into();
         state.active_turn = Some(ActiveTurn {
             id: "t1".into(),
             started_at: "not-a-timestamp".into(),
@@ -2553,7 +2562,6 @@ mod tests {
             usage: None,
         });
         state.status = SessionStatus::InProgress.bits();
-        let original = state.clone();
         let action = StateAction::ChatTurnComplete(ahp_types::actions::ChatTurnCompleteAction {
             turn_id: "t1".into(),
             duration: 1000,
@@ -2562,27 +2570,26 @@ mod tests {
 
         let outcome = apply_action_to_chat(&mut state, &action);
 
-        assert!(matches!(
-            outcome,
-            ReduceOutcome::Invalid(ReduceError::InvalidTimestamp { ref timestamp, .. })
-                if timestamp == "not-a-timestamp"
-        ));
-        assert_eq!(state, original);
+        assert_eq!(outcome, ReduceOutcome::Applied);
+        assert!(state.active_turn.is_none());
+        assert_eq!(state.turns.len(), 1);
+        assert_eq!(state.status, SessionStatus::Idle.bits());
+        assert_eq!(state.modified_at, "2026-01-01T00:00:00.000Z");
     }
 
     #[test]
-    fn turn_complete_rejects_timestamp_overflow_without_mutating_state() {
+    fn turn_complete_preserves_modified_at_on_timestamp_overflow() {
         let started_at = format!("{:.9}", Timestamp::MAX);
         let mut state = empty_chat("copilot:/s1/chat/1");
+        state.modified_at = "2026-01-01T00:00:00.000Z".into();
         state.active_turn = Some(ActiveTurn {
             id: "t1".into(),
-            started_at: started_at.clone(),
+            started_at,
             message: user_message("hi"),
             response_parts: Vec::new(),
             usage: None,
         });
         state.status = SessionStatus::InProgress.bits();
-        let original = state.clone();
         let action = StateAction::ChatTurnComplete(ahp_types::actions::ChatTurnCompleteAction {
             turn_id: "t1".into(),
             duration: 1,
@@ -2591,15 +2598,11 @@ mod tests {
 
         let outcome = apply_action_to_chat(&mut state, &action);
 
-        assert!(matches!(
-            outcome,
-            ReduceOutcome::Invalid(ReduceError::TimestampArithmetic {
-                ref timestamp,
-                duration_ms: 1,
-                ..
-            }) if timestamp == &started_at
-        ));
-        assert_eq!(state, original);
+        assert_eq!(outcome, ReduceOutcome::Applied);
+        assert!(state.active_turn.is_none());
+        assert_eq!(state.turns.len(), 1);
+        assert_eq!(state.status, SessionStatus::Idle.bits());
+        assert_eq!(state.modified_at, "2026-01-01T00:00:00.000Z");
     }
 
     #[test]

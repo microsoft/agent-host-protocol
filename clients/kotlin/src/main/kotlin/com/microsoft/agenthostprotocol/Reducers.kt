@@ -8,8 +8,11 @@
 package com.microsoft.agenthostprotocol
 
 import com.microsoft.agenthostprotocol.generated.*
+import java.time.DateTimeException
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatterBuilder
+import java.time.format.DateTimeParseException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -98,9 +101,27 @@ public object AutomationRunReducer : Reducer<AutomationRunState, StateAction> {
 }
 
 private val isoTimestampFormatter = DateTimeFormatterBuilder().appendInstant(3).toFormatter()
+private val MIN_RFC3339_INSTANT: Instant = Instant.parse("0001-01-01T00:00:00.000Z")
+private val MAX_RFC3339_INSTANT: Instant = Instant.parse("9999-12-31T23:59:59.999999999Z")
 
-private fun addMillisecondsToTimestamp(timestamp: String, duration: Long): String =
-    isoTimestampFormatter.format(Instant.parse(timestamp).plusMillis(duration))
+private fun addMillisecondsToTimestamp(timestamp: String, duration: Long): String? {
+    val start = try {
+        OffsetDateTime.parse(timestamp).toInstant()
+    } catch (e: DateTimeParseException) {
+        return null
+    }
+    val end = try {
+        start.plusMillis(duration)
+    } catch (e: ArithmeticException) {
+        return null
+    } catch (e: DateTimeException) {
+        return null
+    }
+    if (end.isBefore(MIN_RFC3339_INSTANT) || end.isAfter(MAX_RFC3339_INSTANT)) {
+        return null
+    }
+    return isoTimestampFormatter.format(end)
+}
 
 // ─── Status Bitset Helpers ──────────────────────────────────────────────────
 
@@ -515,7 +536,7 @@ private fun endTurn(
     val withoutTurn = state.copy(
         turns = state.turns + Turn.Materialized(turn),
         activeTurn = null,
-        modifiedAt = addMillisecondsToTimestamp(active.startedAt, turn.duration ?: 0L),
+        modifiedAt = addMillisecondsToTimestamp(active.startedAt, turn.duration ?: 0L) ?: state.modifiedAt,
     )
     return withoutTurn.copy(status = chatSummaryStatus(withoutTurn, terminalStatus))
 }

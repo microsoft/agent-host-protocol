@@ -428,42 +428,42 @@ describe('chatReducer endTurn timestamp validation', () => {
     };
   }
 
-  it('returns state unchanged when activeTurn.startedAt is invalid', () => {
-    const state = makeActiveChat('not-a-timestamp');
-    const next = chatReducer(state, {
-      type: ActionType.ChatTurnComplete,
-      turnId: 't1',
-      duration: 500,
-    });
-    assert.equal(next, state);
-  });
-
-  it('returns state unchanged when duration is NaN or Infinity', () => {
+  it('completes the turn and preserves modifiedAt when duration is NaN or Infinity', () => {
     const state = makeActiveChat('2026-01-01T00:00:00.000Z');
-    assert.equal(
-      chatReducer(state, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: Number.NaN }),
-      state,
-    );
-    assert.equal(
-      chatReducer(state, { type: ActionType.ChatTurnCancelled, turnId: 't1', duration: Number.POSITIVE_INFINITY }),
-      state,
-    );
+    const nanNext = chatReducer(state, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: Number.NaN });
+    assert.equal(nanNext.activeTurn, undefined);
+    assert.equal(nanNext.turns.length, 1);
+    assert.equal(nanNext.status, SessionStatus.Idle);
+    assert.equal(nanNext.modifiedAt, '2026-01-01T00:00:00.000Z');
+
+    const infNext = chatReducer(state, {
+      type: ActionType.ChatTurnCancelled,
+      turnId: 't1',
+      duration: Number.POSITIVE_INFINITY,
+    });
+    assert.equal(infNext.activeTurn, undefined);
+    assert.equal(infNext.turns.length, 1);
+    assert.equal(infNext.status, SessionStatus.Idle);
+    assert.equal(infNext.modifiedAt, '2026-01-01T00:00:00.000Z');
   });
 
-  it('returns state unchanged when startedAt + duration exceeds 4-digit RFC 3339 or Date range', () => {
-    const nearMax = makeActiveChat('9999-12-31T23:59:59.000Z');
-    assert.equal(
-      chatReducer(nearMax, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: 2000 }),
-      nearMax,
-    );
+  it('completes the turn and preserves modifiedAt when startedAt + duration falls outside years 0001..9999', () => {
+    const yearZero = makeActiveChat('0000-01-01T00:00:00.000Z');
+    const yearZeroNext = chatReducer(yearZero, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: 0 });
+    assert.equal(yearZeroNext.activeTurn, undefined);
+    assert.equal(yearZeroNext.turns.length, 1);
+    assert.equal(yearZeroNext.status, SessionStatus.Idle);
+    assert.equal(yearZeroNext.modifiedAt, '2026-01-01T00:00:00.000Z');
+
     const huge = makeActiveChat('2026-01-01T00:00:00.000Z');
-    assert.equal(
-      chatReducer(huge, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: 1e18 }),
-      huge,
-    );
+    const hugeNext = chatReducer(huge, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: 1e18 });
+    assert.equal(hugeNext.activeTurn, undefined);
+    assert.equal(hugeNext.turns.length, 1);
+    assert.equal(hugeNext.status, SessionStatus.Idle);
+    assert.equal(hugeNext.modifiedAt, '2026-01-01T00:00:00.000Z');
   });
 
-  it('applies valid timestamps and clamps finite negative duration to zero', () => {
+  it('applies valid timestamps across [0001, 9999] and clamps finite negative duration to zero', () => {
     const state = makeActiveChat('2026-01-01T02:00:00+02:00');
     const next = chatReducer(state, {
       type: ActionType.ChatTurnComplete,
@@ -474,5 +474,19 @@ describe('chatReducer endTurn timestamp validation', () => {
     assert.equal(next.turns.length, 1);
     assert.equal(next.modifiedAt, '2026-01-01T00:00:00.000Z');
     assert.equal(next.status, SessionStatus.Idle);
+
+    const minBound = chatReducer(makeActiveChat('0001-01-01T00:00:00.000Z'), {
+      type: ActionType.ChatTurnComplete,
+      turnId: 't1',
+      duration: 0,
+    });
+    assert.equal(minBound.modifiedAt, '0001-01-01T00:00:00.000Z');
+
+    const maxBound = chatReducer(makeActiveChat('9999-12-31T23:59:59.000Z'), {
+      type: ActionType.ChatTurnComplete,
+      turnId: 't1',
+      duration: 999,
+    });
+    assert.equal(maxBound.modifiedAt, '9999-12-31T23:59:59.999Z');
   });
 });
