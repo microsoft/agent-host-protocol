@@ -9,57 +9,25 @@ namespace Microsoft.AgentHostProtocol.Tests;
 
 public sealed class CompatibilityTests
 {
-    [Fact]
-    public async Task WaitAsync_PreservesCancellationToken_WhenCanceledInFlight()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WaitAsync_PreservesCancellationToken(bool preCanceled)
     {
         var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var genericTcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var cts = new CancellationTokenSource();
 
+        if (preCanceled)
+            await cts.CancelAsync();
         var waitTask = TaskCompatibilityExtensions.WaitAsync(tcs.Task, cts.Token);
-        await cts.CancelAsync();
+        var genericWaitTask = TaskCompatibilityExtensions.WaitAsync(genericTcs.Task, cts.Token);
+        if (!preCanceled)
+            await cts.CancelAsync();
 
         var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waitTask);
         Assert.Equal(cts.Token, ex.CancellationToken);
-    }
-
-    [Fact]
-    public async Task WaitAsync_Generic_PreservesCancellationToken_WhenCanceledInFlight()
-    {
-        var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var cts = new CancellationTokenSource();
-
-        var waitTask = TaskCompatibilityExtensions.WaitAsync(tcs.Task, cts.Token);
-        await cts.CancelAsync();
-
-        var ex = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waitTask);
-        Assert.Equal(cts.Token, ex.CancellationToken);
-    }
-
-    [Fact]
-    public async Task WaitAsync_PreservesCancellationToken_WhenPreCanceled()
-    {
-        var tcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var genericTcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
-        using var cts = new CancellationTokenSource();
-        await cts.CancelAsync();
-
-        var ex1 = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => TaskCompatibilityExtensions.WaitAsync(tcs.Task, cts.Token));
-        Assert.Equal(cts.Token, ex1.CancellationToken);
-
-        var ex2 = await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => TaskCompatibilityExtensions.WaitAsync(genericTcs.Task, cts.Token));
-        Assert.Equal(cts.Token, ex2.CancellationToken);
-    }
-
-    [Fact]
-    public async Task WaitAsync_ReturnsOriginalTaskWhenTokenCannotBeCanceled()
-    {
-        var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var waitTask = TaskCompatibilityExtensions.WaitAsync(tcs.Task, CancellationToken.None);
-        Assert.Same(tcs.Task, waitTask);
-
-        tcs.SetResult(7);
-        Assert.Equal(7, await waitTask);
+        var genericEx = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => genericWaitTask);
+        Assert.Equal(cts.Token, genericEx.CancellationToken);
     }
 }

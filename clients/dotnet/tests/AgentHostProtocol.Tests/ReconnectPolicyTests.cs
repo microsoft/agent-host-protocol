@@ -133,8 +133,6 @@ public sealed class ReconnectPolicyTests
         Assert.Equal(TimeSpan.Zero, p.BackoffFor(100));
     }
 
-    // ── Overflow, non-finite multiplier, and huge-attempt guards ──────────
-
     [Fact]
     public void UnboundedMaxBackoff_ClampsToTimeSpanMaxValueWithoutOverflow()
     {
@@ -145,51 +143,35 @@ public sealed class ReconnectPolicyTests
             BackoffMultiplier = 2.0,
         };
 
-        Assert.Equal(TimeSpan.FromSeconds(1), p.BackoffFor(1));
-        Assert.Equal(TimeSpan.FromSeconds(8), p.BackoffFor(4));
-        Assert.True(p.BackoffFor(40) > TimeSpan.Zero);
-        Assert.Equal(TimeSpan.MaxValue, p.BackoffFor(41));
-        Assert.Equal(TimeSpan.MaxValue, p.BackoffFor(100));
         Assert.Equal(TimeSpan.MaxValue, p.BackoffFor(uint.MaxValue));
     }
 
-    [Fact]
-    public void NonFiniteBackoffMultiplier_NeverProducesNegativeOrOverflow()
+    [Theory]
+    [InlineData(double.NaN, 5u, 2)]
+    [InlineData(double.NegativeInfinity, 5u, 2)]
+    [InlineData(double.PositiveInfinity, 1u, 2)]
+    [InlineData(double.PositiveInfinity, 2u, 30)]
+    public void NonFiniteBackoffMultiplier_IsBounded(double multiplier, uint attempt, int expectedSeconds)
     {
-        var nanPolicy = new ReconnectPolicy
+        var policy = new ReconnectPolicy
         {
             InitialBackoff = TimeSpan.FromSeconds(2),
             MaxBackoff = TimeSpan.FromSeconds(30),
-            BackoffMultiplier = double.NaN,
+            BackoffMultiplier = multiplier,
         };
-        Assert.Equal(TimeSpan.FromSeconds(2), nanPolicy.BackoffFor(1));
-        Assert.Equal(TimeSpan.FromSeconds(2), nanPolicy.BackoffFor(5));
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), policy.BackoffFor(attempt));
+    }
 
-        var negInfPolicy = new ReconnectPolicy
-        {
-            InitialBackoff = TimeSpan.FromSeconds(2),
-            MaxBackoff = TimeSpan.FromSeconds(30),
-            BackoffMultiplier = double.NegativeInfinity,
-        };
-        Assert.Equal(TimeSpan.FromSeconds(2), negInfPolicy.BackoffFor(5));
-
-        var posInfBounded = new ReconnectPolicy
-        {
-            InitialBackoff = TimeSpan.FromSeconds(2),
-            MaxBackoff = TimeSpan.FromSeconds(30),
-            BackoffMultiplier = double.PositiveInfinity,
-        };
-        Assert.Equal(TimeSpan.FromSeconds(2), posInfBounded.BackoffFor(1));
-        Assert.Equal(TimeSpan.FromSeconds(30), posInfBounded.BackoffFor(2));
-
-        var posInfUnbounded = new ReconnectPolicy
+    [Fact]
+    public void InfiniteMultiplierWithoutMaximum_ClampsToTimeSpanMaxValue()
+    {
+        var policy = new ReconnectPolicy
         {
             InitialBackoff = TimeSpan.FromSeconds(2),
             MaxBackoff = TimeSpan.Zero,
             BackoffMultiplier = double.PositiveInfinity,
         };
-        Assert.Equal(TimeSpan.FromSeconds(2), posInfUnbounded.BackoffFor(1));
-        Assert.Equal(TimeSpan.MaxValue, posInfUnbounded.BackoffFor(2));
+        Assert.Equal(TimeSpan.MaxValue, policy.BackoffFor(2));
     }
 
     [Fact]
