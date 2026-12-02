@@ -27,7 +27,8 @@ public sealed class SubscriptionEventAction : SubscriptionEvent
     public ActionEnvelope Envelope { get; }
 
     /// <summary>Creates a new action event.</summary>
-    public SubscriptionEventAction(ActionEnvelope envelope) => Envelope = envelope;
+    public SubscriptionEventAction(ActionEnvelope envelope) =>
+        Envelope = envelope ?? throw new ArgumentNullException(nameof(envelope));
 }
 
 /// <summary>A point-in-time snapshot delivered when reconnect replaces replay with fresh state.</summary>
@@ -48,7 +49,8 @@ public sealed class SubscriptionEventSessionAdded : SubscriptionEvent
     public SessionAddedParams Params { get; }
 
     /// <summary>Creates a new session-added event.</summary>
-    public SubscriptionEventSessionAdded(SessionAddedParams @params) => Params = @params;
+    public SubscriptionEventSessionAdded(SessionAddedParams @params) =>
+        Params = @params ?? throw new ArgumentNullException(nameof(@params));
 }
 
 /// <summary>Mirrors the <c>root/sessionRemoved</c> notification.</summary>
@@ -58,7 +60,8 @@ public sealed class SubscriptionEventSessionRemoved : SubscriptionEvent
     public SessionRemovedParams Params { get; }
 
     /// <summary>Creates a new session-removed event.</summary>
-    public SubscriptionEventSessionRemoved(SessionRemovedParams @params) => Params = @params;
+    public SubscriptionEventSessionRemoved(SessionRemovedParams @params) =>
+        Params = @params ?? throw new ArgumentNullException(nameof(@params));
 }
 
 /// <summary>Mirrors the <c>root/sessionSummaryChanged</c> notification.</summary>
@@ -68,7 +71,8 @@ public sealed class SubscriptionEventSessionSummaryChanged : SubscriptionEvent
     public SessionSummaryChangedParams Params { get; }
 
     /// <summary>Creates a new session-summary-changed event.</summary>
-    public SubscriptionEventSessionSummaryChanged(SessionSummaryChangedParams @params) => Params = @params;
+    public SubscriptionEventSessionSummaryChanged(SessionSummaryChangedParams @params) =>
+        Params = @params ?? throw new ArgumentNullException(nameof(@params));
 }
 
 /// <summary>Mirrors the <c>root/progress</c> notification.</summary>
@@ -78,7 +82,8 @@ public sealed class SubscriptionEventProgress : SubscriptionEvent
     public ProgressParams Params { get; }
 
     /// <summary>Creates a new progress event.</summary>
-    public SubscriptionEventProgress(ProgressParams @params) => Params = @params;
+    public SubscriptionEventProgress(ProgressParams @params) =>
+        Params = @params ?? throw new ArgumentNullException(nameof(@params));
 }
 
 /// <summary>Mirrors the <c>auth/required</c> notification.</summary>
@@ -88,7 +93,8 @@ public sealed class SubscriptionEventAuthRequired : SubscriptionEvent
     public AuthRequiredParams Params { get; }
 
     /// <summary>Creates a new auth-required event.</summary>
-    public SubscriptionEventAuthRequired(AuthRequiredParams @params) => Params = @params;
+    public SubscriptionEventAuthRequired(AuthRequiredParams @params) =>
+        Params = @params ?? throw new ArgumentNullException(nameof(@params));
 }
 
 /// <summary>
@@ -106,8 +112,8 @@ public sealed class ClientEvent
     /// <summary>Creates a client event.</summary>
     public ClientEvent(string channel, SubscriptionEvent @event)
     {
-        Channel = channel;
-        Event = @event;
+        Channel = channel ?? throw new ArgumentNullException(nameof(channel));
+        Event = @event ?? throw new ArgumentNullException(nameof(@event));
     }
 }
 
@@ -127,7 +133,7 @@ internal sealed class BoundedDropOldestChannel<T>
 
     internal BoundedDropOldestChannel(int bufferCapacity, Action<T>? onDropped = null)
     {
-        var options = new BoundedChannelOptions(bufferCapacity)
+        var options = new BoundedChannelOptions(Math.Max(1, bufferCapacity))
         {
             FullMode = BoundedChannelFullMode.DropOldest,
             SingleReader = false,

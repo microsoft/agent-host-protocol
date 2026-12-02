@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Validate non-null arguments across all `SubscriptionEvent*` and `ClientEvent` constructors and clamp non-positive `bufferCapacity` to `1` in `BoundedDropOldestChannel<T>` in the .NET client.",
+  "targets": ["dotnet"]
+}
