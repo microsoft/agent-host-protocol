@@ -410,3 +410,69 @@ describe('reducer immutability', () => {
     assert.deepStrictEqual(state.turns, original);
   });
 });
+
+describe('chatReducer endTurn timestamp validation', () => {
+  function makeActiveChat(startedAt: string): ChatState {
+    return {
+      resource: 'ahp-chat:/c1',
+      title: 'Chat',
+      status: SessionStatus.InProgress,
+      modifiedAt: '2026-01-01T00:00:00.000Z',
+      turns: [],
+      activeTurn: {
+        id: 't1',
+        startedAt,
+        message: { text: 'hello', origin: { kind: MessageKind.User } },
+        responseParts: [],
+      },
+    };
+  }
+
+  it('returns state unchanged when activeTurn.startedAt is invalid', () => {
+    const state = makeActiveChat('not-a-timestamp');
+    const next = chatReducer(state, {
+      type: ActionType.ChatTurnComplete,
+      turnId: 't1',
+      duration: 500,
+    });
+    assert.equal(next, state);
+  });
+
+  it('returns state unchanged when duration is NaN or Infinity', () => {
+    const state = makeActiveChat('2026-01-01T00:00:00.000Z');
+    assert.equal(
+      chatReducer(state, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: Number.NaN }),
+      state,
+    );
+    assert.equal(
+      chatReducer(state, { type: ActionType.ChatTurnCancelled, turnId: 't1', duration: Number.POSITIVE_INFINITY }),
+      state,
+    );
+  });
+
+  it('returns state unchanged when startedAt + duration exceeds 4-digit RFC 3339 or Date range', () => {
+    const nearMax = makeActiveChat('9999-12-31T23:59:59.000Z');
+    assert.equal(
+      chatReducer(nearMax, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: 2000 }),
+      nearMax,
+    );
+    const huge = makeActiveChat('2026-01-01T00:00:00.000Z');
+    assert.equal(
+      chatReducer(huge, { type: ActionType.ChatTurnComplete, turnId: 't1', duration: 1e18 }),
+      huge,
+    );
+  });
+
+  it('applies valid timestamps and clamps finite negative duration to zero', () => {
+    const state = makeActiveChat('2026-01-01T02:00:00+02:00');
+    const next = chatReducer(state, {
+      type: ActionType.ChatTurnComplete,
+      turnId: 't1',
+      duration: -250,
+    });
+    assert.equal(next.activeTurn, undefined);
+    assert.equal(next.turns.length, 1);
+    assert.equal(next.modifiedAt, '2026-01-01T00:00:00.000Z');
+    assert.equal(next.status, SessionStatus.Idle);
+  });
+});

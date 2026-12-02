@@ -186,7 +186,17 @@ function endTurn(
   if (!state.activeTurn || state.activeTurn.id !== turnId) {
     return state;
   }
+  if (!Number.isFinite(duration)) {
+    return state;
+  }
   const active = state.activeTurn;
+  // Defensive clamp: the duration is producer-supplied and opaque to this
+  // reducer, but a negative value would be nonsensical to display.
+  const clampedDuration = Math.max(0, duration);
+  const modifiedAt = addMillisecondsToTimestamp(active.startedAt, clampedDuration);
+  if (modifiedAt === undefined) {
+    return state;
+  }
 
   const responseParts: ResponsePart[] = active.responseParts.map(part => {
     if (part.kind !== ResponsePartKind.ToolCall) {
@@ -215,9 +225,7 @@ function endTurn(
   const turn: MaterializedTurn = {
     id: active.id,
     startedAt: active.startedAt,
-    // Defensive clamp: the duration is producer-supplied and opaque to this
-    // reducer, but a negative value would be nonsensical to display.
-    duration: Math.max(0, duration),
+    duration: clampedDuration,
     message: active.message,
     responseParts,
     usage: active.usage,
@@ -228,7 +236,7 @@ function endTurn(
     ...state,
     turns: [...state.turns, turn],
     activeTurn: undefined,
-    modifiedAt: addMillisecondsToTimestamp(active.startedAt, turn.duration ?? 0),
+    modifiedAt,
   };
   return {
     ...next,

@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Prevent TypeScript `chatReducer` `endTurn` from throwing `RangeError` or emitting non-RFC-3339 timestamps on invalid `activeTurn.startedAt` or non-finite/overflowing `duration`, returning `state` unchanged instead.",
+  "targets": ["spec", "typescript"]
+}
