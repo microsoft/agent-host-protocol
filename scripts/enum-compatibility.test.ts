@@ -93,3 +93,60 @@ test('derives discriminated-union compatibility from its discriminator enum', ()
 
   assert.equal(discriminatedUnionAllowsUnknown(project, 'kind', ['Known']), true);
 });
+
+test('ignores leading @module JSDoc blocks on the first enum in a file', () => {
+  const project = projectFor(`
+    /**
+     * File-level module overview.
+     *
+     * @module
+     */
+
+    /**
+     * First enum in the module.
+     *
+     * @nonexhaustive
+     * @bitset
+     */
+    export enum FirstInFile { Flag = 1 }
+  `);
+  const enumDecl = project.getSourceFileOrThrow('/types/example.ts').getEnumOrThrow('FirstInFile');
+
+  assert.equal(getEnumCompatibility(enumDecl), 'nonexhaustive');
+  assert.equal(isBitsetEnum(enumDecl), true);
+  assert.doesNotThrow(() => validateEnumCompatibility(project));
+});
+
+test('handles cyclic interface inheritance without stack overflow', () => {
+  const project = projectFor(`
+    export interface A extends B { id: string }
+    export interface B extends A { name: string }
+  `);
+
+  assert.throws(
+    () => discriminatedUnionAllowsUnknown(project, 'kind', ['A']),
+    /Cannot find kind discriminator on A/,
+  );
+});
+
+test('rejects ambiguous discriminator enum declarations across multiple files', () => {
+  const project = new Project({ useInMemoryFileSystem: true });
+  project.createSourceFile('/types/a.ts', `
+    /** Exhaustive kind. @exhaustive */
+    export enum Kind { A = "a" }
+    export interface VariantA { kind: Kind.A }
+  `);
+  project.createSourceFile('/types/b.ts', `
+    /** Open kind. @nonexhaustive */
+    export enum Kind { B = "b" }
+  `);
+
+  assert.throws(
+    () => discriminatedUnionAllowsUnknown(project, 'kind', ['VariantA']),
+    /Ambiguous discriminator enum Kind/,
+  );
+  assert.throws(
+    () => discriminatedUnionAllowsUnknown(project, 'kind', ['VariantA'], false, 'Kind'),
+    /Ambiguous discriminator enum Kind/,
+  );
+});
