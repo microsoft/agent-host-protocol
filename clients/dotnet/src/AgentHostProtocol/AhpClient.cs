@@ -170,6 +170,25 @@ public sealed class AhpClient : IAhpClient
     // In-flight request correlation keyed by JSON-RPC id.
     private readonly ConcurrentDictionary<ulong, TaskCompletionSource<JsonElement>> _pending = new();
 
+    // Shared pre-closed sentinels returned by CreateEventStream / CreateStateChangeStream
+    // after shutdown. Once closed, both types are immutable, empty, and idempotent on Dispose.
+    private static readonly EventStream ClosedEventStream = CreateClosedEventStream();
+    private static readonly StateChangeStream ClosedStateChangeStream = CreateClosedStateChangeStream();
+
+    private static EventStream CreateClosedEventStream()
+    {
+        var stream = new EventStream(1);
+        stream.Close();
+        return stream;
+    }
+
+    private static StateChangeStream CreateClosedStateChangeStream()
+    {
+        var stream = new StateChangeStream(1);
+        stream.Close();
+        return stream;
+    }
+
     // Per-URI subscription fan-out.
     private readonly object _subsLock = new();
     private readonly Dictionary<string, List<Subscription>> _subscriptions = new();
@@ -178,6 +197,7 @@ public sealed class AhpClient : IAhpClient
     // Multicast connection-state fan-out. Guarded by `_subsLock` (same lock as the
     // event listeners — every fan-out path already takes it).
     private readonly List<StateChangeStream> _stateListeners = new();
+    private bool _listenersClosed;
 
     // Current connection state. `volatile` supplies the visibility a lock would
     // otherwise give for the lock-free `ConnectionState` reader.
@@ -240,8 +260,10 @@ public sealed class AhpClient : IAhpClient
 
     // Lifecycle
     private readonly TaskCompletionSource<bool> _doneTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource<bool> _shutdownCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _lifetimeCts = new();
     private int _shutdownStarted;  // 0 = running, 1 = shut down
+    private int _disposed;         // 0 = not disposed, 1 = disposed
     private Exception? _closeErr;
 
     private readonly Task _readerTask;
@@ -330,15 +352,21 @@ public sealed class AhpClient : IAhpClient
     public async Task ShutdownAsync(CancellationToken cancellationToken = default)
     {
         await ShutdownWithErrorAsync(null).ConfigureAwait(false);
-        // Wait for both background tasks to exit.
-        await Task.WhenAll(_readerTask, _writerTask).WaitAsync(cancellationToken).ConfigureAwait(false);
+        // Wait for both background tasks and the single teardown routine to finish
+        // so concurrent ShutdownAsync callers never observe partial teardown state.
+        await Task.WhenAll(_shutdownCompleted.Task, _readerTask, _writerTask)
+            .WaitAsync(cancellationToken)
+            .ConfigureAwait(false);
     }
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
     {
         await ShutdownAsync().ConfigureAwait(false);
-        _lifetimeCts.Dispose();
+        if (Interlocked.CompareExchange(ref _disposed, 1, 0) == 0)
+        {
+            _lifetimeCts.Dispose();
+        }
     }
 
     /// <summary>
@@ -358,87 +386,97 @@ public sealed class AhpClient : IAhpClient
             return; // Already shutting down.
         }
 
-        Volatile.Write(ref _closeErr, cause);
-        _lifetimeCts.Cancel();
-
-        // Signal the done task so Done-waiters unblock.
-        _doneTcs.TrySetResult(true);
-
-        // Stop the keep-alive loop (no more pings once we're tearing down). Mirrors
-        // the Swift `keepAliveTask?.cancel()` in both shutdown and failure paths.
-        // Cancel, then await the loop to completion so the still-running loop can no
-        // longer read `_keepAliveCts.Token`, then dispose the CTS — deterministic
-        // teardown that disposes the CTS safely. When teardown was *triggered by* the
-        // keep-alive loop itself (a ping failure flows into ShutdownWithErrorAsync from
-        // inside `_keepAliveTask` with fromKeepAlive=true), awaiting `_keepAliveTask`
-        // here would deadlock (the task would await itself), so skip the await in that
-        // case — the loop is already unwinding and the captured token struct stays
-        // readable even after the CTS is disposed.
-        _keepAliveCts.Cancel();
-        if (_keepAliveTask is not null && !fromKeepAlive)
-        {
-            try { await _keepAliveTask.ConfigureAwait(false); }
-            catch { /* the loop's own failure path already ran; nothing to observe */ }
-        }
-        _keepAliveCts.Dispose();
-
-        // Dispose the transport (the client owns it): DisposeAsync runs the close
-        // handshake so any blocked ReceiveAsync unblocks AND releases the transport's
-        // unmanaged handles (e.g. the ClientWebSocket socket + its send semaphore),
-        // which CloseAsync alone does not. Bounded to 2s.
-        using var shutdownCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         try
         {
-            await _transport.DisposeAsync().AsTask().WaitAsync(shutdownCts.Token).ConfigureAwait(false);
-        }
-        catch { /* best effort */ }
+            Volatile.Write(ref _closeErr, cause);
+            _lifetimeCts.Cancel();
 
-        // Complete the outbound channel so the writer exits.
-        _outbound.Writer.TryComplete();
+            // Signal the done task so Done-waiters unblock.
+            _doneTcs.TrySetResult(true);
 
-        // Fail every in-flight request.
-        var shutdownEx = cause is null
-            ? new AhpClientClosedException()
-            : new AhpClientClosedException($"ahp: client shut down: {cause.Message}");
-
-        foreach (var kv in _pending)
-        {
-            if (_pending.TryRemove(kv.Key, out var tcs))
+            // Stop the keep-alive loop (no more pings once we're tearing down). Mirrors
+            // the Swift `keepAliveTask?.cancel()` in both shutdown and failure paths.
+            // Cancel, then await the loop to completion so the still-running loop can no
+            // longer read `_keepAliveCts.Token`, then dispose the CTS — deterministic
+            // teardown that disposes the CTS safely. When teardown was *triggered by* the
+            // keep-alive loop itself (a ping failure flows into ShutdownWithErrorAsync from
+            // inside `_keepAliveTask` with fromKeepAlive=true), awaiting `_keepAliveTask`
+            // here would deadlock (the task would await itself), so skip the await in that
+            // case — the loop is already unwinding and the captured token struct stays
+            // readable even after the CTS is disposed.
+            _keepAliveCts.Cancel();
+            if (_keepAliveTask is not null && !fromKeepAlive)
             {
-                tcs.TrySetException(shutdownEx);
+                try { await _keepAliveTask.ConfigureAwait(false); }
+                catch { /* the loop's own failure path already ran; nothing to observe */ }
             }
-        }
+            _keepAliveCts.Dispose();
 
-        // Close every subscription and listener.
-        List<Subscription> allSubs;
-        List<EventStream> allListeners;
-        lock (_subsLock)
+            // Dispose the transport (the client owns it): DisposeAsync runs the close
+            // handshake so any blocked ReceiveAsync unblocks AND releases the transport's
+            // unmanaged handles (e.g. the ClientWebSocket socket + its send semaphore),
+            // which CloseAsync alone does not. Bounded to 2s.
+            using var shutdownCts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+            try
+            {
+                await _transport.DisposeAsync().AsTask().WaitAsync(shutdownCts.Token).ConfigureAwait(false);
+            }
+            catch { /* best effort */ }
+
+            // Complete the outbound channel so the writer exits.
+            _outbound.Writer.TryComplete();
+
+            // Fail every in-flight request.
+            var shutdownEx = cause is null
+                ? new AhpClientClosedException()
+                : new AhpClientClosedException($"ahp: client shut down: {cause.Message}");
+
+            foreach (var kv in _pending)
+            {
+                if (_pending.TryRemove(kv.Key, out var tcs))
+                {
+                    tcs.TrySetException(shutdownEx);
+                }
+            }
+
+            // Close every subscription and listener, and seal the registries so
+            // subsequent AttachSubscription / CreateEventStream / CreateStateChangeStream
+            // calls return already-closed handles instead of leaking or hanging forever.
+            List<Subscription> allSubs;
+            List<EventStream> allListeners;
+            lock (_subsLock)
+            {
+                _listenersClosed = true;
+                allSubs = new List<Subscription>();
+                foreach (var list in _subscriptions.Values)
+                    allSubs.AddRange(list);
+
+                allListeners = new List<EventStream>(_eventListeners);
+                _eventListeners.Clear();
+            }
+            // Each Close() runs the subscription's detach hook, which removes it from the
+            // registry and decrements the active-subscriptions gauge (single teardown path).
+            foreach (var sub in allSubs) sub.Close();
+            foreach (var lst in allListeners) lst.Close();
+
+            // Fan out a final `.Disconnected` transition, then finish the state-change
+            // streams. Mirrors the Swift shutdown tail: `transition(to: .disconnected)`
+            // immediately followed by `finishAllStateListeners()`. State streams (unlike
+            // the event taps) deliver this terminal transition before completing, so a
+            // consumer awaiting the stream sees `Disconnected` as the last item.
+            Transition(AgentHostProtocol.ConnectionState.Disconnected);
+            List<StateChangeStream> allStateListeners;
+            lock (_subsLock)
+            {
+                allStateListeners = new List<StateChangeStream>(_stateListeners);
+                _stateListeners.Clear();
+            }
+            foreach (var st in allStateListeners) st.Close();
+        }
+        finally
         {
-            allSubs = new List<Subscription>();
-            foreach (var list in _subscriptions.Values)
-                allSubs.AddRange(list);
-
-            allListeners = new List<EventStream>(_eventListeners);
-            _eventListeners.Clear();
+            _shutdownCompleted.TrySetResult(true);
         }
-        // Each Close() runs the subscription's detach hook, which removes it from the
-        // registry and decrements the active-subscriptions gauge (single teardown path).
-        foreach (var sub in allSubs) sub.Close();
-        foreach (var lst in allListeners) lst.Close();
-
-        // Fan out a final `.Disconnected` transition, then finish the state-change
-        // streams. Mirrors the Swift shutdown tail: `transition(to: .disconnected)`
-        // immediately followed by `finishAllStateListeners()`. State streams (unlike
-        // the event taps) deliver this terminal transition before completing, so a
-        // consumer awaiting the stream sees `Disconnected` as the last item.
-        Transition(AgentHostProtocol.ConnectionState.Disconnected);
-        List<StateChangeStream> allStateListeners;
-        lock (_subsLock)
-        {
-            allStateListeners = new List<StateChangeStream>(_stateListeners);
-            _stateListeners.Clear();
-        }
-        foreach (var st in allStateListeners) st.Close();
     }
 
     // ── Connection state ──────────────────────────────────────────────────
@@ -461,14 +499,18 @@ public sealed class AhpClient : IAhpClient
     /// </summary>
     public StateChangeStream CreateStateChangeStream()
     {
-        var stream = new StateChangeStream(Math.Max(8, _cfg.SubscriptionBufferCapacity));
         lock (_subsLock)
         {
+            if (_listenersClosed)
+            {
+                return ClosedStateChangeStream;
+            }
+            var stream = new StateChangeStream(Math.Max(8, _cfg.SubscriptionBufferCapacity));
             _stateListeners.Add(stream);
+            // Detach on dispose so an abandoned stream is removed from the fan-out list.
+            stream.OnClose(() => { lock (_subsLock) { _stateListeners.Remove(stream); } });
+            return stream;
         }
-        // Detach on dispose so an abandoned stream is removed from the fan-out list.
-        stream.OnClose(() => { lock (_subsLock) { _stateListeners.Remove(stream); } });
-        return stream;
     }
 
     /// <summary>
@@ -543,7 +585,18 @@ public sealed class AhpClient : IAhpClient
                     continue;
                 }
 
-                var frame = _serializer.EncodeMessage(item.Message);
+                TransportMessage frame;
+                try
+                {
+                    frame = _serializer.EncodeMessage(item.Message);
+                }
+                catch (Exception ex)
+                {
+                    item.Sent?.TrySetException(ex);
+                    await ShutdownWithErrorAsync(new AhpTransportException("io", $"ahp: writer: {ex.Message}", ex)).ConfigureAwait(false);
+                    return;
+                }
+
                 if (item.CancellationToken.IsCancellationRequested)
                 {
                     item.Sent?.TrySetCanceled(item.CancellationToken);
@@ -576,6 +629,16 @@ public sealed class AhpClient : IAhpClient
         catch (Exception ex)
         {
             await ShutdownWithErrorAsync(new AhpTransportException("io", $"ahp: writer: {ex.Message}", ex)).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Complete and drain any queued messages whose SendMessageAsync caller is
+            // awaiting Sent so no caller hangs forever once the writer exits.
+            _outbound.Writer.TryComplete();
+            while (_outbound.Reader.TryRead(out var leftover))
+            {
+                leftover.Sent?.TrySetException(new AhpClientClosedException());
+            }
         }
     }
 
@@ -702,7 +765,7 @@ public sealed class AhpClient : IAhpClient
         }
         catch (AhpRpcException rpc)
         {
-            await ReplyErrorAsync(req.Id, rpc.Code, rpc.Message).ConfigureAwait(false);
+            await ReplyErrorAsync(req.Id, rpc.Code, rpc.Message, rpc.ErrorData).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
@@ -716,13 +779,13 @@ public sealed class AhpClient : IAhpClient
             SuccessResponse = new JsonRpcSuccessResponse { Id = id, Result = result },
         });
 
-    private Task ReplyErrorAsync(ulong id, int code, string message) =>
+    private Task ReplyErrorAsync(ulong id, int code, string message, JsonElement? data = null) =>
         EnqueueReplyAsync(new JsonRpcMessage
         {
             ErrorResponse = new JsonRpcErrorResponse
             {
                 Id = id,
-                Error = new JsonRpcErrorObject { Code = code, Message = message },
+                Error = new JsonRpcErrorObject { Code = code, Message = message, Data = data },
             },
         });
 
@@ -1156,30 +1219,42 @@ public sealed class AhpClient : IAhpClient
     {
         Guard.ThrowIfNull(uri, nameof(uri));
         var sub = new Subscription(uri, _cfg.SubscriptionBufferCapacity);
+        bool closed;
         lock (_subsLock)
         {
-            if (!_subscriptions.TryGetValue(uri, out var list))
+            closed = _listenersClosed;
+            if (!closed)
             {
-                list = new List<Subscription>();
-                _subscriptions[uri] = list;
+                if (!_subscriptions.TryGetValue(uri, out var list))
+                {
+                    list = new List<Subscription>();
+                    _subscriptions[uri] = list;
+                }
+                list.Add(sub);
+                // Detach on Close()/Dispose() (whichever ends it) so the registry and the
+                // active-subscriptions gauge stay accurate regardless of teardown path.
+                // Wired under _subsLock so a concurrent ShutdownWithErrorAsync cannot call
+                // sub.Close() before the detach hook is installed.
+                sub.OnClose(() =>
+                {
+                    lock (_subsLock)
+                    {
+                        if (_subscriptions.TryGetValue(uri, out var subsForUri)
+                            && subsForUri.Remove(sub) && subsForUri.Count == 0)
+                        {
+                            _subscriptions.Remove(uri);
+                        }
+                    }
+                    AhpTelemetry.ActiveSubscriptions.Add(-1);
+                });
             }
-            list.Add(sub);
+        }
+        if (closed)
+        {
+            sub.Close();
+            return sub;
         }
         AhpTelemetry.ActiveSubscriptions.Add(1);
-        // Detach on Close()/Dispose() (whichever ends it) so the registry and the
-        // active-subscriptions gauge stay accurate regardless of teardown path.
-        sub.OnClose(() =>
-        {
-            lock (_subsLock)
-            {
-                if (_subscriptions.TryGetValue(uri, out var subsForUri)
-                    && subsForUri.Remove(sub) && subsForUri.Count == 0)
-                {
-                    _subscriptions.Remove(uri);
-                }
-            }
-            AhpTelemetry.ActiveSubscriptions.Add(-1);
-        });
         return sub;
     }
 
@@ -1387,10 +1462,23 @@ public sealed class AhpClient : IAhpClient
                     $"no handler for server method \"{method}\"");
         }
 
-        T Decode<T>(JsonElement? el) => el is { } e
-            ? _serializer.Deserialize<T>(e)
-            : throw new AhpRpcException(JsonRpcErrorCodes.InvalidParams,
-                $"ahp: {method} request is missing params");
+        T Decode<T>(JsonElement? el)
+        {
+            if (el is not { } e)
+            {
+                throw new AhpRpcException(JsonRpcErrorCodes.InvalidParams,
+                    $"ahp: {method} request is missing params");
+            }
+            try
+            {
+                return _serializer.Deserialize<T>(e);
+            }
+            catch (JsonException ex)
+            {
+                throw new AhpRpcException(JsonRpcErrorCodes.InvalidParams,
+                    $"ahp: invalid params for {method}: {ex.Message}");
+            }
+        }
     }
 
     /// <summary>
@@ -1400,15 +1488,19 @@ public sealed class AhpClient : IAhpClient
     /// </summary>
     public EventStream CreateEventStream()
     {
-        var stream = new EventStream(_cfg.SubscriptionBufferCapacity);
         lock (_subsLock)
         {
+            if (_listenersClosed)
+            {
+                return ClosedEventStream;
+            }
+            var stream = new EventStream(_cfg.SubscriptionBufferCapacity);
             _eventListeners.Add(stream);
+            // Detach on dispose so an abandoned stream is removed from the fan-out
+            // list rather than receiving (dropped) events for the client's lifetime.
+            stream.OnClose(() => { lock (_subsLock) { _eventListeners.Remove(stream); } });
+            return stream;
         }
-        // Detach on dispose so an abandoned stream is removed from the fan-out
-        // list rather than receiving (dropped) events for the client's lifetime.
-        stream.OnClose(() => { lock (_subsLock) { _eventListeners.Remove(stream); } });
-        return stream;
     }
 }
 
