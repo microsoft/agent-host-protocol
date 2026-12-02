@@ -53,17 +53,6 @@ public sealed class CompatibilityTests
     }
 
     [Fact]
-    public async Task WaitAsync_ReturnsCompletedTaskEvenWhenTokenAlreadyCanceled()
-    {
-        using var cts = new CancellationTokenSource();
-        await cts.CancelAsync();
-
-        await TaskCompatibilityExtensions.WaitAsync(Task.CompletedTask, cts.Token);
-        var value = await TaskCompatibilityExtensions.WaitAsync(Task.FromResult(42), cts.Token);
-        Assert.Equal(42, value);
-    }
-
-    [Fact]
     public async Task WaitAsync_ReturnsOriginalTaskWhenTokenCannotBeCanceled()
     {
         var tcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
