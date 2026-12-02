@@ -1097,6 +1097,88 @@ final class MultiHostClientTests: XCTestCase {
         await multi.shutdown()
     }
 
+    func testImmediateForeverReconnectShutsDownPromptly() async throws {
+        let attempts = CallCounter()
+        let multi = MultiHostClient()
+        let cfg = HostConfig(id: "spin", label: "Spin") { _ in
+            await attempts.bump()
+            throw AHPClientError.transport(.io("refused"))
+        }.withReconnectPolicy(.immediateForever)
+        try await multi.add(cfg)
+
+        // Wait until at least 3 immediate retries have occurred.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await attempts.value() < 3 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let seen = await attempts.value()
+        XCTAssertGreaterThanOrEqual(seen, 3)
+
+        // Shutdown must complete promptly instead of deadlocking inside the
+        // zero-delay retry loop.
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { await multi.shutdown() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(5))
+                throw TestTimeoutError()
+            }
+            defer { group.cancelAll() }
+            try await group.next()
+        }
+    }
+
+    func testHostRuntimeCommandsAfterShutdownFailWithoutHanging() async {
+        let runtime = await HostRuntime(
+            config: HostConfig(id: "dead", label: "Dead") { _ in
+                throw AHPClientError.transport(.io("refused"))
+            }.withReconnectPolicy(.disabled),
+            clientIdStore: InMemoryClientIdStore(),
+            fanOut: { _ in },
+            hostEventSink: { _ in }
+        )
+        runtime.start()
+        await runtime.shutdown()
+
+        do {
+            try await runtime.reconnect()
+            XCTFail("Expected HostError.hostShutDown from reconnect()")
+        } catch HostError.hostShutDown(let id) {
+            XCTAssertEqual(id, "dead")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await runtime.subscribe("ahp-session:/s1")
+            XCTFail("Expected HostError.hostShutDown from subscribe()")
+        } catch HostError.hostShutDown(let id) {
+            XCTAssertEqual(id, "dead")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            try await runtime.unsubscribe("ahp-session:/s1")
+            XCTFail("Expected HostError.hostShutDown from unsubscribe()")
+        } catch HostError.hostShutDown(let id) {
+            XCTAssertEqual(id, "dead")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        let action = StateAction.sessionTitleChanged(
+            SessionTitleChangedAction(type: .sessionTitleChanged, title: "x")
+        )
+        do {
+            _ = try await runtime.dispatch(action, channel: "ahp-session:/s1")
+            XCTFail("Expected HostError.hostShutDown from dispatch()")
+        } catch HostError.hostShutDown(let id) {
+            XCTAssertEqual(id, "dead")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
     // MARK: - Helpers
 
     /// Like `nextWithTimeout` from `AHPClientTestHelpers` but typed for any
