@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Decode valid JSON-RPC 2.0 `\"result\": null` success responses in Swift `JsonRpcMessage` as `AnyCodable(NSNull())` instead of failing with a missing-result decoding error.",
+  "targets": ["swift"]
+}
