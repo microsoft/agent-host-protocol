@@ -140,4 +140,13 @@ public sealed class ApiQualityTests
         Assert.Equal(1, snapshot.ClientConfig!.SubscriptionBufferCapacity);
         Assert.Same(timeProvider, snapshot.ClientConfig.TimeProvider);
     }
+
+    [Fact]
+    public void HostId_RejectsNullWithArgumentNullException_AndEmptyWithArgumentException()
+    {
+        Assert.Throws<ArgumentNullException>(() => new HostId(null!));
+        Assert.Throws<ArgumentException>(() => new HostId(""));
+        Assert.Throws<ArgumentNullException>(() => { HostId _ = (string)null!; });
+        Assert.Throws<ArgumentException>(() => { HostId _ = ""; });
+    }
 }
