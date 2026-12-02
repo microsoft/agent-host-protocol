@@ -56,18 +56,24 @@ function rmDirContents(dir: string): void {
 }
 
 /**
- * Returns true if this source file should be emitted into the generated
- * TypeScript client. Excludes test files and test-case fixtures so the
- * published client mirrors what the rest of the toolchain treats as
- * protocol code.
+ * Returns true if the given source file path should be emitted into the
+ * generated TypeScript client. Excludes paths outside `typesDir`, test files,
+ * and `test-cases` fixtures at any nesting depth so the published client
+ * mirrors what the rest of the toolchain treats as protocol code.
  */
-function shouldEmit(sf: SourceFile, typesDir: string): boolean {
-  const rel = path.relative(typesDir, sf.getFilePath());
-  if (rel.startsWith('..')) return false;
+export function shouldEmitProtocolFile(filePath: string, typesDir: string): boolean {
+  const rel = path.relative(typesDir, filePath);
+  if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+    return false;
+  }
   if (rel.endsWith('.test.ts')) return false;
-  const segments = rel.split(path.sep);
-  if (segments[0] === 'test-cases') return false;
+  const segments = rel.split(/[\\/]/);
+  if (segments.includes('test-cases')) return false;
   return true;
+}
+
+function shouldEmit(sf: SourceFile, typesDir: string): boolean {
+  return shouldEmitProtocolFile(sf.getFilePath(), typesDir);
 }
 
 /**
@@ -98,18 +104,23 @@ export function generateTypeScriptClient(project: Project, typesDir: string, out
 
   const sources = project.getSourceFiles().filter(sf => shouldEmit(sf, typesDir));
 
+  // Read and prepare all outputs before clearing `outDir` so a missing or
+  // unreadable source file fails without leaving `outDir` wiped.
+  const staged = sources.map(sf => {
+    const rel = path.relative(typesDir, sf.getFilePath());
+    const destPath = path.join(outDir, rel);
+    const raw = fs.readFileSync(sf.getFilePath(), 'utf-8');
+    const content = raw.startsWith(COPY_BANNER_MARKER)
+      ? raw
+      : `${GENERATED_BANNER}\n${raw}`;
+    return { destPath, content };
+  });
+
   rmDirContents(outDir);
   ensureDir(outDir);
 
-  for (const sf of sources) {
-    const rel = path.relative(typesDir, sf.getFilePath());
-    const destPath = path.join(outDir, rel);
+  for (const { destPath, content } of staged) {
     ensureDir(path.dirname(destPath));
-
-    const raw = fs.readFileSync(sf.getFilePath(), 'utf-8');
-    const withBanner = raw.startsWith(COPY_BANNER_MARKER)
-      ? raw
-      : `${GENERATED_BANNER}\n${raw}`;
-    fs.writeFileSync(destPath, withBanner);
+    fs.writeFileSync(destPath, content);
   }
 }
