@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 
-import { consumeChangeFragments, parseArgs } from './consume-change-fragments.js';
+import { consumeChangeFragments, parseArgs } from './consume-change-fragments-lib.js';
 
 function withTempWorkspace(run: (root: string) => void): void {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ahp-consume-fragments-'));
@@ -50,7 +50,7 @@ describe('consume-change-fragments', () => {
     assert.throws(() => parseArgs(['--version', '1.2.3', '--unknown']), /Usage:/);
   });
 
-  test('skips selected targets without matching fragments and preserves remaining targets on shared fragments', () => {
+  test('adds an intro-only release section for selected targets without fragments and preserves remaining targets on shared fragments', () => {
     withTempWorkspace((root) => {
       const rustChangelog = path.join(root, 'clients', 'rust', 'CHANGELOG.md');
       const swiftChangelog = path.join(root, 'clients', 'swift', 'CHANGELOG.md');
@@ -91,15 +91,30 @@ describe('consume-change-fragments', () => {
       );
 
       assert.equal(result.consumedFragmentCount, 2);
-      assert.deepEqual(result.updatedTargets, ['rust']);
+      assert.deepEqual(result.updatedTargets, ['rust', 'swift']);
 
       const nextRust = fs.readFileSync(rustChangelog, 'utf-8');
       assert.match(nextRust, /## \[1\.1\.0\] — 2026-06-01/);
       assert.match(nextRust, /Fix rust reconnect jitter/);
       assert.match(nextRust, /Add shared host helper/);
 
-      // Swift had no matching fragments and must remain untouched.
-      assert.equal(fs.readFileSync(swiftChangelog, 'utf-8'), SAMPLE_CHANGELOG);
+      // Swift had no client-specific fragments and receives an intro-only dated release section.
+      const nextSwift = fs.readFileSync(swiftChangelog, 'utf-8');
+      assert.equal(
+        nextSwift,
+        `# Changelog
+
+## [Unreleased]
+
+## [1.1.0] — 2026-06-01
+
+Implements AHP 1.1.0.
+
+## [1.0.0] — 2026-01-01
+
+Implements AHP 1.0.0.
+`,
+      );
 
       // Single-target fragment is removed; multi-target fragment retains only unconsumed target.
       assert.equal(fs.existsSync(rustOnlyFile), false);
