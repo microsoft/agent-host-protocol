@@ -46,38 +46,55 @@ export interface ReleaseMetadata {
 
 /** Reads the workspace version from a Cargo.toml file. */
 export function readRustPackageVersion(cargoToml: string): string {
-  // The workspace `version` lives under `[workspace.package]`. A regex
-  // scoped to the right section avoids picking up `version =` from
-  // `[dependencies]` tables further down the file.
-  const sectionMatch = cargoToml.match(
-    /\[workspace\.package\][\s\S]*?(?=\n\[|\n*$)/,
-  );
-  if (!sectionMatch) {
+  // The workspace `version` lives under `[workspace.package]`. Scanning line by
+  // line ignores commented headings like `# [workspace.package]` and stops at
+  // the next table header so `[dependencies]` versions are never picked up.
+  const lines = cargoToml.replaceAll('\r\n', '\n').split('\n');
+  let foundSection = false;
+  let inWorkspacePackage = false;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (/^\[workspace\.package\](?:\s*(?:#.*))?$/.test(trimmed)) {
+      foundSection = true;
+      inWorkspacePackage = true;
+      continue;
+    }
+    if (trimmed.startsWith('[')) {
+      inWorkspacePackage = false;
+      continue;
+    }
+    if (inWorkspacePackage) {
+      const m = line.match(/^\s*version\s*=\s*"([^"]+)"\s*(?:#.*)?$/);
+      const value = m?.[1].trim();
+      if (value) {
+        return value;
+      }
+    }
+  }
+  if (!foundSection) {
     throw new Error('readRustPackageVersion: [workspace.package] section not found');
   }
-  const m = sectionMatch[0].match(/^version\s*=\s*"([^"]+)"\s*$/m);
-  if (!m) {
-    throw new Error('readRustPackageVersion: version key not found in [workspace.package]');
-  }
-  return m[1];
+  throw new Error('readRustPackageVersion: version key not found in [workspace.package]');
 }
 
 /** Reads `VERSION_NAME` from a Gradle properties file. */
 export function readKotlinPackageVersion(gradleProperties: string): string {
-  const m = gradleProperties.match(/^\s*VERSION_NAME\s*=\s*(.+?)\s*$/m);
-  if (!m) {
+  const normalized = gradleProperties.replaceAll('\r\n', '\n');
+  const m = normalized.match(/^\s*VERSION_NAME\s*=\s*(.*)$/m);
+  const value = m?.[1].trim();
+  if (!value) {
     throw new Error('readKotlinPackageVersion: VERSION_NAME not found');
   }
-  return m[1];
+  return value;
 }
 
 /** Reads `version` from a package.json file. */
 export function readTypeScriptPackageVersion(packageJson: string): string {
   const parsed = JSON.parse(packageJson) as { version?: unknown };
-  if (typeof parsed.version !== 'string' || parsed.version.length === 0) {
+  if (typeof parsed.version !== 'string' || parsed.version.trim().length === 0) {
     throw new Error('readTypeScriptPackageVersion: version not a non-empty string');
   }
-  return parsed.version;
+  return parsed.version.trim();
 }
 
 /** Reads the bare-semver Swift package version from the VERSION file. */
