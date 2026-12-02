@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Guard nil receivers on Go `TransportError`, `RPCError`, and `UnknownSubscriptionError` methods and nil contexts in `ctxErr()` to prevent nil-pointer panics.",
+  "targets": ["go"]
+}

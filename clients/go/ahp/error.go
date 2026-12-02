@@ -66,6 +66,9 @@ type TransportError struct {
 
 // Error implements the standard error interface.
 func (e *TransportError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
 	if e.Err != nil {
 		return fmt.Sprintf("ahp: transport %s: %v", e.Kind, e.Err)
 	}
@@ -73,7 +76,12 @@ func (e *TransportError) Error() string {
 }
 
 // Unwrap exposes the underlying cause for [errors.Is] / [errors.As].
-func (e *TransportError) Unwrap() error { return e.Err }
+func (e *TransportError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Err
+}
 
 // RPCError wraps a JSON-RPC error response so the caller can branch on
 // it via [errors.As].
@@ -85,6 +93,9 @@ type RPCError struct {
 
 // Error implements the standard error interface.
 func (e *RPCError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
 	return fmt.Sprintf("ahp: rpc error %d: %s", e.Code, e.Message)
 }
 
@@ -96,6 +107,9 @@ type UnknownSubscriptionError struct {
 
 // Error implements the standard error interface.
 func (e *UnknownSubscriptionError) Error() string {
+	if e == nil {
+		return "<nil>"
+	}
 	return fmt.Sprintf("ahp: no such subscription: %s", e.URI)
 }
 
@@ -104,8 +118,10 @@ func (e *UnknownSubscriptionError) Error() string {
 // ctxErr converts a context cancellation into ErrShutdown when the
 // context expired while waiting on the client's background driver.
 func ctxErr(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 	}
 	return ErrShutdown
 }
