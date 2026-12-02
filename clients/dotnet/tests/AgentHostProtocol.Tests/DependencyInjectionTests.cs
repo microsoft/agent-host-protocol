@@ -54,4 +54,48 @@ public sealed class DependencyInjectionTests
 
         Assert.Same(custom, sp.GetRequiredService<IClientIdStore>());
     }
+
+    [Fact]
+    public void AddAgentHostProtocol_AndClientFactory_RejectNullArguments()
+    {
+        Assert.Throws<ArgumentNullException>(() =>
+            AhpServiceCollectionExtensions.AddAgentHostProtocol(null!));
+
+        var services = new ServiceCollection();
+        services.AddAgentHostProtocol();
+        using var sp = services.BuildServiceProvider();
+        var factory = sp.GetRequiredService<IAhpClientFactory>();
+
+        Assert.Throws<ArgumentNullException>(() => factory.Connect(null!));
+    }
+
+    [Fact]
+    public async Task IMultiHostClient_ResolvesToSameSingletonAsMultiHostClient()
+    {
+        var services = new ServiceCollection();
+        services.AddAgentHostProtocol();
+        await using var sp = services.BuildServiceProvider();
+
+        var concrete = sp.GetRequiredService<MultiHostClient>();
+        var iface = sp.GetRequiredService<IMultiHostClient>();
+
+        Assert.Same(concrete, iface);
+    }
+
+    [Fact]
+    public async Task AddAgentHostProtocol_PreservesPreRegisteredSerializer_AndLayersMultipleConfigCalls()
+    {
+        var customSerializer = new SystemTextJsonAhpSerializer();
+        var services = new ServiceCollection();
+        services.AddSingleton<IAhpSerializer>(customSerializer);
+        services.AddAgentHostProtocol(cfg => cfg.DefaultRequestTimeout = TimeSpan.FromSeconds(11));
+        services.AddAgentHostProtocol(cfg => cfg.SubscriptionBufferCapacity = 32);
+        await using var sp = services.BuildServiceProvider();
+
+        Assert.Same(customSerializer, sp.GetRequiredService<IAhpSerializer>());
+        var cfg = sp.GetRequiredService<IOptions<ClientConfig>>().Value;
+        Assert.Equal(TimeSpan.FromSeconds(11), cfg.DefaultRequestTimeout);
+        Assert.Equal(32, cfg.SubscriptionBufferCapacity);
+        Assert.Equal(AhpTelemetry.Name, AhpServiceCollectionExtensions.TelemetrySourceName);
+    }
 }
