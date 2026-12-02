@@ -11,7 +11,7 @@
  * producing stale or empty output.
  */
 
-import { Node, Project, SyntaxKind } from 'ts-morph';
+import { Node, Project } from 'ts-morph';
 
 /** Parsed values from `types/version/registry.ts`. */
 export interface ProtocolVersions {
@@ -66,52 +66,63 @@ export function readProtocolVersions(project: Project): ProtocolVersions {
   return { current, supported };
 }
 
+/** Unwraps parentheses, `as` assertions, and `satisfies` expressions. */
+function unwrapExpression(node: Node): Node {
+  let current: Node = node;
+  for (;;) {
+    if (Node.isParenthesizedExpression(current)) {
+      current = current.getExpression();
+    } else if (Node.isAsExpression(current) || Node.isSatisfiesExpression(current)) {
+      current = current.getExpression();
+    } else {
+      return current;
+    }
+  }
+}
+
 /** Extracts the literal string from a `'x'` / `"x"` initializer. */
 function stringLiteralValue(init: Node | undefined): string | undefined {
   if (!init) return undefined;
-  if (Node.isStringLiteral(init) || Node.isNoSubstitutionTemplateLiteral(init)) {
-    return init.getLiteralValue();
+  const unwrapped = unwrapExpression(init);
+  if (Node.isStringLiteral(unwrapped) || Node.isNoSubstitutionTemplateLiteral(unwrapped)) {
+    return unwrapped.getLiteralValue();
   }
   return undefined;
 }
 
 /**
- * Extracts string-literal elements from an array initializer, unwrapping
- * `Object.freeze([...])` and `[...] as const` shapes since both are
- * common ways to declare a readonly array in TypeScript.
+ * Extracts string-literal elements from an array initializer, unwrapping any
+ * nesting of `Object.freeze(...)`, `as const`, `satisfies`, and parentheses.
  */
 function stringArrayValues(init: Node | undefined): string[] | undefined {
   if (!init) return undefined;
 
   let arr: Node = init;
-
-  // Object.freeze([...]) → unwrap to the array argument.
-  if (Node.isCallExpression(arr)) {
-    const callee = arr.getExpression().getText();
-    if (callee === 'Object.freeze') {
-      const [first] = arr.getArguments();
-      if (first) arr = first;
+  for (;;) {
+    const unwrapped = unwrapExpression(arr);
+    if (unwrapped !== arr) {
+      arr = unwrapped;
+      continue;
     }
-  }
-
-  // `[...] as const` → unwrap to the inner expression.
-  if (Node.isAsExpression(arr)) {
-    arr = arr.getExpression();
+    if (Node.isCallExpression(arr) && arr.getExpression().getText() === 'Object.freeze') {
+      const [first] = arr.getArguments();
+      if (first) {
+        arr = first;
+        continue;
+      }
+    }
+    break;
   }
 
   if (!Node.isArrayLiteralExpression(arr)) return undefined;
 
   const values: string[] = [];
   for (const el of arr.getElements()) {
-    if (
-      el.getKind() === SyntaxKind.StringLiteral ||
-      el.getKind() === SyntaxKind.NoSubstitutionTemplateLiteral
-    ) {
-      // Cast is safe: kind check above guarantees the literal-value method exists.
-      values.push((el as unknown as { getLiteralValue(): string }).getLiteralValue());
-    } else {
+    const value = stringLiteralValue(el);
+    if (value === undefined || value.length === 0) {
       return undefined;
     }
+    values.push(value);
   }
   return values;
 }
