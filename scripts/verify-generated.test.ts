@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { verifyGeneratedHolders, type GeneratedHolder } from './verify-generated.js';
+import { verifyGeneratedHolders, type GeneratedHolder } from './verify-generated-lib.js';
 
 function withTempRoot(fn: (root: string) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ahp-verify-generated-'));
