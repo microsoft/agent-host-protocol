@@ -35,8 +35,58 @@ pub struct MultiHostClient {
     inner: Arc<MultiInner>,
 }
 
+struct HostRegistry {
+    entries: HashMap<HostId, HostHandleTx>,
+    /// Registration order of currently installed hosts. Used so `hosts()`,
+    /// `aggregated_agents()`, and equal-timestamp tie-breaking in
+    /// `aggregated_sessions()` are deterministic rather than HashMap-seeded.
+    order: Vec<HostId>,
+}
+
+impl HostRegistry {
+    fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: Vec::new(),
+        }
+    }
+
+    fn contains_key(&self, id: &HostId) -> bool {
+        self.entries.contains_key(id)
+    }
+
+    fn get(&self, id: &HostId) -> Option<&HostHandleTx> {
+        self.entries.get(id)
+    }
+
+    fn insert(&mut self, id: HostId, tx: HostHandleTx) {
+        if !self.entries.contains_key(&id) {
+            self.order.push(id.clone());
+        }
+        self.entries.insert(id, tx);
+    }
+
+    fn remove(&mut self, id: &HostId) -> Option<HostHandleTx> {
+        let removed = self.entries.remove(id);
+        if removed.is_some() {
+            self.order.retain(|existing| existing != id);
+        }
+        removed
+    }
+
+    fn ordered_shareds(&self) -> Vec<(HostId, Arc<super::types::HostShared>)> {
+        let mut out = Vec::with_capacity(self.order.len());
+        for id in &self.order {
+            if let Some(entry) = self.entries.get(id) {
+                out.push((id.clone(), entry.shared.clone()));
+            }
+        }
+        out
+    }
+}
+
 struct MultiInner {
-    hosts: RwLock<HashMap<HostId, HostHandleTx>>,
+    hosts: RwLock<HostRegistry>,
     /// Host ids that are currently mid-`add_host` (between the
     /// duplicate check and the supervisor spawn). Used to keep
     /// concurrent `add_host` calls for the same id from both slipping
@@ -74,7 +124,7 @@ impl MultiHostClient {
         let (host_events, _) = broadcast::channel(DEFAULT_EVENT_BUFFER);
         Self {
             inner: Arc::new(MultiInner {
-                hosts: RwLock::new(HashMap::new()),
+                hosts: RwLock::new(HostRegistry::new()),
                 pending_host_ids: StdMutex::new(HashSet::new()),
                 fan_out,
                 host_events,
@@ -287,14 +337,7 @@ impl MultiHostClient {
     pub async fn reconnect_all_unavailable(&self) -> HashMap<HostId, HostError> {
         // Snapshot the registry first so the actual reconnect requests
         // run without holding the registry lock.
-        let snapshots: Vec<(HostId, Arc<super::types::HostShared>)> = {
-            let hosts = self.inner.hosts.read().await;
-            let mut out = Vec::with_capacity(hosts.len());
-            for (id, entry) in hosts.iter() {
-                out.push((id.clone(), entry.shared.clone()));
-            }
-            out
-        };
+        let snapshots = self.inner.hosts.read().await.ordered_shareds();
 
         let mut targets: Vec<HostId> = Vec::new();
         for (id, shared) in snapshots {
@@ -367,21 +410,14 @@ impl MultiHostClient {
         Some(snapshot)
     }
 
-    /// Snapshot every registered host. Order is unspecified.
+    /// Snapshot every registered host, in registration order.
     ///
     /// Reads from per-host shared state directly; safe to call even if
     /// some hosts' supervisors are mid-`connect_once`.
     pub async fn hosts(&self) -> Vec<HostHandle> {
-        let shareds: Vec<_> = self
-            .inner
-            .hosts
-            .read()
-            .await
-            .values()
-            .map(|e| e.shared.clone())
-            .collect();
+        let shareds = self.inner.hosts.read().await.ordered_shareds();
         let mut out = Vec::with_capacity(shareds.len());
-        for shared in shareds {
+        for (_, shared) in shareds {
             out.push(shared.lock().await.snapshot());
         }
         out
@@ -404,6 +440,9 @@ impl MultiHostClient {
             .get(id)
             .map(|e| e.shared.clone())?;
         let state = shared.lock().await;
+        if state.shut_down {
+            return None;
+        }
         let client = state.current_client.clone()?;
         Some(HostClientHandle {
             host_id: id.clone(),
@@ -461,9 +500,18 @@ impl MultiHostClient {
     /// sorted by `summary.modified_at` descending. Includes both the
     /// host id and label so consumers can render a unified inbox
     /// without losing host attribution.
+    ///
+    /// Tie-breaking for equal `modified_at` timestamps is deterministic:
+    /// host registration order, then `summary.resource` ascending.
     pub async fn aggregated_sessions(&self) -> Vec<HostedSessionSummary> {
+        let handles = self.hosts().await;
+        let order_index: HashMap<HostId, usize> = handles
+            .iter()
+            .enumerate()
+            .map(|(idx, h)| (h.id.clone(), idx))
+            .collect();
         let mut out = Vec::new();
-        for handle in self.hosts().await {
+        for handle in handles {
             for summary in handle.session_summaries.iter().cloned() {
                 out.push(HostedSessionSummary {
                     host_id: handle.id.clone(),
@@ -472,10 +520,17 @@ impl MultiHostClient {
                 });
             }
         }
-        // Sort by `modified_at` descending. `sort_by_key` requires a
-        // total order on the key, which `Reverse` provides while
-        // preserving the insertion order for equal keys.
-        out.sort_by_key(|item| std::cmp::Reverse(item.summary.modified_at.clone()));
+        out.sort_by(|lhs, rhs| {
+            rhs.summary
+                .modified_at
+                .cmp(&lhs.summary.modified_at)
+                .then_with(|| {
+                    let li = order_index.get(&lhs.host_id).copied().unwrap_or(usize::MAX);
+                    let ri = order_index.get(&rhs.host_id).copied().unwrap_or(usize::MAX);
+                    li.cmp(&ri)
+                })
+                .then_with(|| lhs.summary.resource.cmp(&rhs.summary.resource))
+        });
         out
     }
 
@@ -635,5 +690,173 @@ impl HostState {
     /// Convenience: is the host in a terminal failure state?
     pub fn is_failed(&self) -> bool {
         matches!(self, HostState::Failed { .. })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::hosts::ReconnectPolicy;
+    use crate::transport::BoxedTransport;
+    use crate::{Transport, TransportError, TransportMessage};
+    use ahp_types::state::{AgentInfo, SessionSummary};
+    use std::future::Future;
+    use std::pin::Pin;
+
+    struct IdleTransport;
+
+    impl Transport for IdleTransport {
+        async fn send(&mut self, _msg: TransportMessage) -> Result<(), TransportError> {
+            Err(TransportError::Closed)
+        }
+
+        async fn recv(&mut self) -> Result<Option<TransportMessage>, TransportError> {
+            Ok(None)
+        }
+    }
+
+    fn disabled_config(id: &str) -> HostConfig {
+        HostConfig::new(id, id, |_| {
+            Box::pin(async { Ok(BoxedTransport::new(IdleTransport)) })
+                as Pin<Box<dyn Future<Output = Result<BoxedTransport, TransportError>> + Send>>
+        })
+        .with_reconnect_policy(ReconnectPolicy::disabled())
+    }
+
+    fn make_agent(provider: &str, name: &str) -> AgentInfo {
+        AgentInfo {
+            provider: provider.into(),
+            display_name: name.into(),
+            description: String::new(),
+            models: vec![],
+            protected_resources: None,
+            customizations: None,
+            capabilities: None,
+        }
+    }
+
+    fn make_summary(resource: &str, modified_at: &str) -> SessionSummary {
+        SessionSummary {
+            resource: resource.into(),
+            provider: "copilot".into(),
+            title: resource.into(),
+            status: 0,
+            activity: None,
+            origin: None,
+            created_at: "2026-01-01T00:00:00.000Z".into(),
+            modified_at: modified_at.into(),
+            project: None,
+            working_directories: None,
+            changes: None,
+            annotations: None,
+            meta: None,
+            chats: None,
+            default_chat: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn hosts_and_aggregated_views_follow_registration_order() {
+        let multi = MultiHostClient::new();
+        let ids = ["zeta", "alpha", "mid", "beta", "omega", "delta"];
+        for id in ids {
+            multi.add_host(disabled_config(id)).await.unwrap();
+        }
+
+        // Seed each host with one agent and one session sharing the exact same modified_at.
+        for id in ids {
+            let host_id = HostId::new(id);
+            let shared = multi
+                .inner
+                .hosts
+                .read()
+                .await
+                .get(&host_id)
+                .unwrap()
+                .shared
+                .clone();
+            let mut state = shared.lock().await;
+            state.root_state.agents.push(make_agent(id, id));
+            state.session_summaries.insert(
+                format!("ahp-session:/{id}"),
+                make_summary(&format!("ahp-session:/{id}"), "2026-06-01T00:00:00.000Z"),
+            );
+        }
+
+        let host_ids: Vec<String> = multi
+            .hosts()
+            .await
+            .into_iter()
+            .map(|h| h.id.as_str().to_owned())
+            .collect();
+        assert_eq!(host_ids, ids);
+
+        let agent_hosts: Vec<String> = multi
+            .aggregated_agents()
+            .await
+            .into_iter()
+            .map(|a| a.host_id.as_str().to_owned())
+            .collect();
+        assert_eq!(agent_hosts, ids);
+
+        let session_hosts: Vec<String> = multi
+            .aggregated_sessions()
+            .await
+            .into_iter()
+            .map(|s| s.host_id.as_str().to_owned())
+            .collect();
+        assert_eq!(session_hosts, ids);
+
+        // Removing and re-adding a host moves it to the end of the registration order.
+        multi.remove_host(&HostId::new("alpha")).await.unwrap();
+        multi.add_host(disabled_config("alpha")).await.unwrap();
+        let updated_ids: Vec<String> = multi
+            .hosts()
+            .await
+            .into_iter()
+            .map(|h| h.id.as_str().to_owned())
+            .collect();
+        assert_eq!(
+            updated_ids,
+            vec!["zeta", "mid", "beta", "omega", "delta", "alpha"]
+        );
+
+        for id in updated_ids {
+            multi.remove_host(&HostId::new(id)).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn client_returns_none_when_host_is_marked_shut_down() {
+        let multi = MultiHostClient::new();
+        let host_id = HostId::new("shutting-down");
+        multi
+            .add_host(disabled_config("shutting-down"))
+            .await
+            .unwrap();
+
+        let shared = multi
+            .inner
+            .hosts
+            .read()
+            .await
+            .get(&host_id)
+            .unwrap()
+            .shared
+            .clone();
+        let dummy_client = crate::Client::connect(IdleTransport, crate::ClientConfig::default())
+            .await
+            .unwrap();
+        {
+            let mut state = shared.lock().await;
+            state.current_client = Some(dummy_client.clone());
+            state.shut_down = true;
+        }
+
+        assert!(multi.client(&host_id).await.is_none());
+
+        dummy_client.shutdown().await;
+        multi.remove_host(&host_id).await.unwrap();
     }
 }

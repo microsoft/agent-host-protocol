@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Preserve deterministic host registration order in Rust `MultiHostClient` (`hosts()`, `aggregated_agents()`, and equal-timestamp tie-breaking in `aggregated_sessions()`) and avoid vending a `HostClientHandle` from `client()` once a host is marked `shut_down`.",
+  "targets": ["rust"]
+}
