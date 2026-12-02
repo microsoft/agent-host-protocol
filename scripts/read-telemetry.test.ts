@@ -173,3 +173,85 @@ test('throws when an enum member is not string-valued', () => {
     /TelemetrySpan\.Request is not a string-valued enum member/,
   );
 });
+
+test('unwraps Object.freeze, as const, and satisfies wrappers on source and units', () => {
+  const wrapped = FIXTURE
+    .replace(
+      "export const TELEMETRY_SOURCE = 'Fixture.Scope';",
+      "export const TELEMETRY_SOURCE = ('Fixture.Scope' as const) satisfies string;",
+    )
+    .replace(
+      "export const TELEMETRY_METRIC_UNITS: Record<TelemetryMetric, string> = {\n  [TelemetryMetric.MessagesSent]: '{message}',\n  [TelemetryMetric.RequestDuration]: 'ms',\n};",
+      "export const TELEMETRY_METRIC_UNITS = Object.freeze({\n  [TelemetryMetric.MessagesSent]: '{message}' as const,\n  [TelemetryMetric.RequestDuration]: 'ms' satisfies string,\n} as const satisfies Record<TelemetryMetric, string>);",
+    );
+  const data = readTelemetry(fixtureProject(wrapped));
+  assert.equal(data.source.value, 'Fixture.Scope');
+  assert.deepEqual(
+    data.metrics.map((m) => [m.id, m.unit]),
+    [['MessagesSent', '{message}'], ['RequestDuration', 'ms']],
+  );
+});
+
+test('throws when multiple telemetry registry files exist in the project', () => {
+  const project = fixtureProject(FIXTURE);
+  project.createSourceFile('clients/dotnet/codegen/telemetry/registry.ts', FIXTURE);
+  assert.throws(
+    () => readTelemetry(project),
+    /found multiple \*\*\/telemetry\/registry\.ts source files/,
+  );
+});
+
+test('throws when TELEMETRY_METRIC_UNITS has wrong enum qualifier, spread, non-literal unit, or duplicate metric', () => {
+  const wrongEnum = FIXTURE.replace(
+    "[TelemetryMetric.MessagesSent]: '{message}',",
+    "[OtherEnum.MessagesSent]: '{message}',",
+  );
+  assert.throws(
+    () => readTelemetry(fixtureProject(wrongEnum)),
+    /TELEMETRY_METRIC_UNITS key must be \[TelemetryMetric\.<Member>\]/,
+  );
+
+  const withSpread = FIXTURE.replace(
+    "[TelemetryMetric.RequestDuration]: 'ms',",
+    "[TelemetryMetric.RequestDuration]: 'ms',\n  ...extraUnits,",
+  );
+  assert.throws(
+    () => readTelemetry(fixtureProject(withSpread)),
+    /unsupported entry in TELEMETRY_METRIC_UNITS/,
+  );
+
+  const nonLiteralUnit = FIXTURE.replace(
+    "[TelemetryMetric.RequestDuration]: 'ms',",
+    '[TelemetryMetric.RequestDuration]: MS_UNIT,',
+  );
+  assert.throws(
+    () => readTelemetry(fixtureProject(nonLiteralUnit)),
+    /unit for TelemetryMetric\.RequestDuration is not a string literal/,
+  );
+
+  const duplicateUnit = FIXTURE.replace(
+    "[TelemetryMetric.RequestDuration]: 'ms',",
+    "[TelemetryMetric.RequestDuration]: 'ms',\n  [TelemetryMetric.MessagesSent]: '{count}',",
+  );
+  assert.throws(
+    () => readTelemetry(fixtureProject(duplicateUnit)),
+    /duplicate unit for metric ahp\.client\.messages\.sent/,
+  );
+});
+
+test('throws on blank TELEMETRY_SOURCE and duplicate wire values within an enum', () => {
+  const blankSource = FIXTURE.replace("'Fixture.Scope'", "'   '");
+  assert.throws(
+    () => readTelemetry(fixtureProject(blankSource)),
+    /TELEMETRY_SOURCE must not be empty/,
+  );
+
+  const duplicateWireValue = FIXTURE.replace(
+    "  Request = 'ahp.request',",
+    "  Request = 'ahp.request',\n  Duplicate = 'ahp.request',",
+  );
+  assert.throws(
+    () => readTelemetry(fixtureProject(duplicateWireValue)),
+    /duplicate wire value "ahp\.request" in TelemetrySpan/,
+  );
+});
