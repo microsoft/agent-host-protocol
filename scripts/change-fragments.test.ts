@@ -356,15 +356,13 @@ describe('change fragments', () => {
     );
   });
 
-  it('preserves an existing release section when fragments only target other artifacts', () => {
+  it('preserves existing release notes while re-dating the heading when fragments only target other artifacts', () => {
     const existing = [
       '# Changelog',
       '',
       '## [Unreleased]',
       '',
-      '## [0.6.0] — 2026-07-10',
-      '',
-      'Implements AHP 0.6.0.',
+      '## [0.6.0] — Unreleased',
       '',
       '### Added',
       '',
@@ -385,7 +383,66 @@ describe('change fragments', () => {
 
     assert.equal(
       applyReleaseToChangelog(existing, 'typescript', '0.6.0', '2026-07-11', rustOnly),
-      existing,
+      [
+        '# Changelog',
+        '',
+        '## [Unreleased]',
+        '',
+        '## [0.6.0] — 2026-07-11',
+        '',
+        'Implements AHP 0.6.0.',
+        '',
+        '### Added',
+        '',
+        '- Existing TypeScript release note.',
+        '',
+      ].join('\n'),
+    );
+  });
+
+  it('re-dates a spec Unreleased placeholder when fragments only target clients', () => {
+    const existing = [
+      '# Changelog',
+      '',
+      '## [Unreleased]',
+      '',
+      '## [1.2.0] — Unreleased',
+      '',
+      'Spec version: `1.2.0`',
+      '',
+      '## [1.1.0] — 2026-11-01',
+      '',
+      'Spec version: `1.1.0`',
+      '',
+    ].join('\n');
+
+    const rustOnly: ChangeFragment[] = [
+      {
+        filePath: 'docs/.changes/rust-only.json',
+        type: 'fixed',
+        message: 'Rust-only fix.',
+        details: [],
+        targets: ['rust'],
+        issues: [],
+      },
+    ];
+
+    assert.equal(
+      applyReleaseToChangelog(existing, 'spec', '1.2.0', '2026-12-02', rustOnly),
+      [
+        '# Changelog',
+        '',
+        '## [Unreleased]',
+        '',
+        '## [1.2.0] — 2026-12-02',
+        '',
+        'Spec version: `1.2.0`',
+        '',
+        '## [1.1.0] — 2026-11-01',
+        '',
+        'Spec version: `1.1.0`',
+        '',
+      ].join('\n'),
     );
   });
 

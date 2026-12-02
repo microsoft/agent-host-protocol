@@ -52,12 +52,12 @@ export interface UnlinkedIssueMatch {
   readonly reference: string;
 }
 
-interface FenceState {
+export interface FenceState {
   readonly char: string;
   readonly length: number;
 }
 
-function nextFenceState(
+export function nextFenceState(
   line: string,
   openFence: FenceState | undefined,
 ): { readonly fence: FenceState | undefined; readonly isFenceLine: boolean } {
@@ -442,6 +442,22 @@ function releaseSectionBody(target: ChangelogTarget, version: string, fragments:
   return body;
 }
 
+function preserveExistingReleaseBody(
+  target: ChangelogTarget,
+  version: string,
+  existingBody: readonly string[],
+): string[] {
+  const intro = releaseIntroForTarget(target, version);
+  const firstContent = existingBody.findIndex((line) => line.trim().length > 0);
+  if (firstContent < 0) {
+    return ['', intro, ''];
+  }
+  if (existingBody.some((line) => line.trim() === intro)) {
+    return existingBody.slice();
+  }
+  return ['', intro, '', ...existingBody.slice(firstContent)];
+}
+
 export function applyReleaseToChangelog(
   markdown: string,
   target: ChangelogTarget,
@@ -451,15 +467,15 @@ export function applyReleaseToChangelog(
 ): string {
   const parsed = parseMarkdownSections(markdown);
   const releaseHeading = `## [${version}] — ${date}`;
-  const matchingFragments = fragments.filter((fragment) => fragment.targets.includes(target));
-  const releaseBody = releaseSectionBody(target, version, matchingFragments);
+  const hasMatchingFragments = fragments.some((fragment) => fragment.targets.includes(target));
+  const releaseBody = releaseSectionBody(target, version, fragments);
   const existingRelease = parsed.sections.findIndex((section) => section.heading.startsWith(`## [${version}]`));
   if (existingRelease >= 0) {
-    if (matchingFragments.length === 0) {
-      return `${markdown.replace(/\r\n/g, '\n').trimEnd()}\n`;
-    }
     const next = parsed.sections.slice();
-    next[existingRelease] = { heading: releaseHeading, body: releaseBody };
+    const body = hasMatchingFragments
+      ? releaseBody
+      : preserveExistingReleaseBody(target, version, parsed.sections[existingRelease].body);
+    next[existingRelease] = { heading: releaseHeading, body };
     return renderMarkdownSections(parsed.preamble, next);
   }
 
