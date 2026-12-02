@@ -483,3 +483,64 @@ test('close waits for in-flight lease disposal and failure cleanup unsubscribes'
     `unsubscribe:${URI}`,
   ]);
 });
+
+test('close waits for pending subscribe to finish closing its late subscription source', async () => {
+  let releaseSubscribe!: () => void;
+  const subscribeGate = new Promise<void>(resolve => {
+    releaseSubscribe = resolve;
+  });
+  let releaseSourceClose!: () => void;
+  const sourceCloseGate = new Promise<void>(resolve => {
+    releaseSourceClose = resolve;
+  });
+
+  const events: string[] = [];
+
+  const fakeClient = {
+    async subscribe() {
+      await subscribeGate;
+      const subscription = {
+        uri: URI,
+        async next() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        async return() {
+          return { value: undefined as unknown as SubscriptionEvent, done: true as const };
+        },
+        [Symbol.asyncIterator]() {
+          return this;
+        },
+        async close() {
+          await sourceCloseGate;
+          events.push('source-closed');
+        },
+      };
+      return { result: result(), subscription };
+    },
+    async unsubscribe() {
+      events.push('unsubscribe');
+    },
+  } as unknown as AhpClient;
+
+  const manager = new ManagedSubscriptionManager(fakeClient);
+  const lease = manager.acquire(URI, 'Window');
+
+  let closeResolved = false;
+  const closing = manager.close().then(() => {
+    closeResolved = true;
+    events.push('close-resolved');
+  });
+
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(events, ['unsubscribe']);
+  assert.equal(closeResolved, false, 'close() must wait for pending subscribe()');
+
+  releaseSubscribe();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(closeResolved, false, 'close() must wait for late subscription.close()');
+
+  releaseSourceClose();
+  await closing;
+  await assert.rejects(lease.subscription.ready, /closed/);
+  assert.deepEqual(events, ['unsubscribe', 'source-closed', 'close-resolved']);
+});

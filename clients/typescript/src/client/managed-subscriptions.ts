@@ -206,7 +206,7 @@ export class ManagedSubscriptionManager {
 
     const lease = this.createLease<TState, TEvent>(entry, owner);
     if (entry.holders.size === 1) {
-      void this.start(entry, options);
+      void this.trackDisposal(this.start(entry, options));
     }
     return lease;
   }

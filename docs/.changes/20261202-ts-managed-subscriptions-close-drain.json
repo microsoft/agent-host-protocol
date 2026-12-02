@@ -1,5 +1,5 @@
 {
   "type": "fixed",
-  "message": "Share the teardown promise across concurrent `ManagedSubscriptionManager.close()` calls and wait for in-flight lease-disposal and failure-cleanup unsubscribes before `close()` resolves.",
+  "message": "Share the teardown promise across concurrent `ManagedSubscriptionManager.close()` calls and wait for in-flight `subscribe()` cleanup, lease disposals, and failure-cleanup unsubscribes before `close()` resolves.",
   "targets": ["typescript"]
 }
