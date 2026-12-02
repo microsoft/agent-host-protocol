@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Guard nil map assignment when `marshalWithExtra` receives a value that marshals to JSON `null` and avoid unnecessary re-marshaling when `extra` only contains known keys in Go `ahptypes`.",
+  "targets": ["go"]
+}

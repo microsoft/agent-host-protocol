@@ -30,13 +30,26 @@ func marshalWithExtra(value any, extra map[string]json.RawMessage, keys ...strin
 	if err != nil || len(extra) == 0 {
 		return data, err
 	}
+	hasUnknown := false
+	for key := range extra {
+		if !slices.Contains(keys, key) {
+			hasUnknown = true
+			break
+		}
+	}
+	if !hasUnknown {
+		return data, nil
+	}
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(data, &object); err != nil {
 		return nil, err
 	}
-	for key, value := range extra {
+	if object == nil {
+		return data, nil
+	}
+	for key, val := range extra {
 		if !slices.Contains(keys, key) {
-			object[key] = value
+			object[key] = val
 		}
 	}
 	return json.Marshal(object)
