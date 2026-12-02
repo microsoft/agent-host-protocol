@@ -1,0 +1,5 @@
+{
+  "type": "added",
+  "message": "Implement value equality (`IEquatable<StringOrMarkdown>`, `Equals`, `GetHashCode`, `==`, `!=`) and `ToString()` on .NET `StringOrMarkdown`.",
+  "targets": ["dotnet"]
+}

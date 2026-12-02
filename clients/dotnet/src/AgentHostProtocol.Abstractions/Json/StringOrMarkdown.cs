@@ -14,7 +14,7 @@ namespace Microsoft.AgentHostProtocol;
 /// value encodes as the empty string <c>""</c>.
 /// </summary>
 [JsonConverter(typeof(StringOrMarkdownConverter))]
-public sealed class StringOrMarkdown
+public sealed class StringOrMarkdown : IEquatable<StringOrMarkdown>
 {
     /// <summary>
     /// Non-null iff the value was decoded from the <c>{ "markdown": "..." }</c>
@@ -49,6 +49,36 @@ public sealed class StringOrMarkdown
     /// decoded from. Returns the empty string for the empty value.
     /// </summary>
     public string AsText() => Plain ?? Markdown ?? string.Empty;
+
+    /// <inheritdoc />
+    public bool Equals(StringOrMarkdown? other) =>
+        other is not null
+        && string.Equals(Plain, other.Plain, StringComparison.Ordinal)
+        && string.Equals(Markdown, other.Markdown, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is StringOrMarkdown other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode()
+    {
+        unchecked
+        {
+            int hash = 17;
+            hash = (hash * 31) + (Plain is null ? 0 : StringComparer.Ordinal.GetHashCode(Plain));
+            hash = (hash * 31) + (Markdown is null ? 1 : StringComparer.Ordinal.GetHashCode(Markdown) + 2);
+            return hash;
+        }
+    }
+
+    /// <inheritdoc />
+    public override string ToString() => AsText();
+
+    /// <summary>Returns <see langword="true"/> when both values have the same wire form and ordinal text.</summary>
+    public static bool operator ==(StringOrMarkdown? left, StringOrMarkdown? right) => Equals(left, right);
+
+    /// <summary>Returns <see langword="true"/> when the values differ in wire form or ordinal text.</summary>
+    public static bool operator !=(StringOrMarkdown? left, StringOrMarkdown? right) => !Equals(left, right);
 }
 
 /// <summary>System.Text.Json converter for <see cref="StringOrMarkdown"/>.</summary>
