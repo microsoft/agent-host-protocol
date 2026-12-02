@@ -17,13 +17,27 @@ public enum ReconnectBackoff: Sendable, Equatable {
         case .immediate:
             return .zero
         case .constant(let delay):
-            return delay
+            return delay > .zero ? delay : .zero
         case .exponential(let initial, let max, let multiplier):
+            guard initial > .zero, max > .zero else {
+                return .zero
+            }
+            if initial >= max {
+                return max
+            }
             let attempt = Swift.max(attempt, 1)
-            let mult = Swift.max(multiplier, 1.0)
+            if attempt == 1 {
+                return initial
+            }
+            let mult = multiplier.isNaN ? 1.0 : Swift.max(multiplier, 1.0)
+            if mult == 1.0 {
+                return initial
+            }
+            if !mult.isFinite {
+                return max
+            }
             let scaled = initial.seconds * pow(mult, Double(attempt - 1))
-            let bounded = Swift.min(scaled, max.seconds)
-            return .seconds(bounded)
+            return Duration.clampedSeconds(scaled, max: max)
         }
     }
 }
@@ -97,14 +111,14 @@ public struct ReconnectPolicy: Sendable, Equatable {
     /// real random sample.
     public func delay(forAttempt attempt: Int, sample: Double) -> Duration {
         let base = backoff.delay(forAttempt: attempt)
-        if jitter <= 0.0 || base == .zero {
-            return base
+        guard base > .zero, !jitter.isNaN, jitter > 0.0 else {
+            return base > .zero ? base : .zero
         }
         let bounded = max(0.0, min(jitter, 1.0))
-        let s = max(0.0, min(sample, 1.0))
+        let s = sample.isNaN ? 0.5 : max(0.0, min(sample, 1.0))
         // Map [0,1] -> [-jitter, +jitter]
-        let factor = 1.0 + (s * 2.0 - 1.0) * bounded
-        return .seconds(base.seconds * max(0.0, factor))
+        let factor = max(0.0, 1.0 + (s * 2.0 - 1.0) * bounded)
+        return Duration.clampedSeconds(base.seconds * factor, max: Duration.maxRepresentable)
     }
 
     /// Whether `attempt` exceeds `maxAttempts`.
@@ -117,10 +131,29 @@ public struct ReconnectPolicy: Sendable, Equatable {
 // MARK: - Duration helpers
 
 extension Duration {
+    fileprivate static let maxRepresentable = Duration(
+        secondsComponent: Int64.max,
+        attosecondsComponent: 0
+    )
+
     /// Convert to seconds as a Double for arithmetic. Internal helper —
     /// fractional jitter math is the only place that needs this.
     fileprivate var seconds: Double {
         let comps = components
         return Double(comps.seconds) + Double(comps.attoseconds) / 1e18
+    }
+
+    /// Convert a floating-point second count to `Duration`, clamped to `[.zero, limit]`,
+    /// avoiding `Duration.seconds(_:)` traps on `NaN`, infinity, or `>= Double(Int64.max)`.
+    fileprivate static func clampedSeconds(_ seconds: Double, max limit: Duration) -> Duration {
+        guard limit > .zero else { return .zero }
+        if seconds.isNaN || seconds <= 0.0 {
+            return .zero
+        }
+        if !seconds.isFinite || seconds >= Double(Int64.max) || seconds >= limit.seconds {
+            return limit
+        }
+        let result = Duration.seconds(seconds)
+        return result > limit ? limit : result
     }
 }

@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Prevent Duration.seconds(_:) overflow/NaN traps, zero-initial jump on high attempts, and NaN jitter/sample bias in Swift ReconnectPolicy.",
+  "targets": [
+    "swift"
+  ]
+}
