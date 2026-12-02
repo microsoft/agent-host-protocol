@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Reject arrays and inherited prototype properties in TypeScript `isCanvasState` so only plain own-property canvas snapshots match.",
+  "targets": ["typescript"]
+}

@@ -6,16 +6,29 @@
 import type { Snapshot } from '../types/common/state.js';
 import type { CanvasState } from '../types/channels-canvas/state.js';
 
+function hasOwnString(obj: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key) && typeof obj[key] === 'string';
+}
+
+function hasOptionalOwnString(obj: Record<string, unknown>, key: string): boolean {
+  if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+    return true;
+  }
+  const value = obj[key];
+  return value === undefined || typeof value === 'string';
+}
+
 /** Identifies the canvas variant of an untagged snapshot state. */
 export function isCanvasState(state: Snapshot['state']): state is CanvasState {
-  if (typeof state !== 'object' || state === null
-    || !('instanceId' in state) || typeof state.instanceId !== 'string'
-    || !('extensionId' in state) || typeof state.extensionId !== 'string'
-    || !('canvasId' in state) || typeof state.canvasId !== 'string') {
+  if (typeof state !== 'object' || state === null || Array.isArray(state)) {
     return false;
   }
-  return (state.extensionName === undefined || typeof state.extensionName === 'string')
-    && (state.title === undefined || typeof state.title === 'string')
-    && (state.status === undefined || typeof state.status === 'string')
-    && (state.uri === undefined || typeof state.uri === 'string');
+  const record = state as Record<string, unknown>;
+  return hasOwnString(record, 'instanceId')
+    && hasOwnString(record, 'extensionId')
+    && hasOwnString(record, 'canvasId')
+    && hasOptionalOwnString(record, 'extensionName')
+    && hasOptionalOwnString(record, 'title')
+    && hasOptionalOwnString(record, 'status')
+    && hasOptionalOwnString(record, 'uri');
 }
