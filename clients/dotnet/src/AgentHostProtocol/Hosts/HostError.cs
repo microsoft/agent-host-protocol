@@ -27,8 +27,10 @@ public abstract class HostException : Exception
     public HostId HostId { get; }
 
     /// <summary>Creates a host exception for <paramref name="hostId"/>.</summary>
-    protected HostException(HostId hostId, string message) : base(message)
+    protected HostException(HostId hostId, string message)
+        : base(message ?? throw new ArgumentNullException(nameof(message)))
     {
+        Guard.ThrowIfNull(hostId, nameof(hostId));
         HostId = hostId;
     }
 }
@@ -42,7 +44,7 @@ public sealed class DuplicateHostException : HostException
 {
     /// <summary>Creates a duplicate-host exception.</summary>
     public DuplicateHostException(HostId hostId)
-        : base(hostId, $"hosts: host {hostId} is already registered; remove it first") { }
+        : base(hostId ?? throw new ArgumentNullException(nameof(hostId)), $"hosts: host {hostId} is already registered; remove it first") { }
 }
 
 /// <summary>
@@ -53,7 +55,7 @@ public sealed class UnknownHostException : HostException
 {
     /// <summary>Creates an unknown-host exception.</summary>
     public UnknownHostException(HostId hostId)
-        : base(hostId, $"hosts: no host registered with id {hostId}") { }
+        : base(hostId ?? throw new ArgumentNullException(nameof(hostId)), $"hosts: no host registered with id {hostId}") { }
 }
 
 /// <summary>
@@ -66,7 +68,7 @@ public sealed class HostNotConnectedException : HostException
 {
     /// <summary>Creates a host-not-connected exception.</summary>
     public HostNotConnectedException(HostId hostId)
-        : base(hostId, $"hosts: host {hostId} is not connected") { }
+        : base(hostId ?? throw new ArgumentNullException(nameof(hostId)), $"hosts: host {hostId} is not connected") { }
 }
 
 /// <summary>
@@ -78,7 +80,7 @@ public sealed class HostShutDownException : HostException
 {
     /// <summary>Creates a host-shut-down exception.</summary>
     public HostShutDownException(HostId hostId)
-        : base(hostId, $"hosts: host {hostId} runtime is no longer active") { }
+        : base(hostId ?? throw new ArgumentNullException(nameof(hostId)), $"hosts: host {hostId} runtime is no longer active") { }
 }
 
 /// <summary>

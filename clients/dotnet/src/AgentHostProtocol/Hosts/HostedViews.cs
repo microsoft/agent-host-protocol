@@ -24,7 +24,12 @@ public sealed class HostedSessionSummary
     /// <summary>Creates a host-tagged session summary.</summary>
     public HostedSessionSummary(HostId hostId, string hostLabel, SessionSummary summary)
     {
-        HostId = hostId; HostLabel = hostLabel; Summary = summary;
+        Guard.ThrowIfNull(hostId, nameof(hostId));
+        Guard.ThrowIfNull(hostLabel, nameof(hostLabel));
+        Guard.ThrowIfNull(summary, nameof(summary));
+        HostId = hostId;
+        HostLabel = hostLabel;
+        Summary = summary;
     }
 }
 
@@ -47,6 +52,11 @@ public sealed class HostedAgent
     /// <summary>Creates a host-tagged agent descriptor.</summary>
     public HostedAgent(HostId hostId, string hostLabel, AgentInfo agent)
     {
-        HostId = hostId; HostLabel = hostLabel; Agent = agent;
+        Guard.ThrowIfNull(hostId, nameof(hostId));
+        Guard.ThrowIfNull(hostLabel, nameof(hostLabel));
+        Guard.ThrowIfNull(agent, nameof(agent));
+        HostId = hostId;
+        HostLabel = hostLabel;
+        Agent = agent;
     }
 }

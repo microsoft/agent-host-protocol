@@ -37,8 +37,9 @@ public sealed class AhpTransportException : AhpException
 
     /// <summary>Creates a transport exception.</summary>
     public AhpTransportException(string kind, string? message = null, Exception? inner = null)
-        : base(message ?? $"ahp: transport {kind}", inner)
+        : base(message ?? $"ahp: transport {kind ?? throw new ArgumentNullException(nameof(kind))}", inner)
     {
+        Guard.ThrowIfNull(kind, nameof(kind));
         Kind = kind;
     }
 }
@@ -56,7 +57,7 @@ public sealed class AhpRpcException : AhpException
 
     /// <summary>Creates an RPC exception from the server error response.</summary>
     public AhpRpcException(int code, string message, JsonElement? data = null)
-        : base($"ahp: rpc error {code}: {message}")
+        : base($"ahp: rpc error {code}: {message ?? throw new ArgumentNullException(nameof(message))}")
     {
         Code = code;
         ErrorData = data;

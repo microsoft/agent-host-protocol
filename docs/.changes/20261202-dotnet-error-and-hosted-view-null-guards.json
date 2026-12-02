@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Validate non-null constructor arguments on .NET `AhpTransportException`, `AhpRpcException`, `HostException` subclasses, `HostedSessionSummary`, and `HostedAgent` so callers receive `ArgumentNullException` immediately instead of storing null values or formatting malformed exception messages.",
+  "targets": ["dotnet"]
+}
