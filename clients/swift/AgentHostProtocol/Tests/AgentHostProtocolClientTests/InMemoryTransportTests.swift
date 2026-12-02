@@ -96,6 +96,15 @@ final class InMemoryTransportTests: XCTestCase {
         XCTAssertEqual(params, AnyCodable(["k": "v"]))
     }
 
+    func testTransportMessageDecodesNullResult() throws {
+        let parsed = try TransportMessage.text(#"{"jsonrpc":"2.0","id":7,"result":null}"#).intoParsed()
+        guard case .successResponse(let id, let result) = parsed else {
+            return XCTFail("expected success response, got \(parsed)")
+        }
+        XCTAssertEqual(id, 7)
+        XCTAssertTrue(result.value is NSNull)
+    }
+
     func testTransportMessageRoundTripPreservesSuccessResponse() throws {
         let original = JsonRpcMessage.successResponse(
             id: 42,

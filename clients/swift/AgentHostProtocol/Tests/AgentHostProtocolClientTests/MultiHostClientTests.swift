@@ -10,6 +10,49 @@ import AgentHostProtocol
 
 final class MultiHostClientTests: XCTestCase {
 
+    private actor ServerSideBox {
+        var serverSide: InMemoryTransport?
+
+        func nextTransport() -> InMemoryTransport {
+            let (client, server) = InMemoryTransport.pair()
+            serverSide = server
+            _ = FakeHost.start(transport: server, state: FakeHostState())
+            return client
+        }
+
+        func closeServer() async {
+            try? await serverSide?.close()
+        }
+    }
+
+    func testHandleInvalidatesOnDisconnectBeforeGenerationChanges() async throws {
+        let box = ServerSideBox()
+        let multi = MultiHostClient()
+        let config = HostConfig(id: "local", label: "Local", transportFactory: { _ in
+            await box.nextTransport()
+        }).withReconnectPolicy(.disabled)
+        _ = try await multi.add(config)
+        await waitForHostState(multi, id: "local") { $0.isConnected }
+        let handleValue = await multi.client(for: "local")
+        let handle = try XCTUnwrap(handleValue)
+
+        await box.closeServer()
+        await waitForHostState(multi, id: "local") { !$0.isConnected }
+        let snapshot = await multi.host("local")
+        XCTAssertEqual(snapshot?.generation, handle.generation)
+        do {
+            try await handle.checkAlive()
+            XCTFail("expected hostShutDown")
+        } catch let error as HostError {
+            guard case .hostShutDown(let id) = error else {
+                XCTFail("unexpected error: \(error)")
+                return
+            }
+            XCTAssertEqual(id, "local")
+        }
+        await multi.shutdown()
+    }
+
     // MARK: - single_constructor_yields_connected_handle
 
     func testSingleConstructorYieldsConnectedHandle() async throws {
