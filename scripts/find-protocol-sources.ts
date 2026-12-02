@@ -50,8 +50,10 @@ export function findProtocolSourceFiles(project: Project, baseName: string): Sou
   for (const dir of PROTOCOL_SOURCE_DIRS) {
     for (const sf of project.getSourceFiles()) {
       if (sf.getBaseName() !== baseName) continue;
-      const parent = path.basename(path.dirname(sf.getFilePath()));
-      if (parent === dir) {
+      const parentDir = path.dirname(sf.getFilePath());
+      const parent = path.basename(parentDir);
+      const grandParent = path.basename(path.dirname(parentDir));
+      if (parent === dir && grandParent === 'types') {
         matched.push(sf);
       }
     }
