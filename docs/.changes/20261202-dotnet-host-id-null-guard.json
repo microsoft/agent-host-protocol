@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Throw `ArgumentNullException` for `null` input in `HostId` constructor while keeping `ArgumentException` for empty strings.",
+  "targets": ["dotnet"]
+}

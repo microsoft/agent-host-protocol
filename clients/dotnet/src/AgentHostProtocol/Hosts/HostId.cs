@@ -10,10 +10,11 @@ public sealed class HostId : IEquatable<HostId>
 {
     private readonly string _value;
 
-    /// <summary>Creates a host ID from a string. The empty string is invalid.</summary>
+    /// <summary>Creates a host ID from a string. Null and empty strings are invalid.</summary>
     public HostId(string value)
     {
-        if (string.IsNullOrEmpty(value)) throw new ArgumentException("HostId must not be empty.", nameof(value));
+        Guard.ThrowIfNull(value, nameof(value));
+        if (value.Length == 0) throw new ArgumentException("HostId must not be empty.", nameof(value));
         _value = value;
     }
 
