@@ -1,30 +1,57 @@
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import type { ChildProcess } from 'node:child_process';
 import {
-  filterVersionedSidebar,
   pruneRemovedVersions,
-  waitForExit,
-} from './build-doc-versions.js';
+  stageAndSwapVersionDir,
+} from './build-doc-versions-lib.js';
 
-test('filterVersionedSidebar retains only own keys for configured versioned sections', () => {
-  const sidebar = {
-    '/specification/': [{ text: 'Spec' }],
-    '/reference/': [{ text: 'Ref' }],
-    '/guides/': [{ text: 'Unversioned' }],
-  };
+test('stageAndSwapVersionDir preserves previous snapshot and cleans up staging dir when copy fails', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ahp-doc-versions-stage-'));
+  try {
+    const existing = path.join(root, '1.0.0');
+    fs.mkdirSync(existing, { recursive: true });
+    fs.writeFileSync(path.join(existing, '.stamp'), 'old-sha\n');
+    fs.writeFileSync(path.join(existing, 'index.md'), 'good snapshot');
 
-  assert.deepEqual(
-    filterVersionedSidebar(sidebar, ['specification', 'reference', 'missing']),
-    {
-      '/specification/': [{ text: 'Spec' }],
-      '/reference/': [{ text: 'Ref' }],
-    },
-  );
+    assert.throws(
+      () =>
+        stageAndSwapVersionDir(root, '1.0.0', (staging) => {
+          fs.writeFileSync(path.join(staging, 'index.md'), 'partial new snapshot');
+          throw new Error('simulated copy failure');
+        }),
+      /simulated copy failure/,
+    );
+
+    assert.equal(fs.readFileSync(path.join(existing, '.stamp'), 'utf8'), 'old-sha\n');
+    assert.equal(fs.readFileSync(path.join(existing, 'index.md'), 'utf8'), 'good snapshot');
+    assert.deepEqual(fs.readdirSync(root), ['1.0.0']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('stageAndSwapVersionDir replaces previous snapshot cleanly on success', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'ahp-doc-versions-swap-'));
+  try {
+    const existing = path.join(root, '1.0.0');
+    fs.mkdirSync(existing, { recursive: true });
+    fs.writeFileSync(path.join(existing, 'stale.md'), 'stale');
+
+    stageAndSwapVersionDir(root, '1.0.0', (staging) => {
+      fs.writeFileSync(path.join(staging, '.stamp'), 'new-sha\n');
+      fs.writeFileSync(path.join(staging, 'index.md'), 'fresh snapshot');
+    });
+
+    assert.equal(fs.existsSync(path.join(existing, 'stale.md')), false);
+    assert.equal(fs.readFileSync(path.join(existing, '.stamp'), 'utf8'), 'new-sha\n');
+    assert.equal(fs.readFileSync(path.join(existing, 'index.md'), 'utf8'), 'fresh snapshot');
+    assert.deepEqual(fs.readdirSync(root), ['1.0.0']);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('pruneRemovedVersions deletes unlisted version directories while keeping files and valid versions', () => {
@@ -44,26 +71,4 @@ test('pruneRemovedVersions deletes unlisted version directories while keeping fi
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test('waitForExit resolves on exit code 0 and rejects on non-zero exit, signal, or spawn error', async () => {
-  const ok = new EventEmitter();
-  const okPromise = waitForExit(ok as unknown as ChildProcess, 'git');
-  ok.emit('close', 0, null);
-  await okPromise;
-
-  const failed = new EventEmitter();
-  const failedPromise = waitForExit(failed as unknown as ChildProcess, 'tar');
-  failed.emit('close', 2, null);
-  await assert.rejects(failedPromise, /tar failed \(exit 2\)/);
-
-  const signaled = new EventEmitter();
-  const signaledPromise = waitForExit(signaled as unknown as ChildProcess, 'git');
-  signaled.emit('close', null, 'SIGTERM');
-  await assert.rejects(signaledPromise, /git failed \(SIGTERM\)/);
-
-  const errored = new EventEmitter();
-  const erroredPromise = waitForExit(errored as unknown as ChildProcess, 'tar');
-  errored.emit('error', new Error('spawn ENOENT'));
-  await assert.rejects(erroredPromise, /spawn ENOENT/);
 });

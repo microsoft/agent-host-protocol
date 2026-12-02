@@ -1,12 +1,18 @@
 /** Materialize released documentation from git tags for VitePress. */
 
-import { execFileSync, spawn, type ChildProcess } from 'child_process';
+import { execFileSync, spawn } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { pipeline } from 'stream/promises';
 import { fileURLToPath } from 'url';
 import { readDocSidebarSource } from './read-doc-sidebar.js';
+import {
+  filterVersionedSidebar,
+  pruneRemovedVersions,
+  stageAndSwapVersionDir,
+  waitForExit,
+} from './build-doc-versions-lib.js';
 import {
   STABLE_DOC_VERSIONS,
   VERSIONED_SECTIONS,
@@ -16,50 +22,6 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const OUTPUT = path.join(ROOT, 'docs', VERSIONS_DIR);
-
-export function waitForExit(child: ChildProcess, label: string): Promise<void> {
-  return new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('close', (code, signal) => {
-      if (code === 0) resolve();
-      else reject(new Error(`${label} failed (${signal ?? `exit ${code}`})`));
-    });
-  });
-}
-
-/**
- * Keep only top-level sidebar entries matching the versioned doc sections
- * (`/<section>/`), using own-property lookup so prototype keys never leak.
- */
-export function filterVersionedSidebar(
-  sidebar: Record<string, unknown>,
-  sections: readonly string[] = VERSIONED_SECTIONS,
-): Record<string, unknown> {
-  const filtered: Record<string, unknown> = {};
-  for (const section of sections) {
-    const key = `/${section}/`;
-    if (Object.hasOwn(sidebar, key)) filtered[key] = sidebar[key];
-  }
-  return filtered;
-}
-
-/**
- * Remove stale materialized version subdirectories not listed in `validVersions`.
- * Returns the list of removed directory names (sorted).
- */
-export function pruneRemovedVersions(
-  outputDir: string,
-  validVersions: readonly string[],
-): string[] {
-  const removed: string[] = [];
-  for (const entry of fs.readdirSync(outputDir, { withFileTypes: true })) {
-    if (entry.isDirectory() && !validVersions.includes(entry.name)) {
-      fs.rmSync(path.join(outputDir, entry.name), { recursive: true, force: true });
-      removed.push(entry.name);
-    }
-  }
-  return removed.sort();
-}
 
 async function extractTag(tag: string, directory: string): Promise<void> {
   const archive = spawn('git', ['archive', '--format=tar', tag], {
@@ -108,7 +70,6 @@ async function materialize(version: string): Promise<void> {
 
   console.log(`[docs:versions] materializing ${version} from ${tag} (${sha.slice(0, 7)})`);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ahp-docs-'));
-  const staging = fs.mkdtempSync(path.join(OUTPUT, `.staging-${version}-`));
   try {
     await extractTag(tag, directory);
     fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(directory, 'node_modules'), 'junction');
@@ -134,18 +95,16 @@ async function materialize(version: string): Promise<void> {
 
     // Stage the complete version tree inside OUTPUT before swapping it into place
     // so a mid-copy failure never leaves a partially materialized version directory.
-    for (const section of VERSIONED_SECTIONS) {
-      const source = path.join(directory, 'docs', section);
-      if (fs.existsSync(source)) fs.cpSync(source, path.join(staging, section), { recursive: true });
-    }
-    fs.writeFileSync(path.join(staging, 'sidebar.json'), JSON.stringify(filteredSidebar, null, 2) + '\n');
-    fs.writeFileSync(path.join(staging, '.stamp'), sha + '\n');
-
-    fs.rmSync(output, { recursive: true, force: true });
-    fs.renameSync(staging, output);
+    stageAndSwapVersionDir(OUTPUT, version, (staging) => {
+      for (const section of VERSIONED_SECTIONS) {
+        const source = path.join(directory, 'docs', section);
+        if (fs.existsSync(source)) fs.cpSync(source, path.join(staging, section), { recursive: true });
+      }
+      fs.writeFileSync(path.join(staging, 'sidebar.json'), JSON.stringify(filteredSidebar, null, 2) + '\n');
+      fs.writeFileSync(path.join(staging, '.stamp'), sha + '\n');
+    });
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
-    fs.rmSync(staging, { recursive: true, force: true });
   }
 }
 
@@ -157,10 +116,7 @@ async function main(): Promise<void> {
   }
 }
 
-const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isMain) {
-  main().catch((error: unknown) => {
-    console.error(`[docs:versions] ${error instanceof Error ? error.message : String(error)}`);
-    process.exitCode = 1;
-  });
-}
+main().catch((error: unknown) => {
+  console.error(`[docs:versions] ${error instanceof Error ? error.message : String(error)}`);
+  process.exitCode = 1;
+});
