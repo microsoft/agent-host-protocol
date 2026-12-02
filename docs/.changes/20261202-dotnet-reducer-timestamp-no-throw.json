@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Prevent .NET chat reducer `EndTurn` from throwing or partially mutating `ChatState` when `ActiveTurn.StartedAt` is invalid or `Duration` overflows `DateTimeOffset` bounds, returning `ReduceOutcome.NoOp` instead.",
+  "targets": ["dotnet"]
+}

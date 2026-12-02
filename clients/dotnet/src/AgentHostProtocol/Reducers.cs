@@ -276,16 +276,49 @@ public static class Reducers
     private static void RefreshChatStatus(ChatState state) =>
         state.Status = ChatSummaryStatus(state, null);
 
-    private static string AddMillisecondsToTimestamp(string timestamp, long milliseconds) =>
-        DateTimeOffset.Parse(
+    private static bool TryAddMillisecondsToTimestamp(
+        string? timestamp,
+        long milliseconds,
+        out string result)
+    {
+        if (timestamp is null
+            || string.IsNullOrWhiteSpace(timestamp)
+            || !DateTimeOffset.TryParse(
                 timestamp,
                 System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AssumeUniversal)
-            .AddMilliseconds(milliseconds)
-            .UtcDateTime
-            .ToString(
-                "yyyy-MM-ddTHH:mm:ss.fffZ",
-                System.Globalization.CultureInfo.InvariantCulture);
+                System.Globalization.DateTimeStyles.AssumeUniversal,
+                out DateTimeOffset parsed))
+        {
+            result = string.Empty;
+            return false;
+        }
+
+        long utcTicks = parsed.UtcTicks;
+        if (milliseconds >= 0)
+        {
+            long maxAddMs = (DateTime.MaxValue.Ticks - utcTicks) / TimeSpan.TicksPerMillisecond;
+            if (milliseconds > maxAddMs)
+            {
+                result = string.Empty;
+                return false;
+            }
+        }
+        else
+        {
+            long maxSubMs = utcTicks / TimeSpan.TicksPerMillisecond;
+            if (milliseconds == long.MinValue || -milliseconds > maxSubMs)
+            {
+                result = string.Empty;
+                return false;
+            }
+        }
+
+        long targetTicks = utcTicks + (milliseconds * TimeSpan.TicksPerMillisecond);
+        result = new DateTime(targetTicks, DateTimeKind.Utc).ToString(
+            "yyyy-MM-ddTHH:mm:ss.fffZ",
+            System.Globalization.CultureInfo.InvariantCulture);
+        return true;
+    }
 
     // ─── Active-turn helpers ───────────────────────────────────────────────
 
@@ -303,6 +336,14 @@ public static class Reducers
         }
 
         ActiveTurn active = state.ActiveTurn;
+        // Defensive clamp: the duration is producer-supplied and opaque to this
+        // reducer, but a negative value would be nonsensical to display.
+        long clampedDuration = Math.Max(0, duration);
+        if (!TryAddMillisecondsToTimestamp(active.StartedAt, clampedDuration, out string modifiedAt))
+        {
+            return ReduceOutcome.NoOp;
+        }
+
         state.ActiveTurn = null;
 
         var parts = new List<ResponsePart>(active.ResponseParts.Count);
@@ -350,9 +391,7 @@ public static class Reducers
         {
             Id = active.Id,
             StartedAt = active.StartedAt,
-            // Defensive clamp: the duration is producer-supplied and opaque to this
-            // reducer, but a negative value would be nonsensical to display.
-            Duration = Math.Max(0, duration),
+            Duration = clampedDuration,
             Message = active.Message,
             ResponseParts = parts,
             Usage = active.Usage,
@@ -360,7 +399,7 @@ public static class Reducers
         };
 
         state.Turns.Add(new Turn(turn));
-        state.ModifiedAt = AddMillisecondsToTimestamp(active.StartedAt, turn.Duration ?? 0);
+        state.ModifiedAt = modifiedAt;
         state.Status = ChatSummaryStatus(state, terminalStatus);
         return ReduceOutcome.Applied;
     }
