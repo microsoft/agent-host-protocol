@@ -313,6 +313,35 @@ impl MultiHostStateMirror {
         }
     }
 
+    /// Drop the mirrored state at `(host, uri)` across every channel map
+    /// without affecting other resources on the same host or the same URI on
+    /// other hosts.
+    ///
+    /// Passing [`ROOT_RESOURCE_URI`] drops `host`'s root state; passing
+    /// `ahp-automations://` drops both `host`'s automation catalogue and its
+    /// derived per-automation entries. No-op if no state is mirrored at
+    /// `(host, uri)`.
+    pub fn drop_resource(&mut self, host: &HostId, uri: &str) {
+        if uri == ROOT_RESOURCE_URI {
+            self.root_states.remove(host);
+        }
+        if uri == AUTOMATIONS_RESOURCE_URI {
+            self.automation_catalogs.remove(host);
+            self.automations.retain(|key, _| &key.host_id != host);
+        }
+        let key = HostedResourceKey::new(host.clone(), uri);
+        self.sessions.remove(&key);
+        self.chats.remove(&key);
+        self.canvases.remove(&key);
+        self.terminals.remove(&key);
+        self.changesets.remove(&key);
+        self.annotations.remove(&key);
+        self.resource_watches.remove(&key);
+        self.automations.remove(&key);
+        self.automation_runs.remove(&key);
+        self.searches.remove(&key);
+    }
+
     /// Drop every slot keyed under `host` — root state, sessions,
     /// terminals, changesets, resource watches, annotations, automations,
     /// automation runs, and searches.

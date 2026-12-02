@@ -756,3 +756,65 @@ fn annotations_are_reduced_and_isolated_per_host() {
     assert!(!mirror.annotations().contains_key(&alpha_key));
     assert!(mirror.annotations().contains_key(&beta_key));
 }
+
+#[test]
+fn drop_resource_removes_only_matching_host_and_uri() {
+    let mut mirror = MultiHostStateMirror::new();
+    let alpha = HostId::new("alpha");
+    let beta = HostId::new("beta");
+    let session_a = "ahp-session:/s1";
+    let session_b = "ahp-session:/s2";
+
+    mirror.apply_snapshot(&alpha, &session_snapshot("Alpha 1", session_a));
+    mirror.apply_snapshot(&alpha, &session_snapshot("Alpha 2", session_b));
+    mirror.apply_snapshot(&beta, &session_snapshot("Beta 1", session_a));
+
+    mirror.drop_resource(&alpha, session_a);
+
+    assert!(!mirror
+        .sessions()
+        .contains_key(&HostedResourceKey::new(alpha.clone(), session_a)));
+    assert!(mirror
+        .sessions()
+        .contains_key(&HostedResourceKey::new(alpha.clone(), session_b)));
+    assert!(mirror
+        .sessions()
+        .contains_key(&HostedResourceKey::new(beta, session_a)));
+
+    // Dropping an unknown resource is a no-op.
+    mirror.drop_resource(&alpha, "ahp-session:/does-not-exist");
+    assert_eq!(mirror.sessions().len(), 2);
+}
+
+#[test]
+fn drop_resource_removes_root_and_automation_catalogue() {
+    let mut mirror = MultiHostStateMirror::new();
+    let alpha = HostId::new("alpha");
+    let beta = HostId::new("beta");
+
+    mirror.apply_snapshot(&alpha, &root_snapshot(vec![agent("copilot")]));
+    mirror.apply_snapshot(&beta, &root_snapshot(vec![agent("claude")]));
+    mirror.apply_snapshot(&alpha, &automation_snapshot());
+    mirror.apply_snapshot(&alpha, &automation_run_snapshot());
+    mirror.apply_snapshot(&beta, &automation_snapshot());
+
+    mirror.drop_resource(&alpha, ROOT_RESOURCE_URI);
+    assert!(!mirror.root_states().contains_key(&alpha));
+    assert!(mirror.root_states().contains_key(&beta));
+
+    mirror.drop_resource(&alpha, "ahp-automations://");
+    assert!(!mirror.automation_catalogs().contains_key(&alpha));
+    assert!(!mirror
+        .automations()
+        .contains_key(&HostedResourceKey::new(alpha.clone(), "ahp-automation:/a1")));
+    assert!(mirror.automation_catalogs().contains_key(&beta));
+    assert!(mirror
+        .automations()
+        .contains_key(&HostedResourceKey::new(beta, "ahp-automation:/a1")));
+    // Dropping the catalogue does not drop separate automation-run channels until dropped explicitly.
+    let run_key = HostedResourceKey::new(alpha.clone(), "ahp-automation-run:/r1");
+    assert!(mirror.automation_runs().contains_key(&run_key));
+
+    mirror.drop_resource(&alpha, "ahp-automation-run:/r1");
+    assert!(!mirror.automation_runs().contains_key(&run_key));
+}

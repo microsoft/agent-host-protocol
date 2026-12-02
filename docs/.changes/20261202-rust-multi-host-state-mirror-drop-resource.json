@@ -1,0 +1,5 @@
+{
+  "type": "added",
+  "message": "Add `MultiHostStateMirror::drop_resource` in the Rust SDK so callers can remove a single unsubscribed resource (including `ahp-root://` and `ahp-automations://`) without resetting the entire host.",
+  "targets": ["rust"]
+}
