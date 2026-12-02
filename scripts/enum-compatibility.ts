@@ -4,6 +4,10 @@ export type EnumCompatibility = 'exhaustive' | 'nonexhaustive';
 
 const COMPATIBILITY_TAGS = new Set<EnumCompatibility>(['exhaustive', 'nonexhaustive']);
 
+function declarationDocs(enumDecl: EnumDeclaration) {
+  return enumDecl.getJsDocs().filter(doc => !doc.getTags().some(tag => tag.getTagName() === 'module'));
+}
+
 /**
  * Gets the compatibility contract declared on a protocol enum.
  *
@@ -12,7 +16,7 @@ const COMPATIBILITY_TAGS = new Set<EnumCompatibility>(['exhaustive', 'nonexhaust
  * corruption.
  */
 export function getEnumCompatibility(enumDecl: EnumDeclaration): EnumCompatibility {
-  const jsDocs = enumDecl.getJsDocs();
+  const jsDocs = declarationDocs(enumDecl);
   const tags = jsDocs
     .flatMap(doc => doc.getTags())
     .map(tag => tag.getTagName())
@@ -47,7 +51,7 @@ export function isNonexhaustiveEnum(enumDecl: EnumDeclaration): boolean {
 }
 
 export function isBitsetEnum(enumDecl: EnumDeclaration): boolean {
-  const tagged = enumDecl.getJsDocs()
+  const tagged = declarationDocs(enumDecl)
     .flatMap(doc => doc.getTags())
     .some(tag => tag.getTagName() === 'bitset');
   if (!tagged) return false;
@@ -78,7 +82,11 @@ function propertyInHierarchy(
   project: Project,
   interfaceName: string,
   propertyName: string,
+  visited = new Set<string>(),
 ) {
+  if (visited.has(interfaceName)) return undefined;
+  visited.add(interfaceName);
+
   for (const sourceFile of project.getSourceFiles()) {
     const interfaceDecl = sourceFile.getInterface(interfaceName);
     if (!interfaceDecl) continue;
@@ -87,7 +95,7 @@ function propertyInHierarchy(
     if (direct) return direct;
 
     for (const base of interfaceDecl.getExtends()) {
-      const inherited = propertyInHierarchy(project, base.getExpression().getText(), propertyName);
+      const inherited = propertyInHierarchy(project, base.getExpression().getText(), propertyName, visited);
       if (inherited) return inherited;
     }
   }
@@ -95,11 +103,16 @@ function propertyInHierarchy(
 }
 
 function enumByName(project: Project, name: string): EnumDeclaration | undefined {
+  const matches: EnumDeclaration[] = [];
   for (const sourceFile of project.getSourceFiles()) {
     const enumDecl = sourceFile.getEnum(name);
-    if (enumDecl) return enumDecl;
+    if (enumDecl) matches.push(enumDecl);
   }
-  return undefined;
+  if (matches.length > 1) {
+    const locations = matches.map(e => e.getSourceFile().getFilePath()).join(', ');
+    throw new Error(`Ambiguous discriminator enum ${name}: declared in multiple files (${locations}).`);
+  }
+  return matches[0];
 }
 
 /**
