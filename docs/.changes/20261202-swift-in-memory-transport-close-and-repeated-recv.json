@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Return nil immediately on repeated Swift InMemoryTransport.recv() calls after EOF instead of hanging on an unfinished AsyncStream, and throw TransportError.closed from send() when the peer has already closed.",
+  "targets": ["swift"]
+}
