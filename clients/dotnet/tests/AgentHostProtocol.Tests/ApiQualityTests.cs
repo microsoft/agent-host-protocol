@@ -141,18 +141,6 @@ public sealed class ApiQualityTests
         Assert.Same(timeProvider, snapshot.ClientConfig.TimeProvider);
     }
 
-    [Theory]
-    [InlineData("123")]
-    [InlineData("true")]
-    [InlineData("{}")]
-    [InlineData("[]")]
-    [InlineData("null")]
-    public void WireEnumConverter_RejectsNonStringTokensWithJsonException(string json)
-    {
-        Assert.Throws<JsonException>(() =>
-            SystemTextJsonAhpSerializer.Default.Deserialize<TurnState>(json));
-    }
-
     [Fact]
     public void SystemTextJsonAhpSerializer_MessageHelpersRejectNull()
     {
