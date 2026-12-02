@@ -33,8 +33,14 @@ internal struct HostInternal {
     var currentClient: AHPClient?
 
     func snapshot() -> HostHandle {
-        let summaries = sessionSummaries.values
-            .sorted { $0.modifiedAt > $1.modifiedAt }
+        let summaries = sessionSummaries.values.sorted {
+            if $0.modifiedAt != $1.modifiedAt {
+                return $0.modifiedAt > $1.modifiedAt
+            }
+            // Stable tie-break on resource so equal timestamps are
+            // deterministic across snapshots regardless of Dictionary order.
+            return $0.resource < $1.resource
+        }
         return HostHandle(
             id: id,
             label: label,

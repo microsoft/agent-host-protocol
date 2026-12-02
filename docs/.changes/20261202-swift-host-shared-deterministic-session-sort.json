@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Use a deterministic `resource` ascending tie-breaker when sorting `sessionSummaries` with equal `modifiedAt` timestamps in `HostInternal.snapshot()`.",
+  "targets": ["swift"]
+}
