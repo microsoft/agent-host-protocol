@@ -1040,14 +1040,22 @@ public func sessionReducer(state: SessionState, action: StateAction) -> SessionS
 
 // MARK: - Helpers
 
-private func addMillisecondsToTimestamp(_ timestamp: String, _ duration: Int) -> String {
+private func addMillisecondsToTimestamp(_ timestamp: String, _ duration: Int) -> String? {
     guard let start = iso8601TimestampFormatter.date(from: timestamp)
         ?? iso8601TimestampParser.date(from: timestamp) else {
-        preconditionFailure("Invalid ISO 8601 timestamp: \(timestamp)")
+        return nil
     }
-    return iso8601TimestampFormatter.string(
-        from: start.addingTimeInterval(Double(duration) / 1_000)
-    )
+    let seconds = Double(duration) / 1_000
+    guard seconds.isFinite else {
+        return nil
+    }
+    let end = start.addingTimeInterval(seconds)
+    // Keep the derived timestamp within the 4-digit RFC 3339 year range (0001..9999).
+    let epoch = end.timeIntervalSince1970
+    guard epoch.isFinite, epoch >= -62_135_596_800, epoch <= 253_402_300_799.999 else {
+        return nil
+    }
+    return iso8601TimestampFormatter.string(from: end)
 }
 
 /// Locates the `McpServerCustomization` with `id`, searching the top-level
@@ -1240,10 +1248,16 @@ private func endTurn(
 
     // Defensive clamp: `duration` is producer-supplied and opaque to this
     // reducer, but a negative value would be nonsensical to display.
+    let clampedDuration = max(0, duration)
+    // Validate and derive the timestamp before mutating state so an invalid
+    // `startedAt` or overflowing duration leaves `ChatState` untouched.
+    guard let modifiedAt = addMillisecondsToTimestamp(activeTurn.startedAt, clampedDuration) else {
+        return state
+    }
     let turn = MaterializedTurn(
         id: activeTurn.id,
         startedAt: activeTurn.startedAt,
-        duration: max(0, duration),
+        duration: clampedDuration,
         message: activeTurn.message,
         responseParts: responseParts,
         usage: activeTurn.usage,
@@ -1254,7 +1268,7 @@ private func endTurn(
     next.turns.append(.materialized(turn))
     next.activeTurn = nil
     next.status = chatSummaryStatus(next, terminalStatus: terminalStatus)
-    next.modifiedAt = addMillisecondsToTimestamp(activeTurn.startedAt, turn.duration ?? 0)
+    next.modifiedAt = modifiedAt
     return next
 }
 

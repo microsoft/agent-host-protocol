@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Prevent Swift `chatReducer` turn finalization from trapping via `preconditionFailure` or emitting out-of-range timestamps when `activeTurn.startedAt` is invalid or `duration` overflows RFC 3339 bounds.",
+  "targets": ["swift"]
+}

@@ -169,6 +169,57 @@ final class ReducersTests: XCTestCase {
         XCTAssertEqual(next.activeTurn?.startedAt, "2026-07-09T20:00:00.000Z")
     }
 
+    func testChatTurnCompleteIgnoresInvalidTimestampWithoutCrashingOrMutatingState() {
+        var state = makeChatStateWithActiveTurn()
+        state.activeTurn?.startedAt = "not-a-timestamp"
+
+        let next = chatReducer(
+            state: state,
+            action: .chatTurnComplete(ChatTurnCompleteAction(
+                type: .chatTurnComplete,
+                turnId: T,
+                duration: 250
+            ))
+        )
+
+        XCTAssertEqual(next, state)
+        XCTAssertNotNil(next.activeTurn)
+        XCTAssertTrue(next.turns.isEmpty)
+    }
+
+    func testChatTurnCompleteIgnoresOverflowingDurationWithoutMutatingState() {
+        let state = makeChatStateWithActiveTurn()
+
+        let next = chatReducer(
+            state: state,
+            action: .chatTurnComplete(ChatTurnCompleteAction(
+                type: .chatTurnComplete,
+                turnId: T,
+                duration: Int.max
+            ))
+        )
+
+        XCTAssertEqual(next, state)
+        XCTAssertNotNil(next.activeTurn)
+        XCTAssertTrue(next.turns.isEmpty)
+    }
+
+    func testChatTurnCancelledIgnoresInvalidTimestampWithoutMutatingState() {
+        var state = makeChatStateWithActiveTurn()
+        state.activeTurn?.startedAt = "bad-ts"
+
+        let next = chatReducer(
+            state: state,
+            action: .chatTurnCancelled(ChatTurnCancelledAction(
+                type: .chatTurnCancelled,
+                turnId: T,
+                duration: 100
+            ))
+        )
+
+        XCTAssertEqual(next, state)
+    }
+
     func testTitleChangedUpdatesTitle() {
         let state = makeSessionState(lifecycle: .ready)
         let next = sessionReducer(
