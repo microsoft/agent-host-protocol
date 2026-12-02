@@ -675,6 +675,28 @@ final class AHPClientTests: XCTestCase {
         await client.shutdown()
     }
 
+    func testKeepAliveMutatedNonPositivePolicyDoesNotSpinOrPing() async throws {
+        for invalidPolicy: AHPKeepAlivePolicy in [
+            .ping(interval: .zero, timeout: .seconds(1)),
+            .ping(interval: .milliseconds(-5), timeout: .seconds(1)),
+            .ping(interval: .milliseconds(5), timeout: .zero),
+            .ping(interval: .milliseconds(5), timeout: .milliseconds(-1)),
+        ] {
+            let transport = PingCountingTransport()
+            var config = AHPClientConfig()
+            config.keepAlive = invalidPolicy
+            let client = AHPClient(transport: transport, config: config)
+
+            try await client.connect()
+            try? await Task.sleep(for: .milliseconds(50))
+
+            let pingCount = await transport.pingCount()
+            XCTAssertEqual(pingCount, 0, "policy \(invalidPolicy) must not start keepalive pings")
+
+            await client.shutdown()
+        }
+    }
+
     func testKeepAliveFailureDisconnectsClient() async throws {
         let transport = PingCountingTransport(failPing: true)
         let client = AHPClient(

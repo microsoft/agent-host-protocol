@@ -187,6 +187,8 @@ public actor AHPClient {
         keepAliveTask = nil
 
         guard case .ping(let interval, let timeout) = config.keepAlive,
+              interval > .zero,
+              timeout > .zero,
               let pingTransport = transport as? AHPKeepAliveTransport
         else { return }
 

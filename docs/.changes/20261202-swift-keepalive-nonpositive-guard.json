@@ -1,5 +1,5 @@
 {
   "type": "fixed",
-  "message": "Normalize non-positive `AHPKeepAlivePolicy` interval or timeout values to `.disabled` in `AHPKeepAlivePolicy.enabled` and `AHPClientConfig.init` to prevent busy-spin keepalive loops and immediate ping timeouts in the Swift SDK.",
+  "message": "Require strictly positive `interval` and `timeout` durations via `precondition` in Swift `AHPKeepAlivePolicy.enabled` and `AHPClientConfig.init` (matching the .NET client), and defensively guard `AHPClient.startKeepAliveIfNeeded()` against non-positive values assigned through mutable `AHPClientConfig.keepAlive`.",
   "targets": ["swift"]
 }
