@@ -45,6 +45,33 @@ function stripComment(raw: string): string {
     .trim();
 }
 
+/**
+ * Parse an integer literal (optionally prefixed with `+` or `-`).
+ * Uses ts-morph's numeric literal value so numeric separators (e.g. `-32_011`)
+ * are supported while non-literals (e.g. `""`, `true`, `1.5`, identifiers)
+ * are rejected.
+ */
+function parseIntegerLiteral(node: Node): number | undefined {
+  let sign = 1;
+  let current: Node = node;
+  if (Node.isPrefixUnaryExpression(current)) {
+    const op = current.getOperatorToken();
+    if (op === SyntaxKind.MinusToken) {
+      sign = -1;
+      current = current.getOperand();
+    } else if (op === SyntaxKind.PlusToken) {
+      current = current.getOperand();
+    } else {
+      return undefined;
+    }
+  }
+  if (!Node.isNumericLiteral(current)) {
+    return undefined;
+  }
+  const value = sign * current.getLiteralValue();
+  return Number.isSafeInteger(value) ? value : undefined;
+}
+
 function readObject(project: Project, constName: string): ErrorCode[] {
   const sf = project
     .getSourceFiles()
@@ -65,14 +92,26 @@ function readObject(project: Project, constName: string): ErrorCode[] {
   }
 
   const out: ErrorCode[] = [];
+  const seenCodes = new Map<number, string>();
   for (const prop of obj.getProperties()) {
     const pa = prop.asKind(SyntaxKind.PropertyAssignment);
-    if (!pa) continue;
-    const name = pa.getName();
-    const code = Number(pa.getInitializerOrThrow().getText());
-    if (!Number.isFinite(code)) {
-      throw new Error(`readErrorCodes: ${constName}.${name} is not a numeric literal`);
+    if (!pa) {
+      throw new Error(
+        `readErrorCodes: ${constName} contains unsupported property ${JSON.stringify(prop.getText())}`,
+      );
     }
+    const name = pa.getName();
+    const code = parseIntegerLiteral(pa.getInitializerOrThrow());
+    if (code === undefined) {
+      throw new Error(`readErrorCodes: ${constName}.${name} is not an integer literal`);
+    }
+    const existing = seenCodes.get(code);
+    if (existing !== undefined) {
+      throw new Error(
+        `readErrorCodes: duplicate error code ${code} in ${constName} (${existing} and ${name})`,
+      );
+    }
+    seenCodes.set(code, name);
     const ranges = pa.getLeadingCommentRanges();
     const doc = ranges.length ? stripComment(ranges[ranges.length - 1].getText()) : '';
     out.push({ name, code, doc });
@@ -89,8 +128,16 @@ function readObject(project: Project, constName: string): ErrorCode[] {
  * `types/common/errors.ts` among the source files.
  */
 export function readErrorCodes(project: Project): ErrorCodes {
-  return {
-    jsonRpc: readObject(project, 'JsonRpcErrorCodes'),
-    ahp: readObject(project, 'AhpErrorCodes'),
-  };
+  const jsonRpc = readObject(project, 'JsonRpcErrorCodes');
+  const ahp = readObject(project, 'AhpErrorCodes');
+  const jsonRpcByCode = new Map(jsonRpc.map((entry) => [entry.code, entry.name]));
+  for (const entry of ahp) {
+    const clash = jsonRpcByCode.get(entry.code);
+    if (clash !== undefined) {
+      throw new Error(
+        `readErrorCodes: AhpErrorCodes.${entry.name} (${entry.code}) collides with JsonRpcErrorCodes.${clash}`,
+      );
+    }
+  }
+  return { jsonRpc, ahp };
 }
