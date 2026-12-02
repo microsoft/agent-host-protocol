@@ -52,24 +52,39 @@ export interface UnlinkedIssueMatch {
   readonly reference: string;
 }
 
+export interface FenceState {
+  readonly char: string;
+  readonly length: number;
+}
+
+export function nextFenceState(
+  line: string,
+  openFence: FenceState | undefined,
+): { readonly fence: FenceState | undefined; readonly isFenceLine: boolean } {
+  const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+  if (!fenceMatch) {
+    return { fence: openFence, isFenceLine: false };
+  }
+  const marker = fenceMatch[1];
+  const rest = fenceMatch[2];
+  if (!openFence) {
+    return { fence: { char: marker[0], length: marker.length }, isFenceLine: true };
+  }
+  if (marker[0] === openFence.char && marker.length >= openFence.length && rest.trim().length === 0) {
+    return { fence: undefined, isFenceLine: true };
+  }
+  return { fence: openFence, isFenceLine: true };
+}
+
 export function findUnlinkedIssueReferences(lines: readonly string[]): UnlinkedIssueMatch[] {
   const matches: UnlinkedIssueMatch[] = [];
-  let openFence: { char: string; length: number } | undefined;
+  let openFence: FenceState | undefined;
 
   for (let index = 0; index < lines.length; index++) {
     const line = lines[index];
-    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const rest = fenceMatch[2];
-      if (!openFence) {
-        openFence = { char: marker[0], length: marker.length };
-      } else if (marker[0] === openFence.char && marker.length >= openFence.length && rest.trim().length === 0) {
-        openFence = undefined;
-      }
-      continue;
-    }
-    if (openFence) {
+    const fenceStep = nextFenceState(line, openFence);
+    openFence = fenceStep.fence;
+    if (fenceStep.isFenceLine || openFence) {
       continue;
     }
 
@@ -238,17 +253,11 @@ function validateDetails(filePath: string, value: unknown, errors: FragmentValid
     return [];
   }
 
-  let openFence: { char: string; length: number } | undefined;
+  let openFence: FenceState | undefined;
   for (const line of lines) {
-    const fenceMatch = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
-    if (fenceMatch) {
-      const marker = fenceMatch[1];
-      const rest = fenceMatch[2];
-      if (!openFence) {
-        openFence = { char: marker[0], length: marker.length };
-      } else if (marker[0] === openFence.char && marker.length >= openFence.length && rest.trim().length === 0) {
-        openFence = undefined;
-      }
+    const fenceStep = nextFenceState(line, openFence);
+    openFence = fenceStep.fence;
+    if (fenceStep.isFenceLine) {
       continue;
     }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-import { changelogBodyHasHeading, changelogVersionFor } from './verify-changelog.js';
+import { changelogBodyHasHeading, changelogVersionFor } from './changelog-checks.js';
 
 describe('verify-changelog', () => {
   test('changelogVersionFor strips Maven -SNAPSHOT while preserving SemVer pre-releases', () => {
