@@ -1,5 +1,5 @@
 {
   "type": "fixed",
-  "message": "Trim surrounding JSON whitespace in Go StringOrMarkdown.UnmarshalJSON and reject null discriminator values in readDiscriminator instead of decoding them as empty strings.",
+  "message": "Treat JSON null discriminator values as absent in Go `ahptypes.readDiscriminator` so closed unions report a missing-discriminator error while open unions preserve the raw value as `Unknown`.",
   "targets": ["go"]
 }

@@ -2,6 +2,7 @@ package ahptypes
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 )
 
@@ -234,32 +235,33 @@ func TestStringOrMarkdownPlainAndObject(t *testing.T) {
 	}
 }
 
-func TestStringOrMarkdownUnmarshalJSONWithWhitespace(t *testing.T) {
-	var plain StringOrMarkdown
-	if err := plain.UnmarshalJSON([]byte(" \n\t\"hello\" \n")); err != nil {
-		t.Fatalf("unmarshal padded string: %v", err)
-	}
-	if plain.Plain == nil || *plain.Plain != "hello" || plain.Markdown != nil {
-		t.Fatalf("unexpected padded plain value: %+v", plain)
+func TestReadDiscriminatorTreatsNullAsAbsent(t *testing.T) {
+	disc, ok, err := readDiscriminator([]byte(`{"type":null}`), "type")
+	if err != nil || ok || disc != "" {
+		t.Fatalf("expected (\"\", false, nil) for null discriminator, got (%q, %v, %v)", disc, ok, err)
 	}
 
-	var nul StringOrMarkdown
-	if err := nul.UnmarshalJSON([]byte("  null  ")); err != nil {
-		t.Fatalf("unmarshal padded null: %v", err)
-	}
-	if nul.Plain != nil || nul.Markdown != nil {
-		t.Fatalf("expected zero value for padded null, got %+v", nul)
-	}
-}
-
-func TestReadDiscriminatorRejectsNull(t *testing.T) {
-	if _, _, err := readDiscriminator([]byte(`{"type":null}`), "type"); err == nil {
-		t.Fatal("expected error for null discriminator value")
-	}
-
+	// Open unions preserve null discriminators as Unknown (matching Rust ahp-types).
 	var action StateAction
-	if err := json.Unmarshal([]byte(`{"type":null}`), &action); err == nil {
-		t.Fatal("expected StateAction unmarshal to reject null type discriminator")
+	if err := json.Unmarshal([]byte(`{"type":null}`), &action); err != nil {
+		t.Fatalf("expected open union StateAction to decode null discriminator as Unknown, got error: %v", err)
+	}
+	unknown, ok := action.Value.(*StateActionUnknown)
+	if !ok {
+		t.Fatalf("expected *StateActionUnknown, got %T", action.Value)
+	}
+	if string(unknown.Raw) != `{"type":null}` {
+		t.Fatalf("unexpected raw payload on StateActionUnknown: %s", string(unknown.Raw))
+	}
+
+	// Closed unions report missingDiscriminatorError when the discriminator is null.
+	var reconnect ReconnectResult
+	err = json.Unmarshal([]byte(`{"type":null}`), &reconnect)
+	if err == nil {
+		t.Fatal("expected closed union ReconnectResult to reject null type discriminator")
+	}
+	if !strings.Contains(err.Error(), `missing discriminator field "type"`) {
+		t.Fatalf("expected missingDiscriminatorError, got: %v", err)
 	}
 }
 

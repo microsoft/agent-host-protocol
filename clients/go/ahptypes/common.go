@@ -40,7 +40,6 @@
 package ahptypes
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,7 +151,6 @@ func (s StringOrMarkdown) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON populates the value from either form.
 func (s *StringOrMarkdown) UnmarshalJSON(b []byte) error {
 	*s = StringOrMarkdown{}
-	b = bytes.TrimSpace(b)
 	if len(b) == 0 || string(b) == "null" {
 		return nil
 	}
@@ -198,7 +196,7 @@ func readDiscriminator(raw []byte, field string) (string, bool, error) {
 		return "", false, fmt.Errorf("discriminator %q: %w", field, err)
 	}
 	if s == nil {
-		return "", false, fmt.Errorf("discriminator %q: expected string, got null", field)
+		return "", false, nil
 	}
 	return *s, true, nil
 }
