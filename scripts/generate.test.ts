@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseGenerateArgs } from './generate.js';
+import { parseGenerateArgs } from './generate-args.js';
 
 test('parseGenerateArgs enables generateAll when no target flags are passed', () => {
   const defaults = parseGenerateArgs([]);
