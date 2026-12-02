@@ -47,8 +47,12 @@ public sealed class WebSocketTransport : ITransport
 
     internal long MaxMessageBytes => _maxMessageBytes;
 
-    // Receive buffer: 64 KiB initial, grows as needed.
+    // Receive buffer: 64 KiB initial, grows up to 1 MiB per-frame read chunk so
+    // large fragmented messages never cause unbounded buffer growth or int overflow.
+    internal const int MaxReceiveBufferBytes = 1024 * 1024;
     private byte[] _receiveBuffer = new byte[64 * 1024];
+
+    internal int ReceiveBufferLength => _receiveBuffer.Length;
 
     internal WebSocketTransport(WebSocket ws, long maxMessageBytes)
     {
@@ -124,6 +128,7 @@ public sealed class WebSocketTransport : ITransport
         await _sendLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            Guard.ThrowIfDisposed(Volatile.Read(ref _disposed) == 1, this);
             if (message.Frame == TransportFrame.Text)
             {
                 // Encode into a pooled buffer rather than allocating a fresh
@@ -228,12 +233,17 @@ public sealed class WebSocketTransport : ITransport
             : TransportMessage.FromText(Encoding.UTF8.GetString(_receiveBuffer, 0, count));
     }
 
-    // Doubles the receive buffer when the last frame filled it, so the next
-    // ReceiveAsync has more room. Call AFTER copying the frame's bytes out.
+    // Doubles the receive buffer when the last frame filled it (capped at
+    // MaxReceiveBufferBytes), so the next ReceiveAsync has more room without
+    // unbounded per-connection retention or int overflow. Call AFTER copying the
+    // frame's bytes out.
     private void GrowReceiveBufferIfFull(WebSocketReceiveResult result)
     {
-        if (result.Count == _receiveBuffer.Length)
-            _receiveBuffer = new byte[_receiveBuffer.Length * 2];
+        if (result.Count == _receiveBuffer.Length && _receiveBuffer.Length < MaxReceiveBufferBytes)
+        {
+            int nextSize = Math.Min(_receiveBuffer.Length * 2, MaxReceiveBufferBytes);
+            _receiveBuffer = new byte[nextSize];
+        }
     }
 
     private async ValueTask<WebSocketReceiveResult> ReceiveFrameAsync(CancellationToken cancellationToken)
@@ -263,15 +273,29 @@ public sealed class WebSocketTransport : ITransport
         if (result.MessageType != WebSocketMessageType.Close)
             return;
 
-        // Perform the closing handshake (best effort), then surface a clean close.
+        // Perform the closing handshake (best effort).
         try
         {
             await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "", CancellationToken.None)
                 .ConfigureAwait(false);
         }
         catch { /* best effort */ }
-        throw new TransportClosedException();
+
+        if (IsCleanCloseStatus(result.CloseStatus))
+            throw new TransportClosedException();
+
+        var statusCode = (int)result.CloseStatus!.Value;
+        var description = string.IsNullOrEmpty(result.CloseStatusDescription)
+            ? result.CloseStatus.Value.ToString()
+            : result.CloseStatusDescription;
+        throw new IOException($"ahp: websocket closed abnormally ({statusCode}: {description})");
     }
+
+    private static bool IsCleanCloseStatus(WebSocketCloseStatus? status) =>
+        status is null
+            or WebSocketCloseStatus.NormalClosure
+            or WebSocketCloseStatus.EndpointUnavailable
+            or WebSocketCloseStatus.Empty;
 
     private void EnforceSizeCap(long accumulated, int incoming)
     {
@@ -282,11 +306,19 @@ public sealed class WebSocketTransport : ITransport
     /// <inheritdoc />
     public async ValueTask CloseAsync(CancellationToken cancellationToken = default)
     {
-        if (_ws.State == WebSocketState.Open
-            || _ws.State == WebSocketState.CloseReceived
-            || _ws.State == WebSocketState.CloseSent)
+        if (Volatile.Read(ref _disposed) == 1)
+            return;
+
+        await CloseSocketBestEffortAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async ValueTask CloseSocketBestEffortAsync(CancellationToken cancellationToken)
+    {
+        try
         {
-            try
+            if (_ws.State == WebSocketState.Open
+                || _ws.State == WebSocketState.CloseReceived
+                || _ws.State == WebSocketState.CloseSent)
             {
                 await _ws.CloseAsync(
                     WebSocketCloseStatus.NormalClosure,
@@ -294,9 +326,9 @@ public sealed class WebSocketTransport : ITransport
                     cancellationToken)
                     .ConfigureAwait(false);
             }
-            catch (WebSocketException) { /* best effort — state race */ }
-            catch (InvalidOperationException) { /* best effort — state race */ }
         }
+        catch (WebSocketException) { /* best effort — state race */ }
+        catch (InvalidOperationException) { /* best effort — state race or concurrent dispose */ }
     }
 
     /// <inheritdoc />
@@ -304,8 +336,10 @@ public sealed class WebSocketTransport : ITransport
     {
         if (Interlocked.CompareExchange(ref _disposed, 1, 0) != 0)
             return;
-        await CloseAsync(CancellationToken.None).ConfigureAwait(false);
+        await CloseSocketBestEffortAsync(CancellationToken.None).ConfigureAwait(false);
         _ws.Dispose();
+        await _sendLock.WaitAsync().ConfigureAwait(false);
+        _sendLock.Release();
         _sendLock.Dispose();
     }
 }
