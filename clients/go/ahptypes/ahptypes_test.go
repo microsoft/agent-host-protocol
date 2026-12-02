@@ -260,7 +260,7 @@ func TestReadDiscriminatorTreatsNullAsAbsent(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected closed union ReconnectResult to reject null type discriminator")
 	}
-	if !strings.Contains(err.Error(), `missing discriminator field "type"`) {
+	if !strings.Contains(err.Error(), `missing "type" discriminator`) {
 		t.Fatalf("expected missingDiscriminatorError, got: %v", err)
 	}
 }
