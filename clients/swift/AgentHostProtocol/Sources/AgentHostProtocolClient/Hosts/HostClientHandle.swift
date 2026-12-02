@@ -36,8 +36,10 @@ public struct HostClientHandle: Sendable {
         self.shared = shared
     }
 
-    /// Validate this handle against the host's current generation. Throws
-    /// `HostError.hostReconnected` if a reconnect has happened.
+    /// Validate this handle against the host's current connection and
+    /// generation. Throws `HostError.hostReconnected` if a reconnect has
+    /// happened, or `HostError.hostShutDown` if the host's connection has been
+    /// torn down (for example after disconnect, `remove(_:)`, or `shutdown()`).
     public func checkAlive() async throws {
         let current = await shared.generation()
         if current != generation {
@@ -46,6 +48,17 @@ public struct HostClientHandle: Sendable {
                 handleGeneration: generation,
                 currentGeneration: current
             )
+        }
+        guard let activeClient = await shared.currentClient(), activeClient === client else {
+            let updatedGeneration = await shared.generation()
+            if updatedGeneration != generation {
+                throw HostError.hostReconnected(
+                    host: hostId,
+                    handleGeneration: generation,
+                    currentGeneration: updatedGeneration
+                )
+            }
+            throw HostError.hostShutDown(hostId)
         }
     }
 
