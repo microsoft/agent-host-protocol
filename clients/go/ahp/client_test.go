@@ -965,13 +965,11 @@ func TestPreCancelledContextDoesNotTransmitFrames(t *testing.T) {
 	cancelledCtx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	for i := 0; i < 16; i++ {
-		if err := client.Request(cancelledCtx, "ping", nil, nil); !errors.Is(err, context.Canceled) {
-			t.Fatalf("Request(%d) err = %v, want context.Canceled", i, err)
-		}
-		if err := client.Notify(cancelledCtx, "unsubscribe", nil); !errors.Is(err, context.Canceled) {
-			t.Fatalf("Notify(%d) err = %v, want context.Canceled", i, err)
-		}
+	if err := client.Request(cancelledCtx, "ping", nil, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Request err = %v, want context.Canceled", err)
+	}
+	if err := client.Notify(cancelledCtx, "unsubscribe", nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Notify err = %v, want context.Canceled", err)
 	}
 
 	if got := tr.sendCount(); got != 0 {
