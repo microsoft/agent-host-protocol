@@ -17,7 +17,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const OUTPUT = path.join(ROOT, 'docs', VERSIONS_DIR);
 
-function waitForExit(child: ChildProcess, label: string): Promise<void> {
+export function waitForExit(child: ChildProcess, label: string): Promise<void> {
   return new Promise((resolve, reject) => {
     child.once('error', reject);
     child.once('close', (code, signal) => {
@@ -25,6 +25,40 @@ function waitForExit(child: ChildProcess, label: string): Promise<void> {
       else reject(new Error(`${label} failed (${signal ?? `exit ${code}`})`));
     });
   });
+}
+
+/**
+ * Keep only top-level sidebar entries matching the versioned doc sections
+ * (`/<section>/`), using own-property lookup so prototype keys never leak.
+ */
+export function filterVersionedSidebar(
+  sidebar: Record<string, unknown>,
+  sections: readonly string[] = VERSIONED_SECTIONS,
+): Record<string, unknown> {
+  const filtered: Record<string, unknown> = {};
+  for (const section of sections) {
+    const key = `/${section}/`;
+    if (Object.hasOwn(sidebar, key)) filtered[key] = sidebar[key];
+  }
+  return filtered;
+}
+
+/**
+ * Remove stale materialized version subdirectories not listed in `validVersions`.
+ * Returns the list of removed directory names (sorted).
+ */
+export function pruneRemovedVersions(
+  outputDir: string,
+  validVersions: readonly string[],
+): string[] {
+  const removed: string[] = [];
+  for (const entry of fs.readdirSync(outputDir, { withFileTypes: true })) {
+    if (entry.isDirectory() && !validVersions.includes(entry.name)) {
+      fs.rmSync(path.join(outputDir, entry.name), { recursive: true, force: true });
+      removed.push(entry.name);
+    }
+  }
+  return removed.sort();
 }
 
 async function extractTag(tag: string, directory: string): Promise<void> {
@@ -35,11 +69,17 @@ async function extractTag(tag: string, directory: string): Promise<void> {
   const extract = spawn('tar', ['-x', '-C', directory], {
     stdio: ['pipe', 'inherit', 'inherit'],
   });
+  const pipe = pipeline(archive.stdout!, extract.stdin!).catch((error: unknown) => {
+    // Ensure neither side lingers on a broken pipe before settling.
+    if (archive.exitCode === null && archive.signalCode === null) archive.kill();
+    if (extract.exitCode === null && extract.signalCode === null) extract.kill();
+    throw error;
+  });
   // Wait for both processes and the pipe before cleaning up the extraction.
   const results = await Promise.allSettled([
     waitForExit(archive, `git archive ${tag}`),
     waitForExit(extract, 'tar'),
-    pipeline(archive.stdout!, extract.stdin!),
+    pipe,
   ]);
   for (const result of results) {
     if (result.status === 'rejected') throw result.reason;
@@ -68,6 +108,7 @@ async function materialize(version: string): Promise<void> {
 
   console.log(`[docs:versions] materializing ${version} from ${tag} (${sha.slice(0, 7)})`);
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'ahp-docs-'));
+  const staging = fs.mkdtempSync(path.join(OUTPUT, `.staging-${version}-`));
   try {
     await extractTag(tag, directory);
     fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(directory, 'node_modules'), 'junction');
@@ -89,37 +130,37 @@ async function materialize(version: string): Promise<void> {
       env: { ...process.env, AHP_DOCS_SIDEBAR: sidebarFile },
     });
     const sidebar = JSON.parse(fs.readFileSync(sidebarFile, 'utf8')) as Record<string, unknown>;
-    const filteredSidebar: Record<string, unknown> = {};
-    for (const section of VERSIONED_SECTIONS) {
-      const key = `/${section}/`;
-      if (key in sidebar) filteredSidebar[key] = sidebar[key];
-    }
+    const filteredSidebar = filterVersionedSidebar(sidebar, VERSIONED_SECTIONS);
 
-    fs.rmSync(output, { recursive: true, force: true });
-    fs.mkdirSync(output, { recursive: true });
+    // Stage the complete version tree inside OUTPUT before swapping it into place
+    // so a mid-copy failure never leaves a partially materialized version directory.
     for (const section of VERSIONED_SECTIONS) {
       const source = path.join(directory, 'docs', section);
-      if (fs.existsSync(source)) fs.cpSync(source, path.join(output, section), { recursive: true });
+      if (fs.existsSync(source)) fs.cpSync(source, path.join(staging, section), { recursive: true });
     }
-    fs.writeFileSync(path.join(output, 'sidebar.json'), JSON.stringify(filteredSidebar, null, 2) + '\n');
-    fs.writeFileSync(stamp, sha + '\n');
+    fs.writeFileSync(path.join(staging, 'sidebar.json'), JSON.stringify(filteredSidebar, null, 2) + '\n');
+    fs.writeFileSync(path.join(staging, '.stamp'), sha + '\n');
+
+    fs.rmSync(output, { recursive: true, force: true });
+    fs.renameSync(staging, output);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
+    fs.rmSync(staging, { recursive: true, force: true });
   }
 }
 
 async function main(): Promise<void> {
   fs.mkdirSync(OUTPUT, { recursive: true });
   for (const version of STABLE_DOC_VERSIONS) await materialize(version);
-  for (const entry of fs.readdirSync(OUTPUT, { withFileTypes: true })) {
-    if (entry.isDirectory() && !STABLE_DOC_VERSIONS.includes(entry.name)) {
-      fs.rmSync(path.join(OUTPUT, entry.name), { recursive: true, force: true });
-      console.log(`[docs:versions] removed ${entry.name}`);
-    }
+  for (const removed of pruneRemovedVersions(OUTPUT, STABLE_DOC_VERSIONS)) {
+    console.log(`[docs:versions] removed ${removed}`);
   }
 }
 
-main().catch((error: unknown) => {
-  console.error(`[docs:versions] ${error instanceof Error ? error.message : String(error)}`);
-  process.exitCode = 1;
-});
+const isMain = process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  main().catch((error: unknown) => {
+    console.error(`[docs:versions] ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  });
+}
