@@ -67,3 +67,63 @@ pub enum ClientError {
     #[error("sequence gap detected; resubscribe required")]
     SequenceGap,
 }
+
+#[cfg(test)]
+mod tests {
+    use std::error::Error as _;
+
+    use super::*;
+
+    #[test]
+    fn transport_error_display_messages() {
+        assert_eq!(TransportError::Closed.to_string(), "connection closed");
+        assert_eq!(
+            TransportError::Io("reset by peer".to_owned()).to_string(),
+            "io error: reset by peer"
+        );
+        assert_eq!(
+            TransportError::Protocol("bad frame".to_owned()).to_string(),
+            "protocol error: bad frame"
+        );
+    }
+
+    #[test]
+    fn client_error_display_and_from_conversions() {
+        let from_transport: ClientError = TransportError::Closed.into();
+        assert!(matches!(
+            from_transport,
+            ClientError::Transport(TransportError::Closed)
+        ));
+        assert_eq!(
+            from_transport.to_string(),
+            "transport error: connection closed"
+        );
+        assert!(from_transport.source().is_some());
+
+        let json_err = serde_json::from_str::<serde_json::Value>("{bad")
+            .expect_err("invalid json should fail");
+        let from_json: ClientError = json_err.into();
+        assert!(matches!(from_json, ClientError::Deserialization(_)));
+        assert!(from_json
+            .to_string()
+            .starts_with("failed to deserialize response: "));
+        assert!(from_json.source().is_some());
+
+        let rpc = ClientError::Rpc(JsonRpcError {
+            code: -32601,
+            message: "method not found".to_owned(),
+            data: None,
+        });
+        assert_eq!(rpc.to_string(), "rpc error -32601: method not found");
+        assert_eq!(ClientError::Shutdown.to_string(), "client shut down");
+        assert_eq!(ClientError::Cancelled.to_string(), "request cancelled");
+        assert_eq!(
+            ClientError::UnknownSubscription("ahp-session:/abc".to_owned()).to_string(),
+            "no such subscription: ahp-session:/abc"
+        );
+        assert_eq!(
+            ClientError::SequenceGap.to_string(),
+            "sequence gap detected; resubscribe required"
+        );
+    }
+}
