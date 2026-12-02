@@ -15,46 +15,68 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 
-interface Options {
+export interface ConsumeOptions {
   readonly version: string;
   readonly date: string;
   readonly dryRun: boolean;
   readonly targets: readonly ChangelogTarget[];
 }
 
-function usage(): never {
-  console.error(
-    'Usage: npm run changelog:release -- --version X.Y.Z [--date YYYY-MM-DD] [--targets spec,rust,kotlin,typescript,swift,go,dotnet] [--dry-run]',
+export interface ConsumeResult {
+  readonly consumedFragmentCount: number;
+  readonly updatedTargets: readonly ChangelogTarget[];
+}
+
+const USAGE_MESSAGE =
+  'Usage: npm run changelog:release -- --version X.Y.Z [--date YYYY-MM-DD] [--targets spec,rust,kotlin,typescript,swift,go,dotnet] [--dry-run]';
+
+class UsageError extends Error {}
+
+function isValidCalendarDate(raw: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (!match) {
+    return false;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return (
+    parsed.getUTCFullYear() === year
+    && parsed.getUTCMonth() === month - 1
+    && parsed.getUTCDate() === day
   );
-  process.exit(1);
 }
 
 function parseTargets(raw: string | undefined): readonly ChangelogTarget[] {
   if (!raw) {
-    usage();
+    throw new UsageError(USAGE_MESSAGE);
   }
   const targets: ChangelogTarget[] = [];
   const seen = new Set<ChangelogTarget>();
   for (const target of raw.split(',')) {
     if (!(CHANGELOG_TARGETS as readonly string[]).includes(target)) {
-      usage();
+      throw new UsageError(USAGE_MESSAGE);
     }
     const typedTarget = target as ChangelogTarget;
     if (seen.has(typedTarget)) {
-      usage();
+      throw new UsageError(USAGE_MESSAGE);
     }
     seen.add(typedTarget);
     targets.push(typedTarget);
   }
   if (targets.length === 0) {
-    usage();
+    throw new UsageError(USAGE_MESSAGE);
   }
   return targets;
 }
 
-function parseArgs(argv: readonly string[]): Options {
+export function parseArgs(
+  argv: readonly string[],
+  defaultDate: string = new Date().toISOString().slice(0, 10),
+): ConsumeOptions {
   let version: string | undefined;
-  let date: string | undefined = new Date().toISOString().slice(0, 10);
+  let date: string | undefined = defaultDate;
   let dryRun = false;
   let targets: readonly ChangelogTarget[] = CHANGELOG_TARGETS;
 
@@ -74,15 +96,15 @@ function parseArgs(argv: readonly string[]): Options {
         targets = parseTargets(argv[++index]);
         break;
       default:
-        usage();
+        throw new UsageError(USAGE_MESSAGE);
     }
   }
 
   if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
-    usage();
+    throw new UsageError(USAGE_MESSAGE);
   }
-  if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-    usage();
+  if (!date || !isValidCalendarDate(date)) {
+    throw new UsageError(USAGE_MESSAGE);
   }
   return { version, date, dryRun, targets };
 }
@@ -102,32 +124,45 @@ function writeRemainingFragment(fragment: ChangeFragment, remainingTargets: read
   fs.writeFileSync(fragment.filePath, `${JSON.stringify(next, null, 2)}\n`);
 }
 
-function main(): void {
-  const options = parseArgs(process.argv.slice(2));
-  const { fragments, errors } = readChangeFragments(ROOT);
+export function consumeChangeFragments(
+  options: ConsumeOptions,
+  rootDir: string = ROOT,
+): ConsumeResult {
+  const { fragments, errors } = readChangeFragments(rootDir);
   if (errors.length > 0) {
-    console.error('❌ cannot consume invalid change fragments:');
-    console.error(formatFragmentErrors(errors, ROOT));
-    process.exit(1);
+    throw new Error(
+      `❌ cannot consume invalid change fragments:\n${formatFragmentErrors(errors, rootDir)}`,
+    );
   }
 
   const selectedTargets = new Set(options.targets);
   const fragmentsToConsume = fragments.filter((fragment) => fragmentTouchesTargets(fragment, selectedTargets));
   if (fragmentsToConsume.length === 0) {
-    console.error('❌ no change fragments found for the selected target(s); refusing to rewrite changelogs');
-    process.exit(1);
+    throw new Error(
+      '❌ no change fragments found for the selected target(s); refusing to rewrite changelogs',
+    );
   }
 
+  // Compute all changelog updates before writing anything to disk so an
+  // unreadable or missing changelog file cannot leave earlier targets
+  // partially rewritten. Also skip selected targets that have no matching
+  // fragments so we never emit an empty release section.
+  const plannedUpdates: { target: ChangelogTarget; changelogPath: string; next: string }[] = [];
   for (const target of options.targets) {
-    const changelogPath = changelogPathForTarget(target, ROOT);
-    const current = fs.readFileSync(changelogPath, 'utf-8');
-    const next = applyReleaseToChangelog(current, target, options.version, options.date, fragmentsToConsume);
-    if (!options.dryRun) {
-      fs.writeFileSync(changelogPath, next);
+    const targetFragments = fragmentsToConsume.filter((fragment) => fragment.targets.includes(target));
+    if (targetFragments.length === 0) {
+      continue;
     }
+    const changelogPath = changelogPathForTarget(target, rootDir);
+    const current = fs.readFileSync(changelogPath, 'utf-8');
+    const next = applyReleaseToChangelog(current, target, options.version, options.date, targetFragments);
+    plannedUpdates.push({ target, changelogPath, next });
   }
 
   if (!options.dryRun) {
+    for (const update of plannedUpdates) {
+      fs.writeFileSync(update.changelogPath, update.next);
+    }
     for (const fragment of fragments) {
       if (!fragmentTouchesTargets(fragment, selectedTargets)) {
         continue;
@@ -141,11 +176,27 @@ function main(): void {
     }
   }
 
-  const action = options.dryRun ? 'Would consume' : 'Consumed';
-  console.log(
-    `${action} ${fragmentsToConsume.length} change fragment(s) for ${options.version} ` +
-      `target(s): ${options.targets.join(', ')}.`,
-  );
+  return {
+    consumedFragmentCount: fragmentsToConsume.length,
+    updatedTargets: plannedUpdates.map((update) => update.target),
+  };
 }
 
-main();
+function main(): void {
+  try {
+    const options = parseArgs(process.argv.slice(2));
+    const result = consumeChangeFragments(options, ROOT);
+    const action = options.dryRun ? 'Would consume' : 'Consumed';
+    console.log(
+      `${action} ${result.consumedFragmentCount} change fragment(s) for ${options.version} ` +
+        `target(s): ${result.updatedTargets.join(', ')}.`,
+    );
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main();
+}
