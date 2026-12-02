@@ -8,7 +8,7 @@ import {
   kotlinVersionConstants,
   rustVersionConstants,
   swiftVersionConstants,
-} from './verify-release-metadata.js';
+} from './release-metadata-checks.js';
 import { serializeReleaseMetadata, type ReleaseMetadata } from './generate-release-metadata.js';
 
 describe('verify-release-metadata', () => {
