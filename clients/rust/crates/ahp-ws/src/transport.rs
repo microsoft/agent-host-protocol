@@ -102,15 +102,9 @@ impl Transport for WebSocketTransport {
     }
 
     async fn recv(&mut self) -> Result<Option<TransportMessage>, TransportError> {
-        if self.closed {
-            return Ok(None);
-        }
         loop {
             match self.inner.next().await {
-                None | Some(Err(WsError::ConnectionClosed | WsError::AlreadyClosed)) => {
-                    self.closed = true;
-                    return Ok(None);
-                }
+                None => return Ok(None),
                 Some(Err(e)) => return Err(TransportError::Io(e.to_string())),
                 Some(Ok(Message::Text(s))) => {
                     return Ok(Some(TransportMessage::Text(s.to_string())))
@@ -119,13 +113,9 @@ impl Transport for WebSocketTransport {
                     return Ok(Some(TransportMessage::Binary(b.into())))
                 }
                 Some(Ok(Message::Close(frame))) => match frame {
-                    None => {
-                        self.closed = true;
-                        return Ok(None);
-                    }
+                    None => return Ok(None),
                     Some(cf) if matches!(cf.code, CloseCode::Normal | CloseCode::Away) => {
-                        self.closed = true;
-                        return Ok(None);
+                        return Ok(None)
                     }
                     Some(cf) => {
                         return Err(TransportError::Io(format!(
@@ -144,14 +134,16 @@ impl Transport for WebSocketTransport {
         if self.closed {
             return Ok(());
         }
-        self.closed = true;
         match self.inner.close(None).await {
             Ok(())
             | Err(
                 WsError::ConnectionClosed
                 | WsError::AlreadyClosed
                 | WsError::Protocol(ProtocolError::SendAfterClosing),
-            ) => Ok(()),
+            ) => {
+                self.closed = true;
+                Ok(())
+            }
             Err(e) => Err(TransportError::Io(e.to_string())),
         }
     }
