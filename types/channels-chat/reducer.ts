@@ -175,6 +175,15 @@ function refreshSummaryStatus(state: ChatState): ChatState {
  * Tool call parts with non-terminal states are forced to cancelled.
  * Pending permissions are stripped from tool call parts.
  */
+/**
+ * Finalizes `state.activeTurn` into a materialized turn and clears `activeTurn`.
+ *
+ * `modifiedAt` is derived from `activeTurn.startedAt + clampedDuration`. If
+ * `activeTurn.startedAt` is unparseable, `duration` is non-finite, or the sum
+ * falls outside `[0001-01-01T00:00:00.000Z, 9999-12-31T23:59:59.999Z]`, the turn
+ * still completes normally and `state.modifiedAt` is preserved unchanged so a
+ * malformed timestamp cannot leave a turn permanently stuck in progress.
+ */
 function endTurn(
   state: ChatState,
   turnId: string,
@@ -187,6 +196,13 @@ function endTurn(
     return state;
   }
   const active = state.activeTurn;
+  // Defensive clamp: the duration is producer-supplied and opaque to this
+  // reducer, but a negative or non-finite value would be nonsensical to display.
+  const validDuration = Number.isFinite(duration);
+  const clampedDuration = validDuration ? Math.max(0, duration) : 0;
+  const modifiedAt =
+    (validDuration ? addMillisecondsToTimestamp(active.startedAt, clampedDuration) : undefined)
+    ?? state.modifiedAt;
 
   const responseParts: ResponsePart[] = active.responseParts.map(part => {
     if (part.kind !== ResponsePartKind.ToolCall) {
@@ -215,9 +231,7 @@ function endTurn(
   const turn: MaterializedTurn = {
     id: active.id,
     startedAt: active.startedAt,
-    // Defensive clamp: the duration is producer-supplied and opaque to this
-    // reducer, but a negative value would be nonsensical to display.
-    duration: Math.max(0, duration),
+    duration: clampedDuration,
     message: active.message,
     responseParts,
     usage: active.usage,
@@ -228,7 +242,7 @@ function endTurn(
     ...state,
     turns: [...state.turns, turn],
     activeTurn: undefined,
-    modifiedAt: addMillisecondsToTimestamp(active.startedAt, turn.duration ?? 0),
+    modifiedAt,
   };
   return {
     ...next,

@@ -1,0 +1,37 @@
+{
+  "description": "chat/turnComplete whose startedAt + duration overflows year 9999 completes turn and preserves modifiedAt",
+  "reducer": "chat",
+  "initial": {
+    "turns": [],
+    "activeTurn": {
+      "id": "turn-1",
+      "startedAt": "9999-12-31T23:59:59.000Z",
+      "message": { "text": "Hello", "origin": { "kind": "user" } },
+      "responseParts": [],
+      "usage": null
+    },
+    "resource": "custom-host://opaque/session/chat",
+    "title": "Test Chat",
+    "status": 8,
+    "modifiedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "actions": [
+    { "type": "chat/turnComplete", "turnId": "turn-1", "duration": 2000 }
+  ],
+  "expected": {
+    "activeTurn": null,
+    "turns": [{
+      "id": "turn-1",
+      "startedAt": "9999-12-31T23:59:59.000Z",
+      "duration": 2000,
+      "message": { "text": "Hello", "origin": { "kind": "user" } },
+      "responseParts": [],
+      "usage": null,
+      "state": "complete"
+    }],
+    "resource": "custom-host://opaque/session/chat",
+    "title": "Test Chat",
+    "status": 1,
+    "modifiedAt": "2026-01-01T00:00:00.000Z"
+  }
+}
