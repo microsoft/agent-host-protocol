@@ -67,6 +67,7 @@ import type { ChannelFrameParams, ChannelCreditParams } from '../src/types/commo
 import type { TcpDataParams, TcpEofParams, TcpResetParams } from '../src/types/channels-tcp/notifications.js';
 import type { CreateTcpConnectionParams } from '../src/types/channels-tcp/commands.js';
 import type { ChatSource, CreateChatParams, FetchDeferredTurnsParams } from '../src/types/channels-chat/commands.js';
+import type { ValidateAutomationParams, ValidateAutomationResult } from '../src/types/channels-automation/commands.js';
 
 // ─── Fixture directory ───────────────────────────────────────────────────────
 
@@ -252,6 +253,8 @@ function bindToType(file: string, type: string, parsed: unknown): void {
     case 'InitializeResult':    void (parsed as InitializeResult); break;
     case 'CreateChatParams':    void (parsed as CreateChatParams); break;
     case 'FetchDeferredTurnsParams': void (parsed as FetchDeferredTurnsParams); break;
+    case 'ValidateAutomationParams': void (parsed as ValidateAutomationParams); break;
+    case 'ValidateAutomationResult': void (parsed as ValidateAutomationResult); break;
     case 'ChatSource':          void (parsed as ChatSource); break;
     case 'Snapshot':            void (parsed as Snapshot); break;
     case 'SubscribeParams':     void (parsed as SubscribeParams); break;

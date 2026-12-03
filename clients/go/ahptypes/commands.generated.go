@@ -114,6 +114,16 @@ const (
 	AuthenticateTargetKindModelSource AuthenticateTargetKind = "modelSource"
 )
 
+// Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.
+type AutomationProblemSeverity string
+
+const (
+	// The host would reject the definition on create or update.
+	AutomationProblemSeverityError AutomationProblemSeverity = "error"
+	// The host would accept the definition, but the user should be informed.
+	AutomationProblemSeverityWarning AutomationProblemSeverity = "warning"
+)
+
 // ─── Command Payloads ─────────────────────────────────────────────────
 
 // Opens a TCP connection from the host to a destination on the host's network.
@@ -348,6 +358,9 @@ type AutomationCapabilities struct {
 	// Present when definitions may set {@link AutomationDefinition.target}.
 	// Absence means each run creates a session.
 	Targets *AutomationTargetsCapabilities `json:"targets,omitempty"`
+	// Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+	// for side-effect-free validation and normalization of prospective automation definitions.
+	Validate *AutomationValidateCapability `json:"validate,omitempty"`
 }
 
 // Presence capability for {@link AutomationCreateRequestedAction |
@@ -356,6 +369,13 @@ type AutomationCapabilities struct {
 // The empty object means "supported"; fields are reserved for future
 // create-specific options.
 type AutomationCreateCapability struct {
+}
+
+// Presence capability for {@link ValidateAutomationParams | `validateAutomation`}.
+//
+// The empty object means "supported"; fields are reserved for future
+// validation options.
+type AutomationValidateCapability struct {
 }
 
 // Host restrictions on portable {@link AutomationSchedule} triggers.
@@ -1839,6 +1859,60 @@ type FetchAutomationRunsParams struct {
 
 // Empty acknowledgement; the updated automation state is delivered by action.
 type FetchAutomationRunsResult struct {
+}
+
+// A single validation finding reported by
+// {@link ValidateAutomationParams | `validateAutomation`}.
+type AutomationProblem struct {
+	// Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+	// for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+	// to the definition as a whole rather than a specific field.
+	Path *string `json:"path,omitempty"`
+	// User-facing explanation of the problem.
+	Message StringOrMarkdown `json:"message"`
+	// Whether this finding blocks saving or is advisory.
+	Severity AutomationProblemSeverity `json:"severity"`
+}
+
+// Validate and normalize a prospective automation definition without side
+// effects.
+//
+// Clients call this command only when the host advertises
+// {@link AutomationCapabilities.validate}. Validation persists nothing,
+// captures no {@link AutomationSessionTemplate.customizations | customizations},
+// and creates no runs.
+//
+// Hosts SHOULD run the same normalization and validation checks they run for
+// {@link AutomationCreateRequestedAction | `automation/createRequested`} and
+// {@link AutomationUpdateRequestedAction | `automation/updateRequested`}, so a
+// definition with no {@link AutomationProblemSeverity.Error | error} problems
+// is accepted unless underlying state changes in between. When
+// {@link ValidateAutomationParams.automation | `automation`} is provided and
+// does not exist, the host MUST return `NotFound`.
+type ValidateAutomationParams struct {
+	// Channel URI this command targets.
+	Channel URI `json:"channel"`
+	// Optional JSON-serializable metadata associated with this request.
+	// Receivers MUST ignore keys they do not understand.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
+	// Complete prospective automation definition to validate.
+	Definition AutomationDefinition `json:"definition"`
+	// Existing {@link AutomationEntry.resource} being edited, if any.
+	// Omit when validating a definition for a new automation.
+	Automation *URI `json:"automation,omitempty"`
+}
+
+// Normalized definition and validation findings returned by
+// {@link ValidateAutomationParams | `validateAutomation`}.
+type ValidateAutomationResult struct {
+	// The definition as the host would store it, after applying the same
+	// normalization it applies on create or update (for example, normalizing
+	// event-trigger titles and descriptions or updating
+	// {@link AutomationChatTarget.session}).
+	Definition AutomationDefinition `json:"definition"`
+	// Validation findings for {@link ValidateAutomationResult.definition}.
+	// Empty when the host would accept the definition without warnings.
+	Problems []AutomationProblem `json:"problems"`
 }
 
 func (v *ForkChatSource) UnmarshalJSON(data []byte) error {

@@ -34,6 +34,8 @@ import com.microsoft.agenthostprotocol.generated.ChangesetOperationTarget
 import com.microsoft.agenthostprotocol.generated.ChatSource
 import com.microsoft.agenthostprotocol.generated.CreateChatParams
 import com.microsoft.agenthostprotocol.generated.FetchDeferredTurnsParams
+import com.microsoft.agenthostprotocol.generated.ValidateAutomationParams
+import com.microsoft.agenthostprotocol.generated.ValidateAutomationResult
 import com.microsoft.agenthostprotocol.generated.Customization
 import com.microsoft.agenthostprotocol.generated.Implementation
 import com.microsoft.agenthostprotocol.generated.InitializeParams
@@ -273,6 +275,8 @@ class RoundTripCorpusTest {
             "InitializeResult" -> rt(InitializeResult.serializer())
             "CreateChatParams" -> rt(CreateChatParams.serializer())
             "FetchDeferredTurnsParams" -> rt(FetchDeferredTurnsParams.serializer())
+            "ValidateAutomationParams" -> rt(ValidateAutomationParams.serializer())
+            "ValidateAutomationResult" -> rt(ValidateAutomationResult.serializer())
             "ChatSource" -> rt(ChatSource.serializer())
             "Snapshot" -> rt(Snapshot.serializer())
             "SubscribeParams" -> rt(SubscribeParams.serializer())

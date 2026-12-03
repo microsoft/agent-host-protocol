@@ -332,6 +332,59 @@ internal sealed class AuthenticateTargetKindConverter : JsonConverter<Authentica
         => writer.WriteStringValue(value.Value);
 }
 
+/// <summary>Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.</summary>
+[JsonConverter(typeof(AutomationProblemSeverityConverter))]
+public readonly struct AutomationProblemSeverity : IEquatable<AutomationProblemSeverity>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public AutomationProblemSeverity(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The host would reject the definition on create or update.</summary>
+    public static readonly AutomationProblemSeverity Error = new AutomationProblemSeverity("error");
+
+    /// <summary>The host would accept the definition, but the user should be informed.</summary>
+    public static readonly AutomationProblemSeverity Warning = new AutomationProblemSeverity("warning");
+
+    /// <inheritdoc />
+    public bool Equals(AutomationProblemSeverity other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is AutomationProblemSeverity other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(AutomationProblemSeverity left, AutomationProblemSeverity right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(AutomationProblemSeverity left, AutomationProblemSeverity right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="AutomationProblemSeverity"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class AutomationProblemSeverityConverter : JsonConverter<AutomationProblemSeverity>
+{
+    /// <inheritdoc />
+    public override AutomationProblemSeverity Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new AutomationProblemSeverity(reader.GetString() ?? throw new JsonException("AutomationProblemSeverity expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, AutomationProblemSeverity value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
 // ─── Command Payloads ─────────────────────────────────────────────────
 
 /// <summary>Opens a TCP connection from the host to a destination on the host's network.
@@ -662,6 +715,11 @@ public sealed record AutomationCapabilities
     /// Absence means each run creates a session.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AutomationTargetsCapabilities? Targets { get; init; }
+
+    /// <summary>Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+    /// for side-effect-free validation and normalization of prospective automation definitions.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationValidateCapability? Validate { get; init; }
 }
 
 /// <summary>Presence capability for {@link AutomationCreateRequestedAction |
@@ -670,6 +728,14 @@ public sealed record AutomationCapabilities
 /// The empty object means "supported"; fields are reserved for future
 /// create-specific options.</summary>
 public sealed record AutomationCreateCapability
+{
+}
+
+/// <summary>Presence capability for {@link ValidateAutomationParams | `validateAutomation`}.
+///
+/// The empty object means "supported"; fields are reserved for future
+/// validation options.</summary>
+public sealed record AutomationValidateCapability
 {
 }
 
@@ -2509,6 +2575,73 @@ public sealed record FetchAutomationRunsParams
 /// <summary>Empty acknowledgement; the updated automation state is delivered by action.</summary>
 public sealed record FetchAutomationRunsResult
 {
+}
+
+/// <summary>A single validation finding reported by
+/// {@link ValidateAutomationParams | `validateAutomation`}.</summary>
+public sealed record AutomationProblem
+{
+    /// <summary>Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+    /// for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+    /// to the definition as a whole rather than a specific field.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Path { get; init; }
+
+    /// <summary>User-facing explanation of the problem.</summary>
+    public required StringOrMarkdown Message { get; init; }
+
+    /// <summary>Whether this finding blocks saving or is advisory.</summary>
+    public AutomationProblemSeverity Severity { get; init; }
+}
+
+/// <summary>Validate and normalize a prospective automation definition without side
+/// effects.
+///
+/// Clients call this command only when the host advertises
+/// {@link AutomationCapabilities.validate}. Validation persists nothing,
+/// captures no {@link AutomationSessionTemplate.customizations | customizations},
+/// and creates no runs.
+///
+/// Hosts SHOULD run the same normalization and validation checks they run for
+/// {@link AutomationCreateRequestedAction | `automation/createRequested`} and
+/// {@link AutomationUpdateRequestedAction | `automation/updateRequested`}, so a
+/// definition with no {@link AutomationProblemSeverity.Error | error} problems
+/// is accepted unless underlying state changes in between. When
+/// {@link ValidateAutomationParams.automation | `automation`} is provided and
+/// does not exist, the host MUST return `NotFound`.</summary>
+public sealed record ValidateAutomationParams
+{
+    /// <summary>Validation is scoped to the catalogue channel.</summary>
+    public required string Channel { get; init; }
+
+    /// <summary>Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
+
+    /// <summary>Complete prospective automation definition to validate.</summary>
+    public required AutomationDefinition Definition { get; init; }
+
+    /// <summary>Existing {@link AutomationEntry.resource} being edited, if any.
+    /// Omit when validating a definition for a new automation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Automation { get; init; }
+}
+
+/// <summary>Normalized definition and validation findings returned by
+/// {@link ValidateAutomationParams | `validateAutomation`}.</summary>
+public sealed record ValidateAutomationResult
+{
+    /// <summary>The definition as the host would store it, after applying the same
+    /// normalization it applies on create or update (for example, normalizing
+    /// event-trigger titles and descriptions or updating
+    /// {@link AutomationChatTarget.session}).</summary>
+    public required AutomationDefinition Definition { get; init; }
+
+    /// <summary>Validation findings for {@link ValidateAutomationResult.definition}.
+    /// Empty when the host would accept the definition without warnings.</summary>
+    public required List<AutomationProblem> Problems { get; init; }
 }
 
 // ─── AuthenticateTarget Union ─────────────────────────────────────────
