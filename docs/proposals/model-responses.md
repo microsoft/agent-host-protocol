@@ -6,16 +6,6 @@
 
 Proposal. The type sketches below show the intended shape. A follow-up pull request would add them to `types/`, the generated clients, and the specification once the design is agreed.
 
-Review changed the first draft in these ways:
-
-- Support is declared per model. A model that supports model responses always accepts tools, and takes images when its `supportsVision` is `true`.
-- Messages are typed by role, and tool calls carry their arguments as an object.
-- Assistant output reuses the chat channel's text and reasoning response parts, and streams with actions shaped like chat's. The channel stays separate from chat.
-- Provider state that a later call needs travels in an opaque `continuation`, not in `_meta`.
-- A model response belongs to the connection that created it and doesn't survive its loss.
-- The host reserves the channel when it receives the request and starts the model call only once the client has subscribed.
-- Failures after creation use well-known `ErrorInfo.errorType` values.
-
 ### Terminology
 
 - A **model response** is one model call that a client asks the host to run outside any chat, and the channel its output streams into.
@@ -123,10 +113,10 @@ export interface ModelResponsesCapability {}
 
 On the wire, a model that supports model responses carries `"modelResponses": {}`. The empty object can take options later without a new field.
 
-Support is per model because every call names one model, and a host may reach some models only through its agent's harness. A model with `modelResponses`:
+Support is on the model rather than in `AgentCapabilities`, because every call names one model and a host may reach some models only through its agent's harness. It's one presence flag rather than a set of options. A model with `modelResponses`:
 
-- **Always accepts tools.** The host passes `tools` to the model and returns its tool calls. A host omits `modelResponses` for any model it can't call with tools, for example a model from a registered model source that is configured without tool calling. Such a model can't serve model responses at all, even text-only ones. A host that dropped tools would change what the caller gets back: a caller that asked for a tool call would get text instead.
-- **Takes images when its `supportsVision` is `true`.** A host MAY still reject an image content type it can't pass to the model, with `InvalidParams`.
+- **Always accepts tools.** The host passes `tools` to the model and returns its tool calls. A host omits `modelResponses` for any model it can't call with tools, for example a model from a registered model source that is configured without tool calling. Such a model can't serve model responses at all, even text-only ones, which is an acceptable loss: MCP sampling with tools and `vscode.lm` need tools, and a host that dropped them would change what the caller gets back, text instead of a tool call. A separate tool flag would leave every caller to check for that case.
+- **Takes images when its `supportsVision` is `true`.** A host MAY still reject an image content type it can't pass to the model, with `InvalidParams`. A separate list of image types would have to agree with `supportsVision`, so the catalog doesn't have one, and occasional rejections are acceptable.
 
 Accepting tools doesn't mean a host can force the model to call one, so `toolMode: required` has its own rule: a host that can't enforce it rejects it ([§4.6](#_4-6-host-rules)). Streaming has no flag: a host SHOULD stream output as the model produces it, and MAY add each part whole when it can't, which every caller can handle.
 
@@ -598,17 +588,15 @@ The editor asks for the user's consent before an extension uses a model, as it d
 
 ## 11. Alternatives considered
 
-- **MCP sampling as the request.** An earlier draft wrapped MCP's `CreateMessageRequest` in a root request. MCP's shape is built for a server asking its client for a sample: it takes model-preference hints rather than a named model, doesn't stream, adds tool use as an extension, and has no reasoning or provider options and no notion of who's asking. A host-backed language model API needs all of those, and MCP has since deprecated sampling for these gaps among others ([§2](#_2-does-this-belong-in-ahp)). MCP sampling becomes one consumer that the client maps onto a model response ([§7](#_7-consumers)).
+- **MCP sampling as the request.** A root request could wrap MCP's `CreateMessageRequest`. MCP's shape is built for a server asking its client for a sample: it takes model-preference hints rather than a named model, doesn't stream, adds tool use as an extension, and has no reasoning or provider options and no notion of who's asking. A host-backed language model API needs all of those, and MCP has since deprecated sampling for these gaps among others ([§2](#_2-does-this-belong-in-ahp)). MCP sampling becomes one consumer that the client maps onto a model response ([§7](#_7-consumers)).
 - **One request with streaming notifications.** `createModelResponse` could return the final response, stream partial output in notifications keyed by a client-chosen ID, as `root/progress` does, and cancel with a new notification. That needs no new state or reducer, but it adds a cancellation mechanism and puts streamed output outside state. The channel reuses subscription and cancellation by `unsubscribe` from the search and TCP channels, at the cost of a reducer in each client.
 - **Chat types for all of the conversation.** History could be chat turns: a `Message` per user message and `ResponsePart`s per answer. Text and reasoning do reuse chat's parts ([§4.2](#_4-2-messages-and-parts)). The rest doesn't fit: chat's `ToolCallResponsePart` carries a `ToolCallState`, a run that the host confirms and executes, with presentation fields such as `displayName`, `invocationMessage`, and `confirmed` that a request returned to the caller doesn't have. A user `Message` has no system role, and carries images as attachments with labels and tool results inside tool calls. Tool call arguments are an object, as MCP and `vscode.lm` have them, rather than chat's JSON text in `toolInput`.
 - **A detached chat.** `createModelResponse` could create a one-off chat channel that belongs to no session, so model responses reuse `ChatState` and its actions. Chat's reducer cancels unfinished tool calls when a turn ends, so it would need a new tool call status for calls returned to the caller, and turns would need a stop reason and a continuation, in every client's chat reducer. Chat would also gain chats without a session that are private to one connection and released on disconnect, a way to seed a chat with history, and a system role, and hosts would reject the chat actions clients can usually dispatch. That changes a stable channel for about the client work a new channel costs. A host may still run a model response in a short-lived session of its own runtime ([§4.6](#_4-6-host-rules)). That session stays below the host, and AHP sees only the model response.
 - **A chat with a flag.** A chat created for utility work would still run the agent, persist, and run tools itself.
 - **A model endpoint on the host.** The host could serve a provider-format HTTP endpoint that clients reach through an `ahp-tcp:` channel. AHP would stay thinner, but every client would need an HTTP stack over a forwarded connection and a provider format, discovery and authorization would live outside AHP, and there'd be no place for the requester.
 - **Letting the host choose the model.** A request without `model` could let the host pick one suited to small calls, or the catalog could mark such models. Either would spare clients a choice, but it adds model routing to AHP. The client always names the model.
-- **An agent capability.** An earlier draft put `modelResponses` in `AgentCapabilities`. Every call names a model, and support differs by model, so it's declared per model, where `supportsVision` already is.
-- **Per-model tool and image flags.** An earlier revision listed tool support and image content types inside `modelResponses`. Tools are part of what a model response is for: MCP sampling with tools and `vscode.lm` need them, and a caller that asked for a tool call and got text back would be broken. So a host lists `modelResponses` only on models it can call with tools, rather than flagging the rest. That gives up models without tool calling, even for text-only utility requests, which is an acceptable loss. Images already have `supportsVision`, and a second list of image types would have to agree with it. A host that can't pass a particular image type rejects it, and those occasional rejections are acceptable.
-- **Provider state in `_meta`.** An earlier draft put signatures in each part's `_meta`, and required clients to send parts back unchanged. The naming dictionary keeps `_meta` free of protocol meaning, and adapters such as `vscode.lm` and MCP can't carry per-part metadata anyway. One opaque `continuation` per response is simpler to keep, and the history stays portable without it.
-- **Resuming by `clientId`.** An earlier draft let a host keep a response across a reconnect for the same `clientId` and principal. `clientId` isn't verified, and a principal can have several clients, so that didn't prove the new connection was the same client.
+- **Provider state in `_meta`.** Signatures could ride in each part's `_meta`, with a rule that clients send parts back unchanged. The naming dictionary keeps `_meta` free of protocol meaning, and adapters such as `vscode.lm` and MCP can't carry per-part metadata anyway. One opaque `continuation` per response is simpler to keep, and the history stays portable without it.
+- **Resuming by `clientId`.** A host could keep a response across a reconnect, for a connection with the same `clientId` and principal. `clientId` isn't verified, and a principal can have several clients, so that wouldn't prove the new connection is the same client.
 - **A text-only first version.** Text messages, a text output, and nothing else would serve utility requests and simple sampling with less protocol. It wouldn't serve tool calls, images, or reasoning, which MCP sampling with tools and `vscode.lm` need, so it would need a second design round for the main consumer.
 
 ---
