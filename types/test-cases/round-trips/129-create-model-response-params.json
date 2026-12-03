@@ -1,7 +1,7 @@
 {
   "name": "create-model-response-params",
   "group": "A",
-  "description": "createModelResponse params with every message role and part kind: system text, user text and image data, an assistant message with reasoning, markdown, a tool call and a continuation, and a user message answering the call with text and embedded resource content. Also carries tools, toolMode, maxOutputTokens, requester, session, and model config.",
+  "description": "createModelResponse params with every message role and part kind: system text, user text and image data, an assistant message with reasoning, markdown, two tool calls and a continuation, and a user message that answers both calls, one with text and embedded resource content and one with an error result. Also carries tools, toolMode, maxOutputTokens, requester, session, and model config.",
   "type": "CreateModelResponseParams",
   "input": {
     "channel": "ahp-model-response:/r4",
@@ -65,6 +65,16 @@
                 "filters": {
                   "repo": "octo/app"
                 }
+              }
+            }
+          },
+          {
+            "kind": "toolCall",
+            "toolCall": {
+              "toolCallId": "call_2",
+              "toolName": "search_issues",
+              "input": {
+                "query": "label:crash"
               }
             }
           }
@@ -197,6 +207,16 @@
                   "filters": {
                     "repo": "octo/app"
                   }
+                }
+              }
+            },
+            {
+              "kind": "toolCall",
+              "toolCall": {
+                "toolCallId": "call_2",
+                "toolName": "search_issues",
+                "input": {
+                  "query": "label:crash"
                 }
               }
             }
