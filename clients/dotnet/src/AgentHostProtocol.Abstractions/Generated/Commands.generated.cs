@@ -385,6 +385,124 @@ internal sealed class AutomationProblemSeverityConverter : JsonConverter<Automat
         => writer.WriteStringValue(value.Value);
 }
 
+/// <summary>Whether the model may, must, or must not call a tool.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelToolModeConverter))]
+public readonly struct ModelToolMode : IEquatable<ModelToolMode>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelToolMode(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The model decides whether to call a tool.</summary>
+    public static readonly ModelToolMode Auto = new ModelToolMode("auto");
+
+    /// <summary>The model MUST call a tool. Needs at least one tool. A host that can't
+    /// make the model call a tool rejects this mode with `InvalidParams`, and
+    /// never treats it as `auto`.</summary>
+    public static readonly ModelToolMode Required = new ModelToolMode("required");
+
+    /// <summary>The model doesn't call tools, even though `tools` describes them.</summary>
+    public static readonly ModelToolMode None = new ModelToolMode("none");
+
+    /// <inheritdoc />
+    public bool Equals(ModelToolMode other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelToolMode other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelToolMode left, ModelToolMode right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelToolMode left, ModelToolMode right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelToolMode"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelToolModeConverter : JsonConverter<ModelToolMode>
+{
+    /// <inheritdoc />
+    public override ModelToolMode Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelToolMode(reader.GetString() ?? throw new JsonException("ModelToolMode expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelToolMode value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Discriminant for {@link ModelRequester}.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelRequesterKindConverter))]
+public readonly struct ModelRequesterKind : IEquatable<ModelRequesterKind>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelRequesterKind(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>A feature of the client itself.</summary>
+    public static readonly ModelRequesterKind Client = new ModelRequesterKind("client");
+
+    /// <summary>An extension or plugin running in the client.</summary>
+    public static readonly ModelRequesterKind Extension = new ModelRequesterKind("extension");
+
+    /// <summary>An MCP server the client runs, asking for sampling.</summary>
+    public static readonly ModelRequesterKind McpServer = new ModelRequesterKind("mcpServer");
+
+    /// <inheritdoc />
+    public bool Equals(ModelRequesterKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelRequesterKind other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelRequesterKind left, ModelRequesterKind right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelRequesterKind left, ModelRequesterKind right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelRequesterKind"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelRequesterKindConverter : JsonConverter<ModelRequesterKind>
+{
+    /// <inheritdoc />
+    public override ModelRequesterKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelRequesterKind(reader.GetString() ?? throw new JsonException("ModelRequesterKind expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelRequesterKind value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
 // ─── Command Payloads ─────────────────────────────────────────────────
 
 /// <summary>Opens a TCP connection from the host to a destination on the host's network.
@@ -1981,6 +2099,94 @@ public sealed record CreateSearchParams
 ///
 /// Stability: 1.0 - Early development.</summary>
 public sealed record CreateSearchResult
+{
+}
+
+/// <summary>Who in the client asked for a model response.
+///
+/// The client asserts it and the host can't verify it. A host MAY use it to
+/// attribute usage, in logs and telemetry, and for policy such as rate limits,
+/// but it grants no access.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelRequester
+{
+    /// <summary>What kind of requester this is.</summary>
+    public ModelRequesterKind Kind { get; init; }
+
+    /// <summary>A stable identifier: the feature's name for `client`, the extension's ID
+    /// for `extension`, or the server's name for `mcpServer`.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Human-readable name.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DisplayName { get; init; }
+}
+
+/// <summary>Runs one model call outside any chat.
+///
+/// The client chooses the channel URI and subscribes to it to receive the
+/// response's {@link ModelResponseState}. Unsubscribing cancels the response.
+/// The command validates the call, reserves the channel, and returns; the
+/// model call starts once the creating connection's subscription is in place.
+/// A client MAY send `subscribe` without waiting for this command's result.
+///
+/// The host sends the model the client's messages, tools, and options, and
+/// adds no system prompt, tools, or other context of its own. It runs no
+/// tools: tool calls go back to the client in the response's parts.
+///
+/// The client MUST NOT send this command unless the model's
+/// {@link SessionModelInfo.modelResponses} is present, and MUST NOT send images
+/// unless the model's {@link SessionModelInfo.supportsVision} is `true`.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record CreateModelResponseParams
+{
+    /// <summary>The client-chosen URI for the new channel, for example `ahp-model-response:/&lt;uuid&gt;`.</summary>
+    public required string Channel { get; init; }
+
+    /// <summary>Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
+
+    /// <summary>The agent provider whose model runs the call.</summary>
+    public required string Provider { get; init; }
+
+    /// <summary>A model from the agent's `models`, and values for its `configSchema`.</summary>
+    public required ModelSelection Model { get; init; }
+
+    /// <summary>The conversation, oldest first.</summary>
+    public required List<ModelMessage> Messages { get; init; }
+
+    /// <summary>Tools the model may call.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ToolDefinition>? Tools { get; init; }
+
+    /// <summary>Whether the model may, must, or must not call a tool. Defaults to `auto`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelToolMode? ToolMode { get; init; }
+
+    /// <summary>The most tokens the model may generate. The host MAY apply a lower limit.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? MaxOutputTokens { get; init; }
+
+    /// <summary>Who in the client asked. Informational.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelRequester? Requester { get; init; }
+
+    /// <summary>The session the call is for, if any. Informational.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Session { get; init; }
+}
+
+/// <summary>Result of the `createModelResponse` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record CreateModelResponseResult
 {
 }
 

@@ -135,6 +135,10 @@ value class ActionType(val rawValue: String) {
         val SEARCH_QUERY_CHANGED: ActionType = ActionType("search/queryChanged")
         val SEARCH_RESULTS_CHANGED: ActionType = ActionType("search/resultsChanged")
         val SEARCH_LIFECYCLE_CHANGED: ActionType = ActionType("search/lifecycleChanged")
+        val MODEL_RESPONSE_PART: ActionType = ActionType("modelResponse/part")
+        val MODEL_RESPONSE_DELTA: ActionType = ActionType("modelResponse/delta")
+        val MODEL_RESPONSE_REASONING: ActionType = ActionType("modelResponse/reasoning")
+        val MODEL_RESPONSE_LIFECYCLE_CHANGED: ActionType = ActionType("modelResponse/lifecycleChanged")
         val AUTOMATION_CREATE_REQUESTED: ActionType = ActionType("automation/createRequested")
         val AUTOMATION_UPDATE_REQUESTED: ActionType = ActionType("automation/updateRequested")
         val AUTOMATION_SET: ActionType = ActionType("automation/set")
@@ -1804,6 +1808,126 @@ data class SearchLifecycleChangedAction(
     val lifecycle: SearchLifecycleState
 )
 
+/**
+ * Appends a part to {@link ModelResponseState.parts}, as `chat/responsePart`
+ * does for a turn.
+ *
+ * The host adds each markdown and reasoning part before it streams into it
+ * with {@link ModelResponseDeltaAction | `modelResponse/delta`} or
+ * {@link ModelResponseReasoningAction | `modelResponse/reasoning`}. Part IDs
+ * are unique within the response. A tool call is added whole, once its
+ * `input` is complete.
+ *
+ * The reducer ignores this action once the lifecycle is
+ * {@link ModelResponseLifecycleStatus.Completed | completed} or
+ * {@link ModelResponseLifecycleStatus.Failed | failed}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelResponsePartAction(
+    val type: ActionType,
+    /**
+     * The part to append.
+     */
+    val part: ModelAssistantPart,
+    /**
+     * Additional provider-specific metadata for this action.
+     *
+     * Clients MAY look for well-known keys here to provide enhanced UI.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null
+)
+
+/**
+ * Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
+ * does for a turn.
+ *
+ * The reducer ignores this action when no markdown part has that ID, and once
+ * the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+ * or {@link ModelResponseLifecycleStatus.Failed | failed}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelResponseDeltaAction(
+    val type: ActionType,
+    /**
+     * Identifier of the markdown part to append to.
+     */
+    val partId: String,
+    /**
+     * Text chunk.
+     */
+    val content: String,
+    /**
+     * Additional provider-specific metadata for this action.
+     *
+     * Clients MAY look for well-known keys here to provide enhanced UI.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null
+)
+
+/**
+ * Appends text to the reasoning part whose `id` is `partId`, and records its
+ * timing when given, as `chat/reasoning` does for a turn. An empty `content`
+ * updates only the supplied timing fields.
+ *
+ * The reducer ignores this action when no reasoning part has that ID, and once
+ * the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+ * or {@link ModelResponseLifecycleStatus.Failed | failed}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelResponseReasoningAction(
+    val type: ActionType,
+    /**
+     * Identifier of the reasoning part to append to.
+     */
+    val partId: String,
+    /**
+     * Reasoning text chunk.
+     */
+    val content: String,
+    /**
+     * Producer-recorded ISO 8601 start of the reasoning interval; omitted to preserve the existing value.
+     */
+    val startedAt: String? = null,
+    /**
+     * Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
+     */
+    val duration: Long? = null,
+    /**
+     * Additional provider-specific metadata for this action.
+     *
+     * Clients MAY look for well-known keys here to provide enhanced UI.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null
+)
+
+/**
+ * Replaces {@link ModelResponseState.lifecycle}.
+ *
+ * The host dispatches this to complete or fail the response.
+ * {@link ModelResponseLifecycleStatus.Completed | Completed} and
+ * {@link ModelResponseLifecycleStatus.Failed | failed} are final: after either,
+ * the host dispatches nothing more on the channel.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelResponseLifecycleChangedAction(
+    val type: ActionType,
+    /**
+     * The new lifecycle.
+     */
+    val lifecycle: ModelResponseLifecycleState
+)
+
 @Serializable
 data class AutomationCreateRequestedAction(
     val type: ActionType,
@@ -2071,6 +2195,10 @@ sealed interface StateAction
 @JvmInline value class StateActionSearchQueryChanged(val value: SearchQueryChangedAction) : StateAction
 @JvmInline value class StateActionSearchResultsChanged(val value: SearchResultsChangedAction) : StateAction
 @JvmInline value class StateActionSearchLifecycleChanged(val value: SearchLifecycleChangedAction) : StateAction
+@JvmInline value class StateActionModelResponsePart(val value: ModelResponsePartAction) : StateAction
+@JvmInline value class StateActionModelResponseDelta(val value: ModelResponseDeltaAction) : StateAction
+@JvmInline value class StateActionModelResponseReasoning(val value: ModelResponseReasoningAction) : StateAction
+@JvmInline value class StateActionModelResponseLifecycleChanged(val value: ModelResponseLifecycleChangedAction) : StateAction
 @JvmInline value class StateActionAutomationCreateRequested(val value: AutomationCreateRequestedAction) : StateAction
 @JvmInline value class StateActionAutomationUpdateRequested(val value: AutomationUpdateRequestedAction) : StateAction
 @JvmInline value class StateActionAutomationSet(val value: AutomationSetAction) : StateAction
@@ -2201,6 +2329,10 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             "search/queryChanged" -> StateActionSearchQueryChanged(input.json.decodeFromJsonElement(SearchQueryChangedAction.serializer(), element))
             "search/resultsChanged" -> StateActionSearchResultsChanged(input.json.decodeFromJsonElement(SearchResultsChangedAction.serializer(), element))
             "search/lifecycleChanged" -> StateActionSearchLifecycleChanged(input.json.decodeFromJsonElement(SearchLifecycleChangedAction.serializer(), element))
+            "modelResponse/part" -> StateActionModelResponsePart(input.json.decodeFromJsonElement(ModelResponsePartAction.serializer(), element))
+            "modelResponse/delta" -> StateActionModelResponseDelta(input.json.decodeFromJsonElement(ModelResponseDeltaAction.serializer(), element))
+            "modelResponse/reasoning" -> StateActionModelResponseReasoning(input.json.decodeFromJsonElement(ModelResponseReasoningAction.serializer(), element))
+            "modelResponse/lifecycleChanged" -> StateActionModelResponseLifecycleChanged(input.json.decodeFromJsonElement(ModelResponseLifecycleChangedAction.serializer(), element))
             "automation/createRequested" -> StateActionAutomationCreateRequested(input.json.decodeFromJsonElement(AutomationCreateRequestedAction.serializer(), element))
             "automation/updateRequested" -> StateActionAutomationUpdateRequested(input.json.decodeFromJsonElement(AutomationUpdateRequestedAction.serializer(), element))
             "automation/set" -> StateActionAutomationSet(input.json.decodeFromJsonElement(AutomationSetAction.serializer(), element))
@@ -2324,6 +2456,10 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             is StateActionSearchQueryChanged -> output.json.encodeToJsonElement(SearchQueryChangedAction.serializer(), value.value)
             is StateActionSearchResultsChanged -> output.json.encodeToJsonElement(SearchResultsChangedAction.serializer(), value.value)
             is StateActionSearchLifecycleChanged -> output.json.encodeToJsonElement(SearchLifecycleChangedAction.serializer(), value.value)
+            is StateActionModelResponsePart -> output.json.encodeToJsonElement(ModelResponsePartAction.serializer(), value.value)
+            is StateActionModelResponseDelta -> output.json.encodeToJsonElement(ModelResponseDeltaAction.serializer(), value.value)
+            is StateActionModelResponseReasoning -> output.json.encodeToJsonElement(ModelResponseReasoningAction.serializer(), value.value)
+            is StateActionModelResponseLifecycleChanged -> output.json.encodeToJsonElement(ModelResponseLifecycleChangedAction.serializer(), value.value)
             is StateActionAutomationCreateRequested -> output.json.encodeToJsonElement(AutomationCreateRequestedAction.serializer(), value.value)
             is StateActionAutomationUpdateRequested -> output.json.encodeToJsonElement(AutomationUpdateRequestedAction.serializer(), value.value)
             is StateActionAutomationSet -> output.json.encodeToJsonElement(AutomationSetAction.serializer(), value.value)

@@ -1,0 +1,118 @@
+/**
+ * Model Response Channel Actions — Mutations of an `ahp-model-response:`
+ * channel's state. The host dispatches every action; clients dispatch none.
+ *
+ * @module channels-model-response/actions
+ */
+
+import { ActionType } from '../common/actions.js';
+import type { ModelAssistantPart, ModelResponseLifecycleState } from './state.js';
+
+/**
+ * Appends a part to {@link ModelResponseState.parts}, as `chat/responsePart`
+ * does for a turn.
+ *
+ * The host adds each markdown and reasoning part before it streams into it
+ * with {@link ModelResponseDeltaAction | `modelResponse/delta`} or
+ * {@link ModelResponseReasoningAction | `modelResponse/reasoning`}. Part IDs
+ * are unique within the response. A tool call is added whole, once its
+ * `input` is complete.
+ *
+ * The reducer ignores this action once the lifecycle is
+ * {@link ModelResponseLifecycleStatus.Completed | completed} or
+ * {@link ModelResponseLifecycleStatus.Failed | failed}.
+ *
+ * @category Model Response Actions
+ * @version 1
+ * @stability 1.0
+ */
+export interface ModelResponsePartAction {
+  type: ActionType.ModelResponsePart;
+  /** The part to append. */
+  part: ModelAssistantPart;
+  /**
+   * Additional provider-specific metadata for this action.
+   *
+   * Clients MAY look for well-known keys here to provide enhanced UI.
+   */
+  _meta?: Record<string, unknown>;
+}
+
+/**
+ * Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
+ * does for a turn.
+ *
+ * The reducer ignores this action when no markdown part has that ID, and once
+ * the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+ * or {@link ModelResponseLifecycleStatus.Failed | failed}.
+ *
+ * @category Model Response Actions
+ * @version 1
+ * @stability 1.0
+ */
+export interface ModelResponseDeltaAction {
+  type: ActionType.ModelResponseDelta;
+  /** Identifier of the markdown part to append to. */
+  partId: string;
+  /** Text chunk. */
+  content: string;
+  /**
+   * Additional provider-specific metadata for this action.
+   *
+   * Clients MAY look for well-known keys here to provide enhanced UI.
+   */
+  _meta?: Record<string, unknown>;
+}
+
+/**
+ * Appends text to the reasoning part whose `id` is `partId`, and records its
+ * timing when given, as `chat/reasoning` does for a turn. An empty `content`
+ * updates only the supplied timing fields.
+ *
+ * The reducer ignores this action when no reasoning part has that ID, and once
+ * the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+ * or {@link ModelResponseLifecycleStatus.Failed | failed}.
+ *
+ * @category Model Response Actions
+ * @version 1
+ * @stability 1.0
+ */
+export interface ModelResponseReasoningAction {
+  type: ActionType.ModelResponseReasoning;
+  /** Identifier of the reasoning part to append to. */
+  partId: string;
+  /** Reasoning text chunk. */
+  content: string;
+  /** Producer-recorded ISO 8601 start of the reasoning interval; omitted to preserve the existing value. */
+  startedAt?: string;
+  /**
+   * Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
+   * @integer
+   * @minimum 0
+   */
+  duration?: number;
+  /**
+   * Additional provider-specific metadata for this action.
+   *
+   * Clients MAY look for well-known keys here to provide enhanced UI.
+   */
+  _meta?: Record<string, unknown>;
+}
+
+/**
+ * Replaces {@link ModelResponseState.lifecycle}.
+ *
+ * The host dispatches this to complete or fail the response.
+ * {@link ModelResponseLifecycleStatus.Completed | Completed} and
+ * {@link ModelResponseLifecycleStatus.Failed | failed} are final: after either,
+ * the host dispatches nothing more on the channel.
+ *
+ * @category Model Response Actions
+ * @version 1
+ * @stability 1.0
+ */
+export interface ModelResponseLifecycleChangedAction {
+  type: ActionType.ModelResponseLifecycleChanged;
+  /** The new lifecycle. */
+  lifecycle: ModelResponseLifecycleState;
+}

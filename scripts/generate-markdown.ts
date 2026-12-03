@@ -78,6 +78,7 @@ const DIR_TO_PAGE: Record<string, string> = {
   'channels-automation-run': 'automation-run',
   'channels-tcp': 'tcp',
   'channels-search': 'search',
+  'channels-model-response': 'model-response',
 };
 
 /**
@@ -1233,6 +1234,31 @@ function generateSearchChannelPage(project: Project): string {
   return lines.join('\n');
 }
 
+function generateModelResponseChannelPage(project: Project): string {
+  currentPage = 'model-response';
+  const stateSf = findChannelSourceFile(project, 'channels-model-response', 'state.ts');
+  const actionsSf = findChannelSourceFile(project, 'channels-model-response', 'actions.ts');
+  const commandsSf = findChannelSourceFile(project, 'channels-model-response', 'commands.ts');
+  const lines: string[] = [GENERATED_HEADER, '# Model Response Channel\n', stabilityIndex(stateSf)];
+  lines.push('Reference for `ahp-model-response:/<id>` channels, which stream the output of one model call that a client runs outside any chat. See the [Model Response Channel specification](/specification/model-response-channel).\n');
+  lines.push(schemaLink('state.schema.json'));
+  if (stateSf) {
+    lines.push('## State Types\n');
+    lines.push(emitStateTypesSection([stateSf]));
+  }
+  if (actionsSf) {
+    lines.push('## Actions\n');
+    lines.push(schemaLink('actions.schema.json'));
+    lines.push(emitActionsSection([actionsSf]));
+  }
+  if (commandsSf) {
+    lines.push('## Commands\n');
+    lines.push(schemaLink('commands.schema.json'));
+    lines.push(emitCommandsSection(project, [commandsSf]));
+  }
+  return lines.join('\n');
+}
+
 // ─── Error Codes Page ────────────────────────────────────────────────────────
 
 function generateErrorCodesPage(project: Project): string {
@@ -1511,6 +1537,7 @@ export function generateMarkdownDocs(project: Project, outDir: string): void {
     { filename: 'otlp.md', generator: generateOtlpChannelPage },
     { filename: 'tcp.md', generator: generateTcpChannelPage },
     { filename: 'search.md', generator: generateSearchChannelPage },
+    { filename: 'model-response.md', generator: generateModelResponseChannelPage },
     { filename: 'automation.md', generator: generateAutomationChannelPage },
     { filename: 'automation-run.md', generator: generateAutomationRunChannelPage },
     { filename: 'mcp.md', generator: generateMcpChannelPage },

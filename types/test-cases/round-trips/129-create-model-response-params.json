@@ -1,0 +1,270 @@
+{
+  "name": "create-model-response-params",
+  "group": "A",
+  "description": "createModelResponse params with every message role and part kind: system text, user text and image data, an assistant message with reasoning, markdown, a tool call and a continuation, and a user message answering the call with text and embedded resource content. Also carries tools, toolMode, maxOutputTokens, requester, session, and model config.",
+  "type": "CreateModelResponseParams",
+  "input": {
+    "channel": "ahp-model-response:/r4",
+    "provider": "copilot",
+    "model": {
+      "id": "vision-model",
+      "config": {
+        "thinkingLevel": "low"
+      }
+    },
+    "messages": [
+      {
+        "role": "system",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "You triage issues."
+          },
+          {
+            "kind": "text",
+            "text": "Answer briefly."
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "What is in this screenshot?"
+          },
+          {
+            "kind": "data",
+            "data": "iVBORw0KGgo=",
+            "contentType": "image/png"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "parts": [
+          {
+            "kind": "reasoning",
+            "id": "r1",
+            "content": "Need the issue list."
+          },
+          {
+            "kind": "markdown",
+            "id": "p1",
+            "content": "Let me look up related issues."
+          },
+          {
+            "kind": "toolCall",
+            "toolCall": {
+              "toolCallId": "call_1",
+              "toolName": "search_issues",
+              "input": {
+                "query": "label:bug",
+                "limit": 5,
+                "open": true,
+                "filters": {
+                  "repo": "octo/app"
+                }
+              }
+            }
+          }
+        ],
+        "continuation": "b3BhcXVl"
+      },
+      {
+        "role": "user",
+        "parts": [
+          {
+            "kind": "toolResult",
+            "toolCallId": "call_1",
+            "content": [
+              {
+                "type": "text",
+                "text": "#12 Crash on start"
+              },
+              {
+                "type": "embeddedResource",
+                "data": "e30=",
+                "contentType": "application/json"
+              }
+            ]
+          },
+          {
+            "kind": "toolResult",
+            "toolCallId": "call_2",
+            "content": [
+              {
+                "type": "text",
+                "text": "Rate limited"
+              }
+            ],
+            "isError": true
+          },
+          {
+            "kind": "text",
+            "text": "Summarize them."
+          }
+        ]
+      }
+    ],
+    "tools": [
+      {
+        "name": "search_issues",
+        "description": "Search issues.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "query": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "additionalProperties": false
+        }
+      }
+    ],
+    "toolMode": "auto",
+    "maxOutputTokens": 256,
+    "requester": {
+      "kind": "extension",
+      "id": "publisher.issue-triage",
+      "displayName": "Issue Triage"
+    },
+    "session": "ahp-session:/s1"
+  },
+  "acceptableOutputs": [
+    {
+      "channel": "ahp-model-response:/r4",
+      "provider": "copilot",
+      "model": {
+        "id": "vision-model",
+        "config": {
+          "thinkingLevel": "low"
+        }
+      },
+      "messages": [
+        {
+          "role": "system",
+          "parts": [
+            {
+              "kind": "text",
+              "text": "You triage issues."
+            },
+            {
+              "kind": "text",
+              "text": "Answer briefly."
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "kind": "text",
+              "text": "What is in this screenshot?"
+            },
+            {
+              "kind": "data",
+              "data": "iVBORw0KGgo=",
+              "contentType": "image/png"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "parts": [
+            {
+              "kind": "reasoning",
+              "id": "r1",
+              "content": "Need the issue list."
+            },
+            {
+              "kind": "markdown",
+              "id": "p1",
+              "content": "Let me look up related issues."
+            },
+            {
+              "kind": "toolCall",
+              "toolCall": {
+                "toolCallId": "call_1",
+                "toolName": "search_issues",
+                "input": {
+                  "query": "label:bug",
+                  "limit": 5,
+                  "open": true,
+                  "filters": {
+                    "repo": "octo/app"
+                  }
+                }
+              }
+            }
+          ],
+          "continuation": "b3BhcXVl"
+        },
+        {
+          "role": "user",
+          "parts": [
+            {
+              "kind": "toolResult",
+              "toolCallId": "call_1",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "#12 Crash on start"
+                },
+                {
+                  "type": "embeddedResource",
+                  "data": "e30=",
+                  "contentType": "application/json"
+                }
+              ]
+            },
+            {
+              "kind": "toolResult",
+              "toolCallId": "call_2",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Rate limited"
+                }
+              ],
+              "isError": true
+            },
+            {
+              "kind": "text",
+              "text": "Summarize them."
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "name": "search_issues",
+          "description": "Search issues.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ],
+            "additionalProperties": false
+          }
+        }
+      ],
+      "toolMode": "auto",
+      "maxOutputTokens": 256,
+      "requester": {
+        "kind": "extension",
+        "id": "publisher.issue-triage",
+        "displayName": "Issue Triage"
+      },
+      "session": "ahp-session:/s1"
+    }
+  ]
+}

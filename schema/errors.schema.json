@@ -611,6 +611,9 @@
               "$ref": "#/$defs/SearchState"
             },
             {
+              "$ref": "#/$defs/ModelResponseState"
+            },
+            {
               "$ref": "#/$defs/EmptyState"
             }
           ],
@@ -832,6 +835,10 @@
         "modelSourceId": {
           "type": "string",
           "description": "The source this model comes from: the {@link ModelSource.id} of an entry\nin {@link RootState.modelSources} whose `provider` is this model's\n{@link provider}."
+        },
+        "modelResponses": {
+          "$ref": "#/$defs/ModelResponsesCapability",
+          "description": "Present when the host can run model responses on this model with\n`createModelResponse`, with tools. The model takes images when\n{@link supportsVision} is `true`.\n\nA host omits this for any model it can't call with tools.\n\nStability: 1.0 - Early development."
         }
       },
       "required": [
@@ -839,6 +846,11 @@
         "provider",
         "name"
       ]
+    },
+    "ModelResponsesCapability": {
+      "type": "object",
+      "description": "Presence-only capability for {@link SessionModelInfo.modelResponses}. On the\nwire it is an empty object, `{}`, which can take options later.\n\nStability: 1.0 - Early development.",
+      "properties": {}
     },
     "ModelSelection": {
       "type": "object",
@@ -6988,6 +7000,254 @@
         "lifecycle"
       ]
     },
+    "ModelSystemMessage": {
+      "type": "object",
+      "description": "Instructions for the model.\n\nSystem messages come before every other message. A host whose model takes\none system prompt joins them in order.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "role": {
+          "const": "system"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelTextPart"
+          },
+          "description": "The message's text."
+        }
+      },
+      "required": [
+        "role",
+        "parts"
+      ]
+    },
+    "ModelUserMessage": {
+      "type": "object",
+      "description": "Input from the caller: text, inline data, and the results of tool calls.\n\nA user message that answers tool calls lists its\n{@link ModelToolResultPart | `toolResult`} parts before any other parts.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "role": {
+          "const": "user"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelUserPart"
+          },
+          "description": "The message's parts."
+        }
+      },
+      "required": [
+        "role",
+        "parts"
+      ]
+    },
+    "ModelAssistantMessage": {
+      "type": "object",
+      "description": "Output from a model, sent back as history.\n\nA client builds one from a completed response's\n{@link ModelResponseState.parts | parts}, or from its own API's history.\nEvery tool call part is answered by exactly one\n{@link ModelToolResultPart | `toolResult`} with the same `toolCallId` in the\nuser message that immediately follows.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "role": {
+          "const": "assistant"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelAssistantPart"
+          },
+          "description": "The message's parts."
+        },
+        "continuation": {
+          "type": "string",
+          "description": "The {@link ModelResponseCompletedLifecycleState.continuation | continuation}\nof the response these parts came from, if any. Opaque to clients."
+        }
+      },
+      "required": [
+        "role",
+        "parts"
+      ]
+    },
+    "ModelToolCall": {
+      "type": "object",
+      "description": "A tool call the model made. The caller runs the tool and sends its result\nback in a {@link ModelToolResultPart} in a later call.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "toolCallId": {
+          "type": "string",
+          "description": "Identifier of the call, unique within a model call."
+        },
+        "toolName": {
+          "type": "string",
+          "description": "The name of a tool in the call's `tools`."
+        },
+        "input": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "The tool's arguments: a JSON object that matches the tool's `inputSchema`."
+        }
+      },
+      "required": [
+        "toolCallId",
+        "toolName",
+        "input"
+      ]
+    },
+    "ModelToolCallResponsePart": {
+      "type": "object",
+      "description": "A tool call in a model response, with the same envelope as the chat\nchannel's {@link ToolCallResponsePart}. It carries a request for the caller\nto run instead of a {@link ToolCallState}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "toolCall"
+        },
+        "toolCall": {
+          "$ref": "#/$defs/ModelToolCall",
+          "description": "The tool call."
+        }
+      },
+      "required": [
+        "kind",
+        "toolCall"
+      ]
+    },
+    "ModelTextPart": {
+      "type": "object",
+      "description": "Plain text in a user or system message.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "text"
+        },
+        "text": {
+          "type": "string",
+          "description": "The text."
+        }
+      },
+      "required": [
+        "kind",
+        "text"
+      ]
+    },
+    "ModelDataPart": {
+      "type": "object",
+      "description": "Inline binary content, such as an image.\n\nAn image needs a model whose {@link SessionModelInfo.supportsVision} is\n`true`. A host MAY reject a content type it can't pass to the model with\n`InvalidParams`.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "data"
+        },
+        "data": {
+          "type": "string",
+          "description": "Base64-encoded data."
+        },
+        "contentType": {
+          "type": "string",
+          "description": "Content type, for example `image/png`."
+        }
+      },
+      "required": [
+        "kind",
+        "data",
+        "contentType"
+      ]
+    },
+    "ModelToolResultPart": {
+      "type": "object",
+      "description": "The result of a tool call, sent back by the caller.\n\nIt answers a call from the assistant message just before the user message\nthat carries it.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "toolResult"
+        },
+        "toolCallId": {
+          "type": "string",
+          "description": "The {@link ModelToolCall.toolCallId | toolCallId} of the call this answers."
+        },
+        "content": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelToolResultContent"
+          },
+          "description": "The tool's output."
+        },
+        "isError": {
+          "type": "boolean",
+          "description": "The tool failed. Defaults to `false`."
+        }
+      },
+      "required": [
+        "kind",
+        "toolCallId",
+        "content"
+      ]
+    },
+    "ModelResponseRunningLifecycleState": {
+      "type": "object",
+      "description": "The model call is queued or running, and the host may add parts.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "status": {
+          "const": "running"
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "ModelResponseCompletedLifecycleState": {
+      "type": "object",
+      "description": "The model finished. The host dispatches nothing more on the channel.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "status": {
+          "const": "completed"
+        },
+        "reason": {
+          "$ref": "#/$defs/ModelStopReason",
+          "description": "Why the model stopped."
+        },
+        "usage": {
+          "$ref": "#/$defs/UsageInfo",
+          "description": "Token usage, when the host knows it."
+        },
+        "continuation": {
+          "type": "string",
+          "description": "Opaque provider state for continuing the conversation. The client sends\nit back as {@link ModelAssistantMessage.continuation} on the assistant\nmessage it builds from {@link ModelResponseState.parts}."
+        }
+      },
+      "required": [
+        "status",
+        "reason"
+      ]
+    },
+    "ModelResponseFailedLifecycleState": {
+      "type": "object",
+      "description": "The model call failed. Parts produced before the failure remain in\n{@link ModelResponseState.parts}. The host dispatches nothing more on the\nchannel.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "status": {
+          "const": "failed"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorInfo",
+          "description": "Why the call failed. Its `errorCode` is set when an AHP code applies, and\nits `errorType` is a well-known value such as `rateLimited` when one fits."
+        }
+      },
+      "required": [
+        "status",
+        "error"
+      ]
+    },
+    "ModelResponseState": {
+      "type": "object",
+      "description": "Full state for one model response, returned when the creating client\nsubscribes to its `ahp-model-response:` URI.\n\nA new response starts with no parts and a\n{@link ModelResponseLifecycleStatus.Running | running} lifecycle.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelAssistantPart"
+          },
+          "description": "The model's output so far, in order."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/ModelResponseLifecycleState",
+          "description": "Where the response is in its lifecycle."
+        }
+      },
+      "required": [
+        "parts",
+        "lifecycle"
+      ]
+    },
     "BaseParams": {
       "type": "object",
       "description": "Base shape every command's params extends.\n\n`channel` identifies the channel the command targets, mirroring the\n`channel` field on every protocol notification. For commands that operate\non a specific channel (a session, terminal, or changeset), `channel` is\nthat channel's URI. For commands that are connection-level rather than\nchannel-scoped (e.g. {@link InitializeParams | `initialize`},\n{@link PingParams | `ping`}, {@link ListSessionsParams | `listSessions`},\nthe `resource*` filesystem commands, and {@link AuthenticateParams |\n`authenticate`}), the params type narrows `channel` to the literal\nroot URI `'ahp-root://'`.\n\nThis invariant lets implementations route every incoming message —\nrequest, response, or notification — by inspecting `params.channel`\nwithout needing to know the per-method param shape.",
@@ -9151,6 +9411,93 @@
       "description": "Result of the `createSearch` command.\n\nAn empty object on success.\n\nStability: 1.0 - Early development.",
       "properties": {}
     },
+    "ModelRequester": {
+      "type": "object",
+      "description": "Who in the client asked for a model response.\n\nThe client asserts it and the host can't verify it. A host MAY use it to\nattribute usage, in logs and telemetry, and for policy such as rate limits,\nbut it grants no access.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ModelRequesterKind",
+          "description": "What kind of requester this is."
+        },
+        "id": {
+          "type": "string",
+          "description": "A stable identifier: the feature's name for `client`, the extension's ID\nfor `extension`, or the server's name for `mcpServer`."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Human-readable name."
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ]
+    },
+    "CreateModelResponseParams": {
+      "type": "object",
+      "description": "Runs one model call outside any chat.\n\nThe client chooses the channel URI and subscribes to it to receive the\nresponse's {@link ModelResponseState}. Unsubscribing cancels the response.\nThe command validates the call, reserves the channel, and returns; the\nmodel call starts once the creating connection's subscription is in place.\nA client MAY send `subscribe` without waiting for this command's result.\n\nThe host sends the model the client's messages, tools, and options, and\nadds no system prompt, tools, or other context of its own. It runs no\ntools: tool calls go back to the client in the response's parts.\n\nThe client MUST NOT send this command unless the model's\n{@link SessionModelInfo.modelResponses} is present, and MUST NOT send images\nunless the model's {@link SessionModelInfo.supportsVision} is `true`.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "channel": {
+          "$ref": "#/$defs/URI",
+          "description": "The client-chosen URI for the new channel, for example `ahp-model-response:/<uuid>`."
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Optional JSON-serializable metadata associated with this request.\nReceivers MUST ignore keys they do not understand."
+        },
+        "provider": {
+          "type": "string",
+          "description": "The agent provider whose model runs the call."
+        },
+        "model": {
+          "$ref": "#/$defs/ModelSelection",
+          "description": "A model from the agent's `models`, and values for its `configSchema`."
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelMessage"
+          },
+          "description": "The conversation, oldest first."
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolDefinition"
+          },
+          "description": "Tools the model may call."
+        },
+        "toolMode": {
+          "$ref": "#/$defs/ModelToolMode",
+          "description": "Whether the model may, must, or must not call a tool. Defaults to `auto`."
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "description": "The most tokens the model may generate. The host MAY apply a lower limit.",
+          "minimum": 1
+        },
+        "requester": {
+          "$ref": "#/$defs/ModelRequester",
+          "description": "Who in the client asked. Informational."
+        },
+        "session": {
+          "$ref": "#/$defs/URI",
+          "description": "The session the call is for, if any. Informational."
+        }
+      },
+      "required": [
+        "channel",
+        "provider",
+        "model",
+        "messages"
+      ]
+    },
+    "CreateModelResponseResult": {
+      "type": "object",
+      "description": "Result of the `createModelResponse` command.\n\nAn empty object on success.\n\nStability: 1.0 - Early development.",
+      "properties": {}
+    },
     "URI": {
       "type": "string",
       "description": "A URI string (e.g. `ahp-root://`, `ahp-session:/<uuid>`, or `ahp-chat:/<uuid>`)."
@@ -10028,6 +10375,69 @@
       ],
       "description": "Discriminated lifecycle of a search."
     },
+    "ModelUserPart": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ModelTextPart"
+        },
+        {
+          "$ref": "#/$defs/ModelDataPart"
+        },
+        {
+          "$ref": "#/$defs/ModelToolResultPart"
+        }
+      ],
+      "description": "One part of a user message."
+    },
+    "ModelAssistantPart": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/MarkdownResponsePart"
+        },
+        {
+          "$ref": "#/$defs/ReasoningResponsePart"
+        },
+        {
+          "$ref": "#/$defs/ModelToolCallResponsePart"
+        }
+      ],
+      "description": "What a model produced. Text and reasoning are the chat channel's own\n{@link MarkdownResponsePart} and {@link ReasoningResponsePart}. A model\nresponse uses only the `markdown`, `reasoning`, and `toolCall` values of\n{@link ResponsePartKind}."
+    },
+    "ModelToolResultContent": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ToolResultTextContent"
+        },
+        {
+          "$ref": "#/$defs/ToolResultEmbeddedResourceContent"
+        }
+      ],
+      "description": "The kinds of tool result content a model takes: a subset of\n{@link ToolResultContent}."
+    },
+    "ModelStopReason": {
+      "enum": [
+        "endTurn",
+        "maxOutputTokens",
+        "toolCalls",
+        "contentFiltered"
+      ],
+      "type": "string",
+      "description": "Why a model stopped."
+    },
+    "ModelResponseLifecycleState": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ModelResponseRunningLifecycleState"
+        },
+        {
+          "$ref": "#/$defs/ModelResponseCompletedLifecycleState"
+        },
+        {
+          "$ref": "#/$defs/ModelResponseFailedLifecycleState"
+        }
+      ],
+      "description": "Discriminated lifecycle of a model response."
+    },
     "PathStyle": {
       "enum": [
         "posix",
@@ -10384,6 +10794,18 @@
           "$ref": "#/$defs/SearchLifecycleChangedAction"
         },
         {
+          "$ref": "#/$defs/ModelResponsePartAction"
+        },
+        {
+          "$ref": "#/$defs/ModelResponseDeltaAction"
+        },
+        {
+          "$ref": "#/$defs/ModelResponseReasoningAction"
+        },
+        {
+          "$ref": "#/$defs/ModelResponseLifecycleChangedAction"
+        },
+        {
           "$ref": "#/$defs/AutomationCreateRequestedAction"
         },
         {
@@ -10545,6 +10967,38 @@
       ],
       "type": "string",
       "description": "Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}."
+    },
+    "ModelRequesterKind": {
+      "enum": [
+        "client",
+        "extension",
+        "mcpServer"
+      ],
+      "type": "string",
+      "description": "Discriminant for {@link ModelRequester}."
+    },
+    "ModelMessage": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ModelSystemMessage"
+        },
+        {
+          "$ref": "#/$defs/ModelUserMessage"
+        },
+        {
+          "$ref": "#/$defs/ModelAssistantMessage"
+        }
+      ],
+      "description": "One message in the conversation a client sends in `createModelResponse`."
+    },
+    "ModelToolMode": {
+      "enum": [
+        "auto",
+        "required",
+        "none"
+      ],
+      "type": "string",
+      "description": "Whether the model may, must, or must not call a tool."
     },
     "ActionOrigin": {
       "type": "object",
@@ -12914,6 +13368,108 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/SearchLifecycleState",
+          "description": "The new lifecycle."
+        }
+      },
+      "required": [
+        "type",
+        "lifecycle"
+      ]
+    },
+    "ModelResponsePartAction": {
+      "type": "object",
+      "description": "Appends a part to {@link ModelResponseState.parts}, as `chat/responsePart`\ndoes for a turn.\n\nThe host adds each markdown and reasoning part before it streams into it\nwith {@link ModelResponseDeltaAction | `modelResponse/delta`} or\n{@link ModelResponseReasoningAction | `modelResponse/reasoning`}. Part IDs\nare unique within the response. A tool call is added whole, once its\n`input` is complete.\n\nThe reducer ignores this action once the lifecycle is\n{@link ModelResponseLifecycleStatus.Completed | completed} or\n{@link ModelResponseLifecycleStatus.Failed | failed}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "type": {
+          "const": "modelResponse/part"
+        },
+        "part": {
+          "$ref": "#/$defs/ModelAssistantPart",
+          "description": "The part to append."
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional provider-specific metadata for this action.\n\nClients MAY look for well-known keys here to provide enhanced UI."
+        }
+      },
+      "required": [
+        "type",
+        "part"
+      ]
+    },
+    "ModelResponseDeltaAction": {
+      "type": "object",
+      "description": "Appends text to the markdown part whose `id` is `partId`, as `chat/delta`\ndoes for a turn.\n\nThe reducer ignores this action when no markdown part has that ID, and once\nthe lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}\nor {@link ModelResponseLifecycleStatus.Failed | failed}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "type": {
+          "const": "modelResponse/delta"
+        },
+        "partId": {
+          "type": "string",
+          "description": "Identifier of the markdown part to append to."
+        },
+        "content": {
+          "type": "string",
+          "description": "Text chunk."
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional provider-specific metadata for this action.\n\nClients MAY look for well-known keys here to provide enhanced UI."
+        }
+      },
+      "required": [
+        "type",
+        "partId",
+        "content"
+      ]
+    },
+    "ModelResponseReasoningAction": {
+      "type": "object",
+      "description": "Appends text to the reasoning part whose `id` is `partId`, and records its\ntiming when given, as `chat/reasoning` does for a turn. An empty `content`\nupdates only the supplied timing fields.\n\nThe reducer ignores this action when no reasoning part has that ID, and once\nthe lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}\nor {@link ModelResponseLifecycleStatus.Failed | failed}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "type": {
+          "const": "modelResponse/reasoning"
+        },
+        "partId": {
+          "type": "string",
+          "description": "Identifier of the reasoning part to append to."
+        },
+        "content": {
+          "type": "string",
+          "description": "Reasoning text chunk."
+        },
+        "startedAt": {
+          "type": "string",
+          "description": "Producer-recorded ISO 8601 start of the reasoning interval; omitted to preserve the existing value."
+        },
+        "duration": {
+          "type": "integer",
+          "description": "Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.",
+          "minimum": 0
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional provider-specific metadata for this action.\n\nClients MAY look for well-known keys here to provide enhanced UI."
+        }
+      },
+      "required": [
+        "type",
+        "partId",
+        "content"
+      ]
+    },
+    "ModelResponseLifecycleChangedAction": {
+      "type": "object",
+      "description": "Replaces {@link ModelResponseState.lifecycle}.\n\nThe host dispatches this to complete or fail the response.\n{@link ModelResponseLifecycleStatus.Completed | Completed} and\n{@link ModelResponseLifecycleStatus.Failed | failed} are final: after either,\nthe host dispatches nothing more on the channel.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "type": {
+          "const": "modelResponse/lifecycleChanged"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/ModelResponseLifecycleState",
           "description": "The new lifecycle."
         }
       },

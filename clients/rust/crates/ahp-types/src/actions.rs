@@ -20,12 +20,13 @@ use crate::state::{
     ChatInputRequest, ChatInputResponseKind, ChatInteractivity, ChatOrigin, ChatSummary,
     ConfirmationOption, ContentRef, Customization, CustomizationEnablement, ErrorInfo,
     ErrorResponsePart, FileEditCollection, Icon, MaterializedTurn, McpAuthRequirement,
-    McpServerState, Message, ModelSelection, ModelSource, ModelSourceRegistration,
-    ModelSourceRetentionPolicy, PendingMessageKind, ResponsePart, SearchLifecycleState,
-    SearchQuery, SearchResult, SessionActiveClient, SessionConfigSchema, SessionInputRequest,
-    SideChatSelection, TerminalClaim, TerminalInfo, TextRange, ToolCallCancellationReason,
-    ToolCallConfirmationReason, ToolCallContributor, ToolCallResult, ToolCallRiskAssessment,
-    ToolDefinition, ToolInput, ToolResultContent, Turn, UsageInfo,
+    McpServerState, Message, ModelAssistantPart, ModelResponseLifecycleState, ModelSelection,
+    ModelSource, ModelSourceRegistration, ModelSourceRetentionPolicy, PendingMessageKind,
+    ResponsePart, SearchLifecycleState, SearchQuery, SearchResult, SessionActiveClient,
+    SessionConfigSchema, SessionInputRequest, SideChatSelection, TerminalClaim, TerminalInfo,
+    TextRange, ToolCallCancellationReason, ToolCallConfirmationReason, ToolCallContributor,
+    ToolCallResult, ToolCallRiskAssessment, ToolDefinition, ToolInput, ToolResultContent, Turn,
+    UsageInfo,
 };
 
 // ─── ActionType ──────────────────────────────────────────────────────
@@ -139,6 +140,10 @@ pub enum ActionType {
     SearchQueryChanged,
     SearchResultsChanged,
     SearchLifecycleChanged,
+    ModelResponsePart,
+    ModelResponseDelta,
+    ModelResponseReasoning,
+    ModelResponseLifecycleChanged,
     AutomationCreateRequested,
     AutomationUpdateRequested,
     AutomationSet,
@@ -318,6 +323,12 @@ impl serde::Serialize for ActionType {
             Self::SearchQueryChanged => serializer.serialize_str("search/queryChanged"),
             Self::SearchResultsChanged => serializer.serialize_str("search/resultsChanged"),
             Self::SearchLifecycleChanged => serializer.serialize_str("search/lifecycleChanged"),
+            Self::ModelResponsePart => serializer.serialize_str("modelResponse/part"),
+            Self::ModelResponseDelta => serializer.serialize_str("modelResponse/delta"),
+            Self::ModelResponseReasoning => serializer.serialize_str("modelResponse/reasoning"),
+            Self::ModelResponseLifecycleChanged => {
+                serializer.serialize_str("modelResponse/lifecycleChanged")
+            }
             Self::AutomationCreateRequested => {
                 serializer.serialize_str("automation/createRequested")
             }
@@ -457,6 +468,10 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "search/queryChanged" => Self::SearchQueryChanged,
             "search/resultsChanged" => Self::SearchResultsChanged,
             "search/lifecycleChanged" => Self::SearchLifecycleChanged,
+            "modelResponse/part" => Self::ModelResponsePart,
+            "modelResponse/delta" => Self::ModelResponseDelta,
+            "modelResponse/reasoning" => Self::ModelResponseReasoning,
+            "modelResponse/lifecycleChanged" => Self::ModelResponseLifecycleChanged,
             "automation/createRequested" => Self::AutomationCreateRequested,
             "automation/updateRequested" => Self::AutomationUpdateRequested,
             "automation/set" => Self::AutomationSet,
@@ -2433,6 +2448,98 @@ pub struct SearchLifecycleChangedAction {
     pub lifecycle: SearchLifecycleState,
 }
 
+/// Appends a part to {@link ModelResponseState.parts}, as `chat/responsePart`
+/// does for a turn.
+///
+/// The host adds each markdown and reasoning part before it streams into it
+/// with {@link ModelResponseDeltaAction | `modelResponse/delta`} or
+/// {@link ModelResponseReasoningAction | `modelResponse/reasoning`}. Part IDs
+/// are unique within the response. A tool call is added whole, once its
+/// `input` is complete.
+///
+/// The reducer ignores this action once the lifecycle is
+/// {@link ModelResponseLifecycleStatus.Completed | completed} or
+/// {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponsePartAction {
+    /// The part to append.
+    pub part: ModelAssistantPart,
+    /// Additional provider-specific metadata for this action.
+    ///
+    /// Clients MAY look for well-known keys here to provide enhanced UI.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+}
+
+/// Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
+/// does for a turn.
+///
+/// The reducer ignores this action when no markdown part has that ID, and once
+/// the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+/// or {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponseDeltaAction {
+    /// Identifier of the markdown part to append to.
+    pub part_id: String,
+    /// Text chunk.
+    pub content: String,
+    /// Additional provider-specific metadata for this action.
+    ///
+    /// Clients MAY look for well-known keys here to provide enhanced UI.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+}
+
+/// Appends text to the reasoning part whose `id` is `partId`, and records its
+/// timing when given, as `chat/reasoning` does for a turn. An empty `content`
+/// updates only the supplied timing fields.
+///
+/// The reducer ignores this action when no reasoning part has that ID, and once
+/// the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+/// or {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponseReasoningAction {
+    /// Identifier of the reasoning part to append to.
+    pub part_id: String,
+    /// Reasoning text chunk.
+    pub content: String,
+    /// Producer-recorded ISO 8601 start of the reasoning interval; omitted to preserve the existing value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<String>,
+    /// Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<i64>,
+    /// Additional provider-specific metadata for this action.
+    ///
+    /// Clients MAY look for well-known keys here to provide enhanced UI.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+}
+
+/// Replaces {@link ModelResponseState.lifecycle}.
+///
+/// The host dispatches this to complete or fail the response.
+/// {@link ModelResponseLifecycleStatus.Completed | Completed} and
+/// {@link ModelResponseLifecycleStatus.Failed | failed} are final: after either,
+/// the host dispatches nothing more on the channel.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponseLifecycleChangedAction {
+    /// The new lifecycle.
+    pub lifecycle: ModelResponseLifecycleState,
+}
+
 /// Ask the host to create a durable automation at a client-chosen resource.
 ///
 /// Clients may dispatch this action only when the host advertises its `create`
@@ -2831,6 +2938,14 @@ pub enum StateAction {
     SearchResultsChanged(SearchResultsChangedAction),
     #[serde(rename = "search/lifecycleChanged")]
     SearchLifecycleChanged(SearchLifecycleChangedAction),
+    #[serde(rename = "modelResponse/part")]
+    ModelResponsePart(ModelResponsePartAction),
+    #[serde(rename = "modelResponse/delta")]
+    ModelResponseDelta(ModelResponseDeltaAction),
+    #[serde(rename = "modelResponse/reasoning")]
+    ModelResponseReasoning(ModelResponseReasoningAction),
+    #[serde(rename = "modelResponse/lifecycleChanged")]
+    ModelResponseLifecycleChanged(ModelResponseLifecycleChangedAction),
     #[serde(rename = "automation/createRequested")]
     AutomationCreateRequested(Box<AutomationCreateRequestedAction>),
     #[serde(rename = "automation/updateRequested")]

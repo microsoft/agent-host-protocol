@@ -1,0 +1,62 @@
+{
+  "description": "modelResponse/lifecycleChanged fails a response, keeping its parts, and later streaming actions do nothing",
+  "reducer": "modelResponse",
+  "initial": {
+    "parts": [
+      {
+        "kind": "markdown",
+        "id": "p1",
+        "content": "Partial"
+      }
+    ],
+    "lifecycle": {
+      "status": "running"
+    }
+  },
+  "actions": [
+    {
+      "type": "modelResponse/lifecycleChanged",
+      "lifecycle": {
+        "status": "failed",
+        "error": {
+          "errorType": "rateLimited",
+          "message": "Too many requests"
+        }
+      }
+    },
+    {
+      "type": "modelResponse/delta",
+      "partId": "p1",
+      "content": " more"
+    },
+    {
+      "type": "modelResponse/part",
+      "part": {
+        "kind": "markdown",
+        "id": "p2",
+        "content": "Late"
+      }
+    },
+    {
+      "type": "modelResponse/reasoning",
+      "partId": "p1",
+      "content": "x"
+    }
+  ],
+  "expected": {
+    "parts": [
+      {
+        "kind": "markdown",
+        "id": "p1",
+        "content": "Partial"
+      }
+    ],
+    "lifecycle": {
+      "status": "failed",
+      "error": {
+        "errorType": "rateLimited",
+        "message": "Too many requests"
+      }
+    }
+  }
+}

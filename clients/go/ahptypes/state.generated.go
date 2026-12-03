@@ -714,6 +714,64 @@ const (
 	SearchCompletionReasonLimitReached SearchCompletionReason = "limitReached"
 )
 
+// Discriminant for {@link ModelMessage}.
+//
+// Stability: 1.0 - Early development.
+type ModelMessageRole string
+
+const (
+	// Instructions for the model.
+	ModelMessageRoleSystem ModelMessageRole = "system"
+	// Input from the caller, including tool results.
+	ModelMessageRoleUser ModelMessageRole = "user"
+	// Output from a model.
+	ModelMessageRoleAssistant ModelMessageRole = "assistant"
+)
+
+// Discriminant for {@link ModelUserPart}.
+//
+// Stability: 1.0 - Early development.
+type ModelInputPartKind string
+
+const (
+	// Plain text.
+	ModelInputPartKindText ModelInputPartKind = "text"
+	// Inline binary content, such as an image.
+	ModelInputPartKindData ModelInputPartKind = "data"
+	// The result of a tool call.
+	ModelInputPartKindToolResult ModelInputPartKind = "toolResult"
+)
+
+// Lifecycle status of a model response.
+//
+// Stability: 1.0 - Early development.
+type ModelResponseLifecycleStatus string
+
+const (
+	// The model call is queued or running.
+	ModelResponseLifecycleStatusRunning ModelResponseLifecycleStatus = "running"
+	// The model finished. Final.
+	ModelResponseLifecycleStatusCompleted ModelResponseLifecycleStatus = "completed"
+	// The model call failed. Final.
+	ModelResponseLifecycleStatusFailed ModelResponseLifecycleStatus = "failed"
+)
+
+// Why a model stopped.
+//
+// Stability: 1.0 - Early development.
+type ModelStopReason string
+
+const (
+	// The model finished its answer.
+	ModelStopReasonEndTurn ModelStopReason = "endTurn"
+	// The model reached `maxOutputTokens` or its own limit.
+	ModelStopReasonMaxOutputTokens ModelStopReason = "maxOutputTokens"
+	// The model stopped to call tools. Only when `parts` has a tool call.
+	ModelStopReasonToolCalls ModelStopReason = "toolCalls"
+	// The provider stopped the output with a content filter.
+	ModelStopReasonContentFiltered ModelStopReason = "contentFiltered"
+)
+
 // ─── Structs ──────────────────────────────────────────────────────────
 
 // Present when the host supports `createTcpConnection`.
@@ -1207,6 +1265,21 @@ type SessionModelInfo struct {
 	// in {@link RootState.modelSources} whose `provider` is this model's
 	// {@link provider}.
 	ModelSourceId *string `json:"modelSourceId,omitempty"`
+	// Present when the host can run model responses on this model with
+	// `createModelResponse`, with tools. The model takes images when
+	// {@link supportsVision} is `true`.
+	//
+	// A host omits this for any model it can't call with tools.
+	//
+	// Stability: 1.0 - Early development.
+	ModelResponses *ModelResponsesCapability `json:"modelResponses,omitempty"`
+}
+
+// Presence-only capability for {@link SessionModelInfo.modelResponses}. On the
+// wire it is an empty object, `{}`, which can take options later.
+//
+// Stability: 1.0 - Early development.
+type ModelResponsesCapability struct {
 }
 
 // A model selection: the chosen model ID together with any model-specific
@@ -5964,6 +6037,160 @@ type SearchState struct {
 	Lifecycle SearchLifecycleState `json:"lifecycle"`
 }
 
+// Instructions for the model.
+//
+// System messages come before every other message. A host whose model takes
+// one system prompt joins them in order.
+//
+// Stability: 1.0 - Early development.
+type ModelSystemMessage struct {
+	Role ModelMessageRole `json:"role"`
+	// The message's text.
+	Parts []ModelTextPart `json:"parts"`
+}
+
+// Input from the caller: text, inline data, and the results of tool calls.
+//
+// A user message that answers tool calls lists its
+// {@link ModelToolResultPart | `toolResult`} parts before any other parts.
+//
+// Stability: 1.0 - Early development.
+type ModelUserMessage struct {
+	Role ModelMessageRole `json:"role"`
+	// The message's parts.
+	Parts []ModelUserPart `json:"parts"`
+}
+
+// Output from a model, sent back as history.
+//
+// A client builds one from a completed response's
+// {@link ModelResponseState.parts | parts}, or from its own API's history.
+// Every tool call part is answered by exactly one
+// {@link ModelToolResultPart | `toolResult`} with the same `toolCallId` in the
+// user message that immediately follows.
+//
+// Stability: 1.0 - Early development.
+type ModelAssistantMessage struct {
+	Role ModelMessageRole `json:"role"`
+	// The message's parts.
+	Parts []ModelAssistantPart `json:"parts"`
+	// The {@link ModelResponseCompletedLifecycleState.continuation | continuation}
+	// of the response these parts came from, if any. Opaque to clients.
+	Continuation *string `json:"continuation,omitempty"`
+}
+
+// A tool call the model made. The caller runs the tool and sends its result
+// back in a {@link ModelToolResultPart} in a later call.
+//
+// Stability: 1.0 - Early development.
+type ModelToolCall struct {
+	// Identifier of the call, unique within a model call.
+	ToolCallId string `json:"toolCallId"`
+	// The name of a tool in the call's `tools`.
+	ToolName string `json:"toolName"`
+	// The tool's arguments: a JSON object that matches the tool's `inputSchema`.
+	Input map[string]json.RawMessage `json:"input"`
+}
+
+// A tool call in a model response, with the same envelope as the chat
+// channel's {@link ToolCallResponsePart}. It carries a request for the caller
+// to run instead of a {@link ToolCallState}.
+//
+// Stability: 1.0 - Early development.
+type ModelToolCallResponsePart struct {
+	Kind ResponsePartKind `json:"kind"`
+	// The tool call.
+	ToolCall ModelToolCall `json:"toolCall"`
+}
+
+// Plain text in a user or system message.
+//
+// Stability: 1.0 - Early development.
+type ModelTextPart struct {
+	Kind ModelInputPartKind `json:"kind"`
+	// The text.
+	Text string `json:"text"`
+}
+
+// Inline binary content, such as an image.
+//
+// An image needs a model whose {@link SessionModelInfo.supportsVision} is
+// `true`. A host MAY reject a content type it can't pass to the model with
+// `InvalidParams`.
+//
+// Stability: 1.0 - Early development.
+type ModelDataPart struct {
+	Kind ModelInputPartKind `json:"kind"`
+	// Base64-encoded data.
+	Data string `json:"data"`
+	// Content type, for example `image/png`.
+	ContentType string `json:"contentType"`
+}
+
+// The result of a tool call, sent back by the caller.
+//
+// It answers a call from the assistant message just before the user message
+// that carries it.
+//
+// Stability: 1.0 - Early development.
+type ModelToolResultPart struct {
+	Kind ModelInputPartKind `json:"kind"`
+	// The {@link ModelToolCall.toolCallId | toolCallId} of the call this answers.
+	ToolCallId string `json:"toolCallId"`
+	// The tool's output.
+	Content []ModelToolResultContent `json:"content"`
+	// The tool failed. Defaults to `false`.
+	IsError *bool `json:"isError,omitempty"`
+}
+
+// The model call is queued or running, and the host may add parts.
+//
+// Stability: 1.0 - Early development.
+type ModelResponseRunningLifecycleState struct {
+	Status ModelResponseLifecycleStatus `json:"status"`
+}
+
+// The model finished. The host dispatches nothing more on the channel.
+//
+// Stability: 1.0 - Early development.
+type ModelResponseCompletedLifecycleState struct {
+	Status ModelResponseLifecycleStatus `json:"status"`
+	// Why the model stopped.
+	Reason ModelStopReason `json:"reason"`
+	// Token usage, when the host knows it.
+	Usage *UsageInfo `json:"usage,omitempty"`
+	// Opaque provider state for continuing the conversation. The client sends
+	// it back as {@link ModelAssistantMessage.continuation} on the assistant
+	// message it builds from {@link ModelResponseState.parts}.
+	Continuation *string `json:"continuation,omitempty"`
+}
+
+// The model call failed. Parts produced before the failure remain in
+// {@link ModelResponseState.parts}. The host dispatches nothing more on the
+// channel.
+//
+// Stability: 1.0 - Early development.
+type ModelResponseFailedLifecycleState struct {
+	Status ModelResponseLifecycleStatus `json:"status"`
+	// Why the call failed. Its `errorCode` is set when an AHP code applies, and
+	// its `errorType` is a well-known value such as `rateLimited` when one fits.
+	Error ErrorInfo `json:"error"`
+}
+
+// Full state for one model response, returned when the creating client
+// subscribes to its `ahp-model-response:` URI.
+//
+// A new response starts with no parts and a
+// {@link ModelResponseLifecycleStatus.Running | running} lifecycle.
+//
+// Stability: 1.0 - Early development.
+type ModelResponseState struct {
+	// The model's output so far, in order.
+	Parts []ModelAssistantPart `json:"parts"`
+	// Where the response is in its lifecycle.
+	Lifecycle ModelResponseLifecycleState `json:"lifecycle"`
+}
+
 // ─── Customization Enablement Union ───────────────────────────────────────
 
 // CustomizationEnablement is a single explicit customization enablement decision.
@@ -8217,6 +8444,427 @@ func (u SearchLifecycleState) MarshalJSON() ([]byte, error) {
 	return json.Marshal(object)
 }
 
+// ModelMessage is one message in the conversation a client sends in createModelResponse.
+type ModelMessage struct {
+	Value isModelMessage
+}
+
+// isModelMessage is the marker interface implemented by every
+// concrete variant of ModelMessage.
+type isModelMessage interface{ isModelMessage() }
+
+func (*ModelSystemMessage) isModelMessage()    {}
+func (*ModelUserMessage) isModelMessage()      {}
+func (*ModelAssistantMessage) isModelMessage() {}
+
+// ModelMessageUnknown carries an unrecognized ModelMessage variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type ModelMessageUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*ModelMessageUnknown) isModelMessage() {}
+
+// UnmarshalJSON decodes the variant indicated by the "role" discriminator.
+func (u *ModelMessage) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "role")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "system":
+		var value ModelSystemMessage
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "user":
+		var value ModelUserMessage
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "assistant":
+		var value ModelAssistantMessage
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &ModelMessageUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u ModelMessage) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*ModelMessageUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	data, err := json.Marshal(u.Value)
+	if err != nil {
+		return nil, err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return data, nil
+	}
+	switch u.Value.(type) {
+	case *ModelSystemMessage:
+		object["role"] = json.RawMessage("\"system\"")
+	case *ModelUserMessage:
+		object["role"] = json.RawMessage("\"user\"")
+	case *ModelAssistantMessage:
+		object["role"] = json.RawMessage("\"assistant\"")
+	}
+	return json.Marshal(object)
+}
+
+// ModelAssistantPart is one part of a model's output: markdown, reasoning, or a tool call for the caller to run.
+type ModelAssistantPart struct {
+	Value isModelAssistantPart
+}
+
+// isModelAssistantPart is the marker interface implemented by every
+// concrete variant of ModelAssistantPart.
+type isModelAssistantPart interface{ isModelAssistantPart() }
+
+func (*MarkdownResponsePart) isModelAssistantPart()      {}
+func (*ReasoningResponsePart) isModelAssistantPart()     {}
+func (*ModelToolCallResponsePart) isModelAssistantPart() {}
+
+// ModelAssistantPartUnknown carries an unrecognized ModelAssistantPart variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type ModelAssistantPartUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*ModelAssistantPartUnknown) isModelAssistantPart() {}
+
+// UnmarshalJSON decodes the variant indicated by the "kind" discriminator.
+func (u *ModelAssistantPart) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "kind")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "markdown":
+		var value MarkdownResponsePart
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "reasoning":
+		var value ReasoningResponsePart
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "toolCall":
+		var value ModelToolCallResponsePart
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &ModelAssistantPartUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u ModelAssistantPart) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*ModelAssistantPartUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	data, err := json.Marshal(u.Value)
+	if err != nil {
+		return nil, err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return data, nil
+	}
+	switch u.Value.(type) {
+	case *MarkdownResponsePart:
+		object["kind"] = json.RawMessage("\"markdown\"")
+	case *ReasoningResponsePart:
+		object["kind"] = json.RawMessage("\"reasoning\"")
+	case *ModelToolCallResponsePart:
+		object["kind"] = json.RawMessage("\"toolCall\"")
+	}
+	return json.Marshal(object)
+}
+
+// ModelUserPart is one part of a user message: text, inline data, or a tool result.
+type ModelUserPart struct {
+	Value isModelUserPart
+}
+
+// isModelUserPart is the marker interface implemented by every
+// concrete variant of ModelUserPart.
+type isModelUserPart interface{ isModelUserPart() }
+
+func (*ModelTextPart) isModelUserPart()       {}
+func (*ModelDataPart) isModelUserPart()       {}
+func (*ModelToolResultPart) isModelUserPart() {}
+
+// ModelUserPartUnknown carries an unrecognized ModelUserPart variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type ModelUserPartUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*ModelUserPartUnknown) isModelUserPart() {}
+
+// UnmarshalJSON decodes the variant indicated by the "kind" discriminator.
+func (u *ModelUserPart) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "kind")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "text":
+		var value ModelTextPart
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "data":
+		var value ModelDataPart
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "toolResult":
+		var value ModelToolResultPart
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &ModelUserPartUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u ModelUserPart) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*ModelUserPartUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	data, err := json.Marshal(u.Value)
+	if err != nil {
+		return nil, err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return data, nil
+	}
+	switch u.Value.(type) {
+	case *ModelTextPart:
+		object["kind"] = json.RawMessage("\"text\"")
+	case *ModelDataPart:
+		object["kind"] = json.RawMessage("\"data\"")
+	case *ModelToolResultPart:
+		object["kind"] = json.RawMessage("\"toolResult\"")
+	}
+	return json.Marshal(object)
+}
+
+// ModelToolResultContent is the tool result content a model takes: text or an embedded resource.
+type ModelToolResultContent struct {
+	Value isModelToolResultContent
+}
+
+// isModelToolResultContent is the marker interface implemented by every
+// concrete variant of ModelToolResultContent.
+type isModelToolResultContent interface{ isModelToolResultContent() }
+
+func (*ToolResultTextContent) isModelToolResultContent()             {}
+func (*ToolResultEmbeddedResourceContent) isModelToolResultContent() {}
+
+// ModelToolResultContentUnknown carries an unrecognized ModelToolResultContent variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type ModelToolResultContentUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*ModelToolResultContentUnknown) isModelToolResultContent() {}
+
+// UnmarshalJSON decodes the variant indicated by the "type" discriminator.
+func (u *ModelToolResultContent) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "type")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "text":
+		var value ToolResultTextContent
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "embeddedResource":
+		var value ToolResultEmbeddedResourceContent
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &ModelToolResultContentUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u ModelToolResultContent) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*ModelToolResultContentUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	data, err := json.Marshal(u.Value)
+	if err != nil {
+		return nil, err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return data, nil
+	}
+	switch u.Value.(type) {
+	case *ToolResultTextContent:
+		object["type"] = json.RawMessage("\"text\"")
+	case *ToolResultEmbeddedResourceContent:
+		object["type"] = json.RawMessage("\"embeddedResource\"")
+	}
+	return json.Marshal(object)
+}
+
+// ModelResponseLifecycleState is the lifecycle of a model response.
+type ModelResponseLifecycleState struct {
+	Value isModelResponseLifecycleState
+}
+
+// isModelResponseLifecycleState is the marker interface implemented by every
+// concrete variant of ModelResponseLifecycleState.
+type isModelResponseLifecycleState interface{ isModelResponseLifecycleState() }
+
+func (*ModelResponseRunningLifecycleState) isModelResponseLifecycleState()   {}
+func (*ModelResponseCompletedLifecycleState) isModelResponseLifecycleState() {}
+func (*ModelResponseFailedLifecycleState) isModelResponseLifecycleState()    {}
+
+// ModelResponseLifecycleStateUnknown carries an unrecognized ModelResponseLifecycleState variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type ModelResponseLifecycleStateUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*ModelResponseLifecycleStateUnknown) isModelResponseLifecycleState() {}
+
+// UnmarshalJSON decodes the variant indicated by the "status" discriminator.
+func (u *ModelResponseLifecycleState) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "status")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "running":
+		var value ModelResponseRunningLifecycleState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "completed":
+		var value ModelResponseCompletedLifecycleState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "failed":
+		var value ModelResponseFailedLifecycleState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &ModelResponseLifecycleStateUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u ModelResponseLifecycleState) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*ModelResponseLifecycleStateUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	data, err := json.Marshal(u.Value)
+	if err != nil {
+		return nil, err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return data, nil
+	}
+	switch u.Value.(type) {
+	case *ModelResponseRunningLifecycleState:
+		object["status"] = json.RawMessage("\"running\"")
+	case *ModelResponseCompletedLifecycleState:
+		object["status"] = json.RawMessage("\"completed\"")
+	case *ModelResponseFailedLifecycleState:
+		object["status"] = json.RawMessage("\"failed\"")
+	}
+	return json.Marshal(object)
+}
+
 // MarshalJSON encodes the deferred turn with its `"isDeferred": true` marker.
 func (v DeferredTurn) MarshalJSON() ([]byte, error) {
 	type wire DeferredTurn
@@ -8394,10 +9042,10 @@ func (o ChatOrigin) MarshalJSON() ([]byte, error) {
 
 // SnapshotState is the state payload of a snapshot — root, session,
 // chat, canvas, terminal, changeset, resource-watch, annotations, automation catalogue,
-// automation-run, search, or empty state. The active
+// automation-run, search, model response, or empty state. The active
 // variant is chosen by which pointer field is non-nil; UnmarshalJSON probes
 // for required fields in the canonical order
-// (empty → automationRun → automations → search → session → chat → canvas →
+// (empty → automationRun → automations → search → modelResponse → session → chat → canvas →
 // terminal → changeset → resourceWatch → annotations → root). An object with no members
 // is an empty state, used by channels whose state has no fields. A state that
 // matches none of these, such as the state of a channel added in a later
@@ -8416,6 +9064,7 @@ type SnapshotState struct {
 	Automations   *AutomationState    `json:"-"`
 	AutomationRun *AutomationRunState `json:"-"`
 	Search        *SearchState        `json:"-"`
+	ModelResponse *ModelResponseState `json:"-"`
 }
 
 // MarshalJSON encodes whichever variant is currently populated.
@@ -8435,6 +9084,8 @@ func (s SnapshotState) MarshalJSON() ([]byte, error) {
 		return json.Marshal(s.Canvas)
 	case s.Search != nil:
 		return json.Marshal(s.Search)
+	case s.ModelResponse != nil:
+		return json.Marshal(s.ModelResponse)
 	case s.Terminal != nil:
 		return json.Marshal(s.Terminal)
 	case s.Changeset != nil:
@@ -8482,6 +9133,13 @@ func (s *SnapshotState) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		s.Search = &v
+	// ModelResponseState also has a required `lifecycle`, so probe it before SessionState.
+	case containsAll(probe, "parts", "lifecycle"):
+		var v ModelResponseState
+		if err := json.Unmarshal(data, &v); err != nil {
+			return err
+		}
+		s.ModelResponse = &v
 	case containsAll(probe, "lifecycle"):
 		var v SessionState
 		if err := json.Unmarshal(data, &v); err != nil {

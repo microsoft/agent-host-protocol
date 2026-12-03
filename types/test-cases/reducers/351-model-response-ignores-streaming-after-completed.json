@@ -1,0 +1,61 @@
+{
+  "description": "modelResponse/part, modelResponse/delta, and modelResponse/reasoning do nothing once the response is completed",
+  "reducer": "modelResponse",
+  "initial": {
+    "parts": [
+      {
+        "kind": "markdown",
+        "id": "p1",
+        "content": "Done"
+      },
+      {
+        "kind": "reasoning",
+        "id": "r1",
+        "content": "Why"
+      }
+    ],
+    "lifecycle": {
+      "status": "completed",
+      "reason": "endTurn"
+    }
+  },
+  "actions": [
+    {
+      "type": "modelResponse/part",
+      "part": {
+        "kind": "markdown",
+        "id": "p2",
+        "content": "Late"
+      }
+    },
+    {
+      "type": "modelResponse/delta",
+      "partId": "p1",
+      "content": " late"
+    },
+    {
+      "type": "modelResponse/reasoning",
+      "partId": "r1",
+      "content": " late",
+      "duration": 10
+    }
+  ],
+  "expected": {
+    "parts": [
+      {
+        "kind": "markdown",
+        "id": "p1",
+        "content": "Done"
+      },
+      {
+        "kind": "reasoning",
+        "id": "r1",
+        "content": "Why"
+      }
+    ],
+    "lifecycle": {
+      "status": "completed",
+      "reason": "endTurn"
+    }
+  }
+}

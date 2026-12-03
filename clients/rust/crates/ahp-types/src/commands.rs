@@ -17,10 +17,11 @@ use crate::actions::{ActionEnvelope, StateAction};
 use crate::state::{
     AgentSelection, AutomationDefinition, AutomationSchedule, AutomationSessionTemplate,
     AutomationTrigger, AutomationTriggerDefinition, ChannelFlowControl, ChannelReceiveLimits,
-    ContentRef, Message, MessageAttachment, ModelSelection, ResumedChannelSubscription,
-    SearchCapability, SearchQuery, SessionActiveClient, SessionConfigSchema, SessionSummary,
-    SideChatSelection, Snapshot, SnapshotState, TcpConnectionsCapability, TelemetryCapabilities,
-    TerminalClaim, TextRange, Turn,
+    ContentRef, Message, MessageAttachment, ModelMessage, ModelSelection,
+    ResumedChannelSubscription, SearchCapability, SearchQuery, SessionActiveClient,
+    SessionConfigSchema, SessionSummary, SideChatSelection, Snapshot, SnapshotState,
+    TcpConnectionsCapability, TelemetryCapabilities, TerminalClaim, TextRange, ToolDefinition,
+    Turn,
 };
 
 // ─── Enums ────────────────────────────────────────────────────────────
@@ -302,6 +303,96 @@ impl<'de> serde::Deserialize<'de> for AutomationProblemSeverity {
         Ok(match raw.as_str() {
             "error" => Self::Error,
             "warning" => Self::Warning,
+            _ => Self::Unknown(raw),
+        })
+    }
+}
+
+/// Whether the model may, must, or must not call a tool.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ModelToolMode {
+    /// The model decides whether to call a tool.
+    Auto,
+    /// The model MUST call a tool. Needs at least one tool. A host that can't
+    /// make the model call a tool rejects this mode with `InvalidParams`, and
+    /// never treats it as `auto`.
+    Required,
+    /// The model doesn't call tools, even though `tools` describes them.
+    None,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for ModelToolMode {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Auto => serializer.serialize_str("auto"),
+            Self::Required => serializer.serialize_str("required"),
+            Self::None => serializer.serialize_str("none"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ModelToolMode {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "auto" => Self::Auto,
+            "required" => Self::Required,
+            "none" => Self::None,
+            _ => Self::Unknown(raw),
+        })
+    }
+}
+
+/// Discriminant for {@link ModelRequester}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ModelRequesterKind {
+    /// A feature of the client itself.
+    Client,
+    /// An extension or plugin running in the client.
+    Extension,
+    /// An MCP server the client runs, asking for sampling.
+    McpServer,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for ModelRequesterKind {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Client => serializer.serialize_str("client"),
+            Self::Extension => serializer.serialize_str("extension"),
+            Self::McpServer => serializer.serialize_str("mcpServer"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ModelRequesterKind {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "client" => Self::Client,
+            "extension" => Self::Extension,
+            "mcpServer" => Self::McpServer,
             _ => Self::Unknown(raw),
         })
     }
@@ -1828,6 +1919,84 @@ pub struct CreateSearchParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateSearchResult {}
+
+/// Who in the client asked for a model response.
+///
+/// The client asserts it and the host can't verify it. A host MAY use it to
+/// attribute usage, in logs and telemetry, and for policy such as rate limits,
+/// but it grants no access.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelRequester {
+    /// What kind of requester this is.
+    pub kind: ModelRequesterKind,
+    /// A stable identifier: the feature's name for `client`, the extension's ID
+    /// for `extension`, or the server's name for `mcpServer`.
+    pub id: String,
+    /// Human-readable name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+}
+
+/// Runs one model call outside any chat.
+///
+/// The client chooses the channel URI and subscribes to it to receive the
+/// response's {@link ModelResponseState}. Unsubscribing cancels the response.
+/// The command validates the call, reserves the channel, and returns; the
+/// model call starts once the creating connection's subscription is in place.
+/// A client MAY send `subscribe` without waiting for this command's result.
+///
+/// The host sends the model the client's messages, tools, and options, and
+/// adds no system prompt, tools, or other context of its own. It runs no
+/// tools: tool calls go back to the client in the response's parts.
+///
+/// The client MUST NOT send this command unless the model's
+/// {@link SessionModelInfo.modelResponses} is present, and MUST NOT send images
+/// unless the model's {@link SessionModelInfo.supportsVision} is `true`.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateModelResponseParams {
+    /// Channel URI this command targets.
+    pub channel: Uri,
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+    /// The agent provider whose model runs the call.
+    pub provider: String,
+    /// A model from the agent's `models`, and values for its `configSchema`.
+    pub model: ModelSelection,
+    /// The conversation, oldest first.
+    pub messages: Vec<ModelMessage>,
+    /// Tools the model may call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<ToolDefinition>>,
+    /// Whether the model may, must, or must not call a tool. Defaults to `auto`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tool_mode: Option<ModelToolMode>,
+    /// The most tokens the model may generate. The host MAY apply a lower limit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_output_tokens: Option<i64>,
+    /// Who in the client asked. Informational.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requester: Option<ModelRequester>,
+    /// The session the call is for, if any. Informational.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<Uri>,
+}
+
+/// Result of the `createModelResponse` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateModelResponseResult {}
 
 /// Requests that the host load older historical turns into a chat state.
 ///

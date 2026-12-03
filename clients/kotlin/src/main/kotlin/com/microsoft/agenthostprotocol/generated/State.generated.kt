@@ -1535,6 +1535,146 @@ internal object SearchCompletionReasonSerializer : KSerializer<SearchCompletionR
         SearchCompletionReason(decoder.decodeString())
 }
 
+/**
+ * Discriminant for {@link ModelMessage}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelMessageRoleSerializer::class)
+@JvmInline
+value class ModelMessageRole(val rawValue: String) {
+    companion object {
+        /**
+         * Instructions for the model.
+         */
+        val SYSTEM: ModelMessageRole = ModelMessageRole("system")
+        /**
+         * Input from the caller, including tool results.
+         */
+        val USER: ModelMessageRole = ModelMessageRole("user")
+        /**
+         * Output from a model.
+         */
+        val ASSISTANT: ModelMessageRole = ModelMessageRole("assistant")
+    }
+}
+
+internal object ModelMessageRoleSerializer : KSerializer<ModelMessageRole> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelMessageRole", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelMessageRole) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelMessageRole =
+        ModelMessageRole(decoder.decodeString())
+}
+
+/**
+ * Discriminant for {@link ModelUserPart}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelInputPartKindSerializer::class)
+@JvmInline
+value class ModelInputPartKind(val rawValue: String) {
+    companion object {
+        /**
+         * Plain text.
+         */
+        val TEXT: ModelInputPartKind = ModelInputPartKind("text")
+        /**
+         * Inline binary content, such as an image.
+         */
+        val DATA: ModelInputPartKind = ModelInputPartKind("data")
+        /**
+         * The result of a tool call.
+         */
+        val TOOL_RESULT: ModelInputPartKind = ModelInputPartKind("toolResult")
+    }
+}
+
+internal object ModelInputPartKindSerializer : KSerializer<ModelInputPartKind> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelInputPartKind", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelInputPartKind) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelInputPartKind =
+        ModelInputPartKind(decoder.decodeString())
+}
+
+/**
+ * Lifecycle status of a model response.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelResponseLifecycleStatusSerializer::class)
+@JvmInline
+value class ModelResponseLifecycleStatus(val rawValue: String) {
+    companion object {
+        /**
+         * The model call is queued or running.
+         */
+        val RUNNING: ModelResponseLifecycleStatus = ModelResponseLifecycleStatus("running")
+        /**
+         * The model finished. Final.
+         */
+        val COMPLETED: ModelResponseLifecycleStatus = ModelResponseLifecycleStatus("completed")
+        /**
+         * The model call failed. Final.
+         */
+        val FAILED: ModelResponseLifecycleStatus = ModelResponseLifecycleStatus("failed")
+    }
+}
+
+internal object ModelResponseLifecycleStatusSerializer : KSerializer<ModelResponseLifecycleStatus> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelResponseLifecycleStatus", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelResponseLifecycleStatus) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelResponseLifecycleStatus =
+        ModelResponseLifecycleStatus(decoder.decodeString())
+}
+
+/**
+ * Why a model stopped.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelStopReasonSerializer::class)
+@JvmInline
+value class ModelStopReason(val rawValue: String) {
+    companion object {
+        /**
+         * The model finished its answer.
+         */
+        val END_TURN: ModelStopReason = ModelStopReason("endTurn")
+        /**
+         * The model reached `maxOutputTokens` or its own limit.
+         */
+        val MAX_OUTPUT_TOKENS: ModelStopReason = ModelStopReason("maxOutputTokens")
+        /**
+         * The model stopped to call tools. Only when `parts` has a tool call.
+         */
+        val TOOL_CALLS: ModelStopReason = ModelStopReason("toolCalls")
+        /**
+         * The provider stopped the output with a content filter.
+         */
+        val CONTENT_FILTERED: ModelStopReason = ModelStopReason("contentFiltered")
+    }
+}
+
+internal object ModelStopReasonSerializer : KSerializer<ModelStopReason> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelStopReason", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelStopReason) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelStopReason =
+        ModelStopReason(decoder.decodeString())
+}
+
 // ─── State Types ────────────────────────────────────────────────────────────
 
 /**
@@ -2215,8 +2355,27 @@ data class SessionModelInfo(
      * in {@link RootState.modelSources} whose `provider` is this model's
      * {@link provider}.
      */
-    val modelSourceId: String? = null
+    val modelSourceId: String? = null,
+    /**
+     * Present when the host can run model responses on this model with
+     * `createModelResponse`, with tools. The model takes images when
+     * {@link supportsVision} is `true`.
+     *
+     * A host omits this for any model it can't call with tools.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val modelResponses: ModelResponsesCapability? = null
 )
+
+/**
+ * Presence-only capability for {@link SessionModelInfo.modelResponses}. On the
+ * wire it is an empty object, `{}`, which can take options later.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class ModelResponsesCapability
 
 @KeepGeneratedSerializer
 @Serializable(with = ModelSelectionSerializer::class)
@@ -7826,6 +7985,236 @@ data class SearchState(
     val lifecycle: SearchLifecycleState
 )
 
+/**
+ * Instructions for the model.
+ *
+ * System messages come before every other message. A host whose model takes
+ * one system prompt joins them in order.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSystemMessage(
+    val role: ModelMessageRole,
+    /**
+     * The message's text.
+     */
+    val parts: List<ModelTextPart>
+)
+
+/**
+ * Input from the caller: text, inline data, and the results of tool calls.
+ *
+ * A user message that answers tool calls lists its
+ * {@link ModelToolResultPart | `toolResult`} parts before any other parts.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelUserMessage(
+    val role: ModelMessageRole,
+    /**
+     * The message's parts.
+     */
+    val parts: List<ModelUserPart>
+)
+
+/**
+ * Output from a model, sent back as history.
+ *
+ * A client builds one from a completed response's
+ * {@link ModelResponseState.parts | parts}, or from its own API's history.
+ * Every tool call part is answered by exactly one
+ * {@link ModelToolResultPart | `toolResult`} with the same `toolCallId` in the
+ * user message that immediately follows.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelAssistantMessage(
+    val role: ModelMessageRole,
+    /**
+     * The message's parts.
+     */
+    val parts: List<ModelAssistantPart>,
+    /**
+     * The {@link ModelResponseCompletedLifecycleState.continuation | continuation}
+     * of the response these parts came from, if any. Opaque to clients.
+     */
+    val continuation: String? = null
+)
+
+/**
+ * A tool call the model made. The caller runs the tool and sends its result
+ * back in a {@link ModelToolResultPart} in a later call.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelToolCall(
+    /**
+     * Identifier of the call, unique within a model call.
+     */
+    val toolCallId: String,
+    /**
+     * The name of a tool in the call's `tools`.
+     */
+    val toolName: String,
+    /**
+     * The tool's arguments: a JSON object that matches the tool's `inputSchema`.
+     */
+    val input: Map<String, JsonElement>
+)
+
+/**
+ * A tool call in a model response, with the same envelope as the chat
+ * channel's {@link ToolCallResponsePart}. It carries a request for the caller
+ * to run instead of a {@link ToolCallState}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelToolCallResponsePart(
+    val kind: ResponsePartKind,
+    /**
+     * The tool call.
+     */
+    val toolCall: ModelToolCall
+)
+
+/**
+ * Plain text in a user or system message.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelTextPart(
+    val kind: ModelInputPartKind,
+    /**
+     * The text.
+     */
+    val text: String
+)
+
+/**
+ * Inline binary content, such as an image.
+ *
+ * An image needs a model whose {@link SessionModelInfo.supportsVision} is
+ * `true`. A host MAY reject a content type it can't pass to the model with
+ * `InvalidParams`.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelDataPart(
+    val kind: ModelInputPartKind,
+    /**
+     * Base64-encoded data.
+     */
+    val data: String,
+    /**
+     * Content type, for example `image/png`.
+     */
+    val contentType: String
+)
+
+/**
+ * The result of a tool call, sent back by the caller.
+ *
+ * It answers a call from the assistant message just before the user message
+ * that carries it.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelToolResultPart(
+    val kind: ModelInputPartKind,
+    /**
+     * The {@link ModelToolCall.toolCallId | toolCallId} of the call this answers.
+     */
+    val toolCallId: String,
+    /**
+     * The tool's output.
+     */
+    val content: List<ModelToolResultContent>,
+    /**
+     * The tool failed. Defaults to `false`.
+     */
+    val isError: Boolean? = null
+)
+
+/**
+ * The model call is queued or running, and the host may add parts.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelResponseRunningLifecycleState(
+    val status: ModelResponseLifecycleStatus
+)
+
+/**
+ * The model finished. The host dispatches nothing more on the channel.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelResponseCompletedLifecycleState(
+    val status: ModelResponseLifecycleStatus,
+    /**
+     * Why the model stopped.
+     */
+    val reason: ModelStopReason,
+    /**
+     * Token usage, when the host knows it.
+     */
+    val usage: UsageInfo? = null,
+    /**
+     * Opaque provider state for continuing the conversation. The client sends
+     * it back as {@link ModelAssistantMessage.continuation} on the assistant
+     * message it builds from {@link ModelResponseState.parts}.
+     */
+    val continuation: String? = null
+)
+
+/**
+ * The model call failed. Parts produced before the failure remain in
+ * {@link ModelResponseState.parts}. The host dispatches nothing more on the
+ * channel.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelResponseFailedLifecycleState(
+    val status: ModelResponseLifecycleStatus,
+    /**
+     * Why the call failed. Its `errorCode` is set when an AHP code applies, and
+     * its `errorType` is a well-known value such as `rateLimited` when one fits.
+     */
+    val error: ErrorInfo
+)
+
+/**
+ * Full state for one model response, returned when the creating client
+ * subscribes to its `ahp-model-response:` URI.
+ *
+ * A new response starts with no parts and a
+ * {@link ModelResponseLifecycleStatus.Running | running} lifecycle.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelResponseState(
+    /**
+     * The model's output so far, in order.
+     */
+    val parts: List<ModelAssistantPart>,
+    /**
+     * Where the response is in its lifecycle.
+     */
+    val lifecycle: ModelResponseLifecycleState
+)
+
 // ─── Customization Enablement Union ─────────────────────────────────────
 
 /**
@@ -9539,6 +9928,306 @@ internal object SearchLifecycleStateSerializer : KSerializer<SearchLifecycleStat
     }
 }
 
+@Serializable(with = ModelMessageSerializer::class)
+sealed interface ModelMessage
+
+@JvmInline
+value class ModelMessageSystem(val value: ModelSystemMessage) : ModelMessage
+@JvmInline
+value class ModelMessageUser(val value: ModelUserMessage) : ModelMessage
+@JvmInline
+value class ModelMessageAssistant(val value: ModelAssistantMessage) : ModelMessage
+/**
+ * Forward-compat catch-all for unknown ModelMessage discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class ModelMessageUnknown(val raw: JsonObject) : ModelMessage
+
+internal object ModelMessageSerializer : KSerializer<ModelMessage> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("ModelMessage")
+
+    override fun deserialize(decoder: Decoder): ModelMessage {
+        val input = decoder as? JsonDecoder
+            ?: error("ModelMessage can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for ModelMessage")
+        val discriminant = (obj["role"] as? JsonPrimitive)?.content
+            ?: return ModelMessageUnknown(obj)
+        return when (discriminant) {
+            "system" -> ModelMessageSystem(input.json.decodeFromJsonElement(ModelSystemMessage.serializer(), element))
+            "user" -> ModelMessageUser(input.json.decodeFromJsonElement(ModelUserMessage.serializer(), element))
+            "assistant" -> ModelMessageAssistant(input.json.decodeFromJsonElement(ModelAssistantMessage.serializer(), element))
+            else -> ModelMessageUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: ModelMessage) {
+        val output = encoder as? JsonEncoder
+            ?: error("ModelMessage can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is ModelMessageSystem -> output.json.encodeToJsonElement(ModelSystemMessage.serializer(), value.value)
+            is ModelMessageUser -> output.json.encodeToJsonElement(ModelUserMessage.serializer(), value.value)
+            is ModelMessageAssistant -> output.json.encodeToJsonElement(ModelAssistantMessage.serializer(), value.value)
+            is ModelMessageUnknown -> value.raw
+        }
+        val encodedObject = element.jsonObject.toMutableMap()
+        val discriminant = when (value) {
+            is ModelMessageSystem -> "system"
+            is ModelMessageUser -> "user"
+            is ModelMessageAssistant -> "assistant"
+            is ModelMessageUnknown -> null
+        }
+        if (discriminant != null) encodedObject["role"] = JsonPrimitive(discriminant)
+        output.encodeJsonElement(JsonObject(encodedObject))
+    }
+}
+
+@Serializable(with = ModelAssistantPartSerializer::class)
+sealed interface ModelAssistantPart
+
+@JvmInline
+value class ModelAssistantPartMarkdown(val value: MarkdownResponsePart) : ModelAssistantPart
+@JvmInline
+value class ModelAssistantPartReasoning(val value: ReasoningResponsePart) : ModelAssistantPart
+@JvmInline
+value class ModelAssistantPartToolCall(val value: ModelToolCallResponsePart) : ModelAssistantPart
+/**
+ * Forward-compat catch-all for unknown ModelAssistantPart discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class ModelAssistantPartUnknown(val raw: JsonObject) : ModelAssistantPart
+
+internal object ModelAssistantPartSerializer : KSerializer<ModelAssistantPart> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("ModelAssistantPart")
+
+    override fun deserialize(decoder: Decoder): ModelAssistantPart {
+        val input = decoder as? JsonDecoder
+            ?: error("ModelAssistantPart can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for ModelAssistantPart")
+        val discriminant = (obj["kind"] as? JsonPrimitive)?.content
+            ?: return ModelAssistantPartUnknown(obj)
+        return when (discriminant) {
+            "markdown" -> ModelAssistantPartMarkdown(input.json.decodeFromJsonElement(MarkdownResponsePart.serializer(), element))
+            "reasoning" -> ModelAssistantPartReasoning(input.json.decodeFromJsonElement(ReasoningResponsePart.serializer(), element))
+            "toolCall" -> ModelAssistantPartToolCall(input.json.decodeFromJsonElement(ModelToolCallResponsePart.serializer(), element))
+            else -> ModelAssistantPartUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: ModelAssistantPart) {
+        val output = encoder as? JsonEncoder
+            ?: error("ModelAssistantPart can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is ModelAssistantPartMarkdown -> output.json.encodeToJsonElement(MarkdownResponsePart.serializer(), value.value)
+            is ModelAssistantPartReasoning -> output.json.encodeToJsonElement(ReasoningResponsePart.serializer(), value.value)
+            is ModelAssistantPartToolCall -> output.json.encodeToJsonElement(ModelToolCallResponsePart.serializer(), value.value)
+            is ModelAssistantPartUnknown -> value.raw
+        }
+        val encodedObject = element.jsonObject.toMutableMap()
+        val discriminant = when (value) {
+            is ModelAssistantPartMarkdown -> "markdown"
+            is ModelAssistantPartReasoning -> "reasoning"
+            is ModelAssistantPartToolCall -> "toolCall"
+            is ModelAssistantPartUnknown -> null
+        }
+        if (discriminant != null) encodedObject["kind"] = JsonPrimitive(discriminant)
+        output.encodeJsonElement(JsonObject(encodedObject))
+    }
+}
+
+@Serializable(with = ModelUserPartSerializer::class)
+sealed interface ModelUserPart
+
+@JvmInline
+value class ModelUserPartText(val value: ModelTextPart) : ModelUserPart
+@JvmInline
+value class ModelUserPartData(val value: ModelDataPart) : ModelUserPart
+@JvmInline
+value class ModelUserPartToolResult(val value: ModelToolResultPart) : ModelUserPart
+/**
+ * Forward-compat catch-all for unknown ModelUserPart discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class ModelUserPartUnknown(val raw: JsonObject) : ModelUserPart
+
+internal object ModelUserPartSerializer : KSerializer<ModelUserPart> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("ModelUserPart")
+
+    override fun deserialize(decoder: Decoder): ModelUserPart {
+        val input = decoder as? JsonDecoder
+            ?: error("ModelUserPart can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for ModelUserPart")
+        val discriminant = (obj["kind"] as? JsonPrimitive)?.content
+            ?: return ModelUserPartUnknown(obj)
+        return when (discriminant) {
+            "text" -> ModelUserPartText(input.json.decodeFromJsonElement(ModelTextPart.serializer(), element))
+            "data" -> ModelUserPartData(input.json.decodeFromJsonElement(ModelDataPart.serializer(), element))
+            "toolResult" -> ModelUserPartToolResult(input.json.decodeFromJsonElement(ModelToolResultPart.serializer(), element))
+            else -> ModelUserPartUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: ModelUserPart) {
+        val output = encoder as? JsonEncoder
+            ?: error("ModelUserPart can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is ModelUserPartText -> output.json.encodeToJsonElement(ModelTextPart.serializer(), value.value)
+            is ModelUserPartData -> output.json.encodeToJsonElement(ModelDataPart.serializer(), value.value)
+            is ModelUserPartToolResult -> output.json.encodeToJsonElement(ModelToolResultPart.serializer(), value.value)
+            is ModelUserPartUnknown -> value.raw
+        }
+        val encodedObject = element.jsonObject.toMutableMap()
+        val discriminant = when (value) {
+            is ModelUserPartText -> "text"
+            is ModelUserPartData -> "data"
+            is ModelUserPartToolResult -> "toolResult"
+            is ModelUserPartUnknown -> null
+        }
+        if (discriminant != null) encodedObject["kind"] = JsonPrimitive(discriminant)
+        output.encodeJsonElement(JsonObject(encodedObject))
+    }
+}
+
+@Serializable(with = ModelToolResultContentSerializer::class)
+sealed interface ModelToolResultContent
+
+@JvmInline
+value class ModelToolResultContentText(val value: ToolResultTextContent) : ModelToolResultContent
+@JvmInline
+value class ModelToolResultContentEmbeddedResource(val value: ToolResultEmbeddedResourceContent) : ModelToolResultContent
+/**
+ * Forward-compat catch-all for unknown ModelToolResultContent discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class ModelToolResultContentUnknown(val raw: JsonObject) : ModelToolResultContent
+
+internal object ModelToolResultContentSerializer : KSerializer<ModelToolResultContent> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("ModelToolResultContent")
+
+    override fun deserialize(decoder: Decoder): ModelToolResultContent {
+        val input = decoder as? JsonDecoder
+            ?: error("ModelToolResultContent can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for ModelToolResultContent")
+        val discriminant = (obj["type"] as? JsonPrimitive)?.content
+            ?: return ModelToolResultContentUnknown(obj)
+        return when (discriminant) {
+            "text" -> ModelToolResultContentText(input.json.decodeFromJsonElement(ToolResultTextContent.serializer(), element))
+            "embeddedResource" -> ModelToolResultContentEmbeddedResource(input.json.decodeFromJsonElement(ToolResultEmbeddedResourceContent.serializer(), element))
+            else -> ModelToolResultContentUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: ModelToolResultContent) {
+        val output = encoder as? JsonEncoder
+            ?: error("ModelToolResultContent can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is ModelToolResultContentText -> output.json.encodeToJsonElement(ToolResultTextContent.serializer(), value.value)
+            is ModelToolResultContentEmbeddedResource -> output.json.encodeToJsonElement(ToolResultEmbeddedResourceContent.serializer(), value.value)
+            is ModelToolResultContentUnknown -> value.raw
+        }
+        val encodedObject = element.jsonObject.toMutableMap()
+        val discriminant = when (value) {
+            is ModelToolResultContentText -> "text"
+            is ModelToolResultContentEmbeddedResource -> "embeddedResource"
+            is ModelToolResultContentUnknown -> null
+        }
+        if (discriminant != null) encodedObject["type"] = JsonPrimitive(discriminant)
+        output.encodeJsonElement(JsonObject(encodedObject))
+    }
+}
+
+@Serializable(with = ModelResponseLifecycleStateSerializer::class)
+sealed interface ModelResponseLifecycleState
+
+@JvmInline
+value class ModelResponseLifecycleStateRunning(val value: ModelResponseRunningLifecycleState) : ModelResponseLifecycleState
+@JvmInline
+value class ModelResponseLifecycleStateCompleted(val value: ModelResponseCompletedLifecycleState) : ModelResponseLifecycleState
+@JvmInline
+value class ModelResponseLifecycleStateFailed(val value: ModelResponseFailedLifecycleState) : ModelResponseLifecycleState
+/**
+ * Forward-compat catch-all for unknown ModelResponseLifecycleState discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class ModelResponseLifecycleStateUnknown(val raw: JsonObject) : ModelResponseLifecycleState
+
+internal object ModelResponseLifecycleStateSerializer : KSerializer<ModelResponseLifecycleState> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("ModelResponseLifecycleState")
+
+    override fun deserialize(decoder: Decoder): ModelResponseLifecycleState {
+        val input = decoder as? JsonDecoder
+            ?: error("ModelResponseLifecycleState can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for ModelResponseLifecycleState")
+        val discriminant = (obj["status"] as? JsonPrimitive)?.content
+            ?: return ModelResponseLifecycleStateUnknown(obj)
+        return when (discriminant) {
+            "running" -> ModelResponseLifecycleStateRunning(input.json.decodeFromJsonElement(ModelResponseRunningLifecycleState.serializer(), element))
+            "completed" -> ModelResponseLifecycleStateCompleted(input.json.decodeFromJsonElement(ModelResponseCompletedLifecycleState.serializer(), element))
+            "failed" -> ModelResponseLifecycleStateFailed(input.json.decodeFromJsonElement(ModelResponseFailedLifecycleState.serializer(), element))
+            else -> ModelResponseLifecycleStateUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: ModelResponseLifecycleState) {
+        val output = encoder as? JsonEncoder
+            ?: error("ModelResponseLifecycleState can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is ModelResponseLifecycleStateRunning -> output.json.encodeToJsonElement(ModelResponseRunningLifecycleState.serializer(), value.value)
+            is ModelResponseLifecycleStateCompleted -> output.json.encodeToJsonElement(ModelResponseCompletedLifecycleState.serializer(), value.value)
+            is ModelResponseLifecycleStateFailed -> output.json.encodeToJsonElement(ModelResponseFailedLifecycleState.serializer(), value.value)
+            is ModelResponseLifecycleStateUnknown -> value.raw
+        }
+        val encodedObject = element.jsonObject.toMutableMap()
+        val discriminant = when (value) {
+            is ModelResponseLifecycleStateRunning -> "running"
+            is ModelResponseLifecycleStateCompleted -> "completed"
+            is ModelResponseLifecycleStateFailed -> "failed"
+            is ModelResponseLifecycleStateUnknown -> null
+        }
+        if (discriminant != null) encodedObject["status"] = JsonPrimitive(discriminant)
+        output.encodeJsonElement(JsonObject(encodedObject))
+    }
+}
+
 /**
  * A completed request/response cycle: either a {@link MaterializedTurn} with
  * its full response or a {@link DeferredTurn}, discriminated by `isDeferred`.
@@ -9697,6 +10386,7 @@ sealed interface SnapshotState {
     @JvmInline value class Automations(val value: AutomationState) : SnapshotState
     @JvmInline value class AutomationRun(val value: AutomationRunState) : SnapshotState
     @JvmInline value class Search(val value: SearchState) : SnapshotState
+    @JvmInline value class ModelResponse(val value: ModelResponseState) : SnapshotState
     /** A state that this version does not recognize, kept as raw JSON so it re-encodes unchanged. */
     @JvmInline value class Unknown(val raw: JsonObject) : SnapshotState
 }
@@ -9714,8 +10404,9 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
         // Try the most distinctive shape first. AutomationRunState has required
         // `automation`, `origin`, and `sessions`; AutomationState has
         // required `entries`; SearchState has required `query` +
-        // `results` (checked before session, because it also has a required
-        // `lifecycle`); SessionState has required
+        // `results` and ModelResponseState has required `parts` +
+        // `lifecycle` (both checked before session, because they also have a
+        // required `lifecycle`); SessionState has required
         // `lifecycle`; ChatState has required `turns`; ChangesetState has
         // required `status` + `files`; ResourceWatchState has required
         // `root` + `recursive`; AnnotationsState has required `annotations`
@@ -9731,6 +10422,8 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
                 SnapshotState.Automations(input.json.decodeFromJsonElement(AutomationState.serializer(), element))
             obj.containsKey("query") && obj.containsKey("results") ->
                 SnapshotState.Search(input.json.decodeFromJsonElement(SearchState.serializer(), element))
+            obj.containsKey("parts") && obj.containsKey("lifecycle") ->
+                SnapshotState.ModelResponse(input.json.decodeFromJsonElement(ModelResponseState.serializer(), element))
             obj.containsKey("lifecycle") -> SnapshotState.Session(input.json.decodeFromJsonElement(SessionState.serializer(), element))
             obj.containsKey("turns") -> SnapshotState.Chat(input.json.decodeFromJsonElement(ChatState.serializer(), element))
             obj.containsKey("instanceId") && obj.containsKey("extensionId") && obj.containsKey("canvasId") ->
@@ -9765,6 +10458,7 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
             is SnapshotState.Automations -> output.json.encodeToJsonElement(AutomationState.serializer(), value.value)
             is SnapshotState.AutomationRun -> output.json.encodeToJsonElement(AutomationRunState.serializer(), value.value)
             is SnapshotState.Search -> output.json.encodeToJsonElement(SearchState.serializer(), value.value)
+            is SnapshotState.ModelResponse -> output.json.encodeToJsonElement(ModelResponseState.serializer(), value.value)
             is SnapshotState.Unknown -> value.raw
         }
         output.encodeJsonElement(element)

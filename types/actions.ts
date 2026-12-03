@@ -17,5 +17,6 @@ export * from './channels-changeset/actions.js';
 export * from './channels-annotations/actions.js';
 export * from './channels-resource-watch/actions.js';
 export * from './channels-search/actions.js';
+export * from './channels-model-response/actions.js';
 export * from './channels-automation/actions.js';
 export * from './channels-automation-run/actions.js';

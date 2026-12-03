@@ -124,6 +124,36 @@ const (
 	AutomationProblemSeverityWarning AutomationProblemSeverity = "warning"
 )
 
+// Whether the model may, must, or must not call a tool.
+//
+// Stability: 1.0 - Early development.
+type ModelToolMode string
+
+const (
+	// The model decides whether to call a tool.
+	ModelToolModeAuto ModelToolMode = "auto"
+	// The model MUST call a tool. Needs at least one tool. A host that can't
+	// make the model call a tool rejects this mode with `InvalidParams`, and
+	// never treats it as `auto`.
+	ModelToolModeRequired ModelToolMode = "required"
+	// The model doesn't call tools, even though `tools` describes them.
+	ModelToolModeNone ModelToolMode = "none"
+)
+
+// Discriminant for {@link ModelRequester}.
+//
+// Stability: 1.0 - Early development.
+type ModelRequesterKind string
+
+const (
+	// A feature of the client itself.
+	ModelRequesterKindClient ModelRequesterKind = "client"
+	// An extension or plugin running in the client.
+	ModelRequesterKindExtension ModelRequesterKind = "extension"
+	// An MCP server the client runs, asking for sampling.
+	ModelRequesterKindMcpServer ModelRequesterKind = "mcpServer"
+)
+
 // ─── Command Payloads ─────────────────────────────────────────────────
 
 // Opens a TCP connection from the host to a destination on the host's network.
@@ -1397,6 +1427,72 @@ type CreateSearchParams struct {
 //
 // Stability: 1.0 - Early development.
 type CreateSearchResult struct {
+}
+
+// Who in the client asked for a model response.
+//
+// The client asserts it and the host can't verify it. A host MAY use it to
+// attribute usage, in logs and telemetry, and for policy such as rate limits,
+// but it grants no access.
+//
+// Stability: 1.0 - Early development.
+type ModelRequester struct {
+	// What kind of requester this is.
+	Kind ModelRequesterKind `json:"kind"`
+	// A stable identifier: the feature's name for `client`, the extension's ID
+	// for `extension`, or the server's name for `mcpServer`.
+	Id string `json:"id"`
+	// Human-readable name.
+	DisplayName *string `json:"displayName,omitempty"`
+}
+
+// Runs one model call outside any chat.
+//
+// The client chooses the channel URI and subscribes to it to receive the
+// response's {@link ModelResponseState}. Unsubscribing cancels the response.
+// The command validates the call, reserves the channel, and returns; the
+// model call starts once the creating connection's subscription is in place.
+// A client MAY send `subscribe` without waiting for this command's result.
+//
+// The host sends the model the client's messages, tools, and options, and
+// adds no system prompt, tools, or other context of its own. It runs no
+// tools: tool calls go back to the client in the response's parts.
+//
+// The client MUST NOT send this command unless the model's
+// {@link SessionModelInfo.modelResponses} is present, and MUST NOT send images
+// unless the model's {@link SessionModelInfo.supportsVision} is `true`.
+//
+// Stability: 1.0 - Early development.
+type CreateModelResponseParams struct {
+	// Channel URI this command targets.
+	Channel URI `json:"channel"`
+	// Optional JSON-serializable metadata associated with this request.
+	// Receivers MUST ignore keys they do not understand.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
+	// The agent provider whose model runs the call.
+	Provider string `json:"provider"`
+	// A model from the agent's `models`, and values for its `configSchema`.
+	Model ModelSelection `json:"model"`
+	// The conversation, oldest first.
+	Messages []ModelMessage `json:"messages"`
+	// Tools the model may call.
+	Tools []ToolDefinition `json:"tools,omitempty"`
+	// Whether the model may, must, or must not call a tool. Defaults to `auto`.
+	ToolMode *ModelToolMode `json:"toolMode,omitempty"`
+	// The most tokens the model may generate. The host MAY apply a lower limit.
+	MaxOutputTokens *int64 `json:"maxOutputTokens,omitempty"`
+	// Who in the client asked. Informational.
+	Requester *ModelRequester `json:"requester,omitempty"`
+	// The session the call is for, if any. Informational.
+	Session *URI `json:"session,omitempty"`
+}
+
+// Result of the `createModelResponse` command.
+//
+// An empty object on success.
+//
+// Stability: 1.0 - Early development.
+type CreateModelResponseResult struct {
 }
 
 // Requests that the host load older historical turns into a chat state.

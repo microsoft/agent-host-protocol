@@ -219,6 +219,78 @@ public enum AutomationProblemSeverity: Codable, Sendable, Equatable {
     }
 }
 
+/// Whether the model may, must, or must not call a tool.
+///
+/// Stability: 1.0 - Early development.
+public enum ModelToolMode: Codable, Sendable, Equatable {
+    /// The model decides whether to call a tool.
+    case auto
+    /// The model MUST call a tool. Needs at least one tool. A host that can't
+    /// make the model call a tool rejects this mode with `InvalidParams`, and
+    /// never treats it as `auto`.
+    case required
+    /// The model doesn't call tools, even though `tools` describes them.
+    case none
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    case unknown(String)
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "auto": self = .auto
+        case "required": self = .required
+        case "none": self = .none
+        default: self = .unknown(raw)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .auto: try container.encode("auto")
+        case .required: try container.encode("required")
+        case .none: try container.encode("none")
+        case .unknown(let raw): try container.encode(raw)
+        }
+    }
+}
+
+/// Discriminant for {@link ModelRequester}.
+///
+/// Stability: 1.0 - Early development.
+public enum ModelRequesterKind: Codable, Sendable, Equatable {
+    /// A feature of the client itself.
+    case client
+    /// An extension or plugin running in the client.
+    case `extension`
+    /// An MCP server the client runs, asking for sampling.
+    case mcpServer
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    case unknown(String)
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "client": self = .client
+        case "extension": self = .`extension`
+        case "mcpServer": self = .mcpServer
+        default: self = .unknown(raw)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .client: try container.encode("client")
+        case .`extension`: try container.encode("extension")
+        case .mcpServer: try container.encode("mcpServer")
+        case .unknown(let raw): try container.encode(raw)
+        }
+    }
+}
+
 // MARK: - Command Types
 
 /// Copies source history through a completed turn into the new chat.
@@ -2067,6 +2139,124 @@ public struct CreateSearchResult: Codable, Sendable, Equatable {
     }
 }
 
+/// Who in the client asked for a model response.
+///
+/// The client asserts it and the host can't verify it. A host MAY use it to
+/// attribute usage, in logs and telemetry, and for policy such as rate limits,
+/// but it grants no access.
+///
+/// Stability: 1.0 - Early development.
+public struct ModelRequester: Codable, Sendable, Equatable {
+    /// What kind of requester this is.
+    public var kind: ModelRequesterKind
+    /// A stable identifier: the feature's name for `client`, the extension's ID
+    /// for `extension`, or the server's name for `mcpServer`.
+    public var id: String
+    /// Human-readable name.
+    public var displayName: String?
+
+    public init(
+        kind: ModelRequesterKind,
+        id: String,
+        displayName: String? = nil
+    ) {
+        self.kind = kind
+        self.id = id
+        self.displayName = displayName
+    }
+}
+
+/// Runs one model call outside any chat.
+///
+/// The client chooses the channel URI and subscribes to it to receive the
+/// response's {@link ModelResponseState}. Unsubscribing cancels the response.
+/// The command validates the call, reserves the channel, and returns; the
+/// model call starts once the creating connection's subscription is in place.
+/// A client MAY send `subscribe` without waiting for this command's result.
+///
+/// The host sends the model the client's messages, tools, and options, and
+/// adds no system prompt, tools, or other context of its own. It runs no
+/// tools: tool calls go back to the client in the response's parts.
+///
+/// The client MUST NOT send this command unless the model's
+/// {@link SessionModelInfo.modelResponses} is present, and MUST NOT send images
+/// unless the model's {@link SessionModelInfo.supportsVision} is `true`.
+///
+/// Stability: 1.0 - Early development.
+public struct CreateModelResponseParams: Codable, Sendable, Equatable {
+    /// Channel URI this command targets.
+    public var channel: String
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    public var meta: [String: AnyCodable]?
+    /// The agent provider whose model runs the call.
+    public var provider: String
+    /// A model from the agent's `models`, and values for its `configSchema`.
+    public var model: ModelSelection
+    /// The conversation, oldest first.
+    public var messages: [ModelMessage]
+    /// Tools the model may call.
+    public var tools: [ToolDefinition]?
+    /// Whether the model may, must, or must not call a tool. Defaults to `auto`.
+    public var toolMode: ModelToolMode?
+    /// The most tokens the model may generate. The host MAY apply a lower limit.
+    public var maxOutputTokens: Int?
+    /// Who in the client asked. Informational.
+    public var requester: ModelRequester?
+    /// The session the call is for, if any. Informational.
+    public var session: String?
+
+    enum CodingKeys: String, CodingKey {
+        case channel
+        case meta = "_meta"
+        case provider
+        case model
+        case messages
+        case tools
+        case toolMode
+        case maxOutputTokens
+        case requester
+        case session
+    }
+
+    public init(
+        channel: String,
+        meta: [String: AnyCodable]? = nil,
+        provider: String,
+        model: ModelSelection,
+        messages: [ModelMessage],
+        tools: [ToolDefinition]? = nil,
+        toolMode: ModelToolMode? = nil,
+        maxOutputTokens: Int? = nil,
+        requester: ModelRequester? = nil,
+        session: String? = nil
+    ) {
+        self.channel = channel
+        self.meta = meta
+        self.provider = provider
+        self.model = model
+        self.messages = messages
+        self.tools = tools
+        self.toolMode = toolMode
+        self.maxOutputTokens = maxOutputTokens
+        self.requester = requester
+        self.session = session
+    }
+}
+
+/// Result of the `createModelResponse` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.
+public struct CreateModelResponseResult: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
 /// Requests that the host load older historical turns into a chat state.
 ///
 /// The command result does not carry turns. Instead, before responding, the host
@@ -3302,6 +3492,11 @@ extension CreateResourceWatchParams: AHPCommand {
 extension CreateSearchParams: AHPCommand {
     public typealias Result = CreateSearchResult
     public static let method = "createSearch"
+}
+
+extension CreateModelResponseParams: AHPCommand {
+    public typealias Result = CreateModelResponseResult
+    public static let method = "createModelResponse"
 }
 
 extension ListSessionsParams: AHPCommand {
