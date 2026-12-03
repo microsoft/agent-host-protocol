@@ -453,6 +453,13 @@ pub struct InitializeResult {
     /// Stability: 1.0 - Early development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiple_chat_providers: Option<MultipleChatProvidersCapability>,
+    /// Present when the host supports
+    /// {@link SessionLifecycle.Draft | draft sessions} through
+    /// {@link CreateSessionParams.draft}.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_sessions: Option<DraftSessionsCapability>,
 }
 
 /// Optional capabilities a client declares during `initialize`.
@@ -476,6 +483,14 @@ pub struct ClientCapabilities {
     /// App-bearing tool calls as ordinary MCP tool calls.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<JsonObject>,
+    /// Client understands {@link SessionLifecycle.Draft | draft sessions}.
+    ///
+    /// Hosts MUST NOT list or announce draft sessions to clients that omit this
+    /// capability; such clients first see a draft when it is submitted.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft_sessions: Option<JsonObject>,
 }
 
 /// Automation features supported by this host authority.
@@ -603,6 +618,13 @@ pub struct AutomationOneTimeCapability {}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MultipleChatProvidersCapability {}
+
+/// Presence capability for {@link InitializeResult.draftSessions}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftSessionsCapability {}
 
 /// Identifies a protocol implementation — the software (and build) on one end
 /// of the connection, as distinct from the {@link AgentInfo | agent persona} it
@@ -918,6 +940,18 @@ pub struct CreateSessionParams {
     /// Keys and values correspond to the schema returned by the server.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<JsonObject>,
+    /// Create the session as a {@link SessionLifecycle.Draft | draft}.
+    ///
+    /// The host resolves the session's config schema and defaults from
+    /// `provider`, `workingDirectories`, and `config`, and sets up the default
+    /// chat, but MUST NOT prepare anything with side effects (clones, worktrees,
+    /// branches, writes to working directories) until the draft is submitted.
+    /// Clients MUST NOT set this unless the host advertises
+    /// {@link InitializeResult.draftSessions}.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<bool>,
     /// Eagerly claim an active client role for the new session.
     ///
     /// When provided, the server initializes the session with this client as an
@@ -1868,6 +1902,11 @@ pub struct DisposeTerminalParams {
 /// returns a property schema describing what additional metadata is needed,
 /// contextual to the current selections.
 ///
+/// When the host advertises {@link InitializeResult.draftSessions}, clients
+/// SHOULD instead create a {@link SessionLifecycle.Draft | draft session} and
+/// edit it: the host keeps the draft's {@link SessionState.config} resolved and
+/// publishes schema changes with `session/configSchemaChanged`.
+///
 /// The client calls this command whenever the user changes a significant input
 /// (e.g. picks a working directory, toggles a property). Each response returns
 /// the full current property set (not a delta). The returned `values` contain
@@ -1916,13 +1955,14 @@ pub struct SessionConfigCompletionsParams {
     /// Receivers MUST ignore keys they do not understand.
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<JsonObject>,
-    /// Agent provider ID
+    /// Agent provider ID. Ignored when `channel` is a session URI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
-    /// Working directory for the session
+    /// Working directory for the session. Ignored when `channel` is a session URI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub working_directory: Option<Uri>,
-    /// Current user-filled configuration values (provides context for the query)
+    /// Current user-filled configuration values (provides context for the
+    /// query). Ignored when `channel` is a session URI.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub config: Option<JsonObject>,
     /// Property id from the schema to query values for

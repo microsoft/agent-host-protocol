@@ -51,6 +51,7 @@ stateDiagram-v2
   draft --> creating: session/draftSubmitted
   creating --> ready: session/ready
   creating --> failed: session/creationFailed
+  creating --> draft: session/creationFailed (returnToDraft)
 ```
 
 - **A draft is a session.** It has a URI, a default chat, config state,
@@ -60,12 +61,17 @@ stateDiagram-v2
 - **A draft has no side effects.** The host may warm up the agent provider's
   runtime, but it must not clone, create worktrees or branches, or write into the
   working directories.
-- **A draft's inputs stay editable.** Config values and working directories can
-  change freely; `sessionMutable` and primary-slot restrictions apply only after
-  submission. The agent provider is fixed.
-- **Submission is the point of no return.** Sending the first message moves the
-  session to `creating`, and the
-  host prepares it from its final inputs.
+- **A draft's inputs stay editable.** Config values, working directories, and
+  the agent provider can change freely; `sessionMutable` and primary-slot
+  restrictions apply only after submission. Changing the provider keeps the
+  session URI, and the host re-resolves everything derived from it.
+- **Submission prepares the session.** Sending the first message moves the
+  session to `creating`, and the host prepares it from its final inputs. If
+  preparation fails, the host undoes it and returns the session to `draft` with
+  the error and the message, so the user can fix the input and retry.
+- **Drafts are disposable.** The host may dispose a draft at any time, unless
+  something still references it: an active subscriber, a scheduled or queued
+  message, or similar.
 
 ---
 
@@ -102,6 +108,8 @@ changes until the phone sends the message.
 | `SessionStatus.IsDraft` | Bit set while the session is a draft, so session lists can tell drafts apart without subscribing. |
 | `CreateSessionParams.draft` | Creates the session as a draft. |
 | `session/draftSubmitted` | Host-dispatched when it accepts the first turn on a draft's default chat. Moves `draft` to `creating` and clears `IsDraft`. An invalid draft is reported by rejecting the `chat/turnStarted`. |
+| `session/providerChanged` | Client-dispatched while drafting. Changes the agent provider; the host re-resolves config, customizations, and server tools for it. |
+| `session/creationFailed` `returnToDraft` | Returns a submitted draft whose preparation failed to `draft`, with the error in `creationError`. The host undoes partial preparation and puts the message back in the default chat's draft. |
 | `session/configSchemaChanged` | Host-dispatched. Replaces the config schema and optionally its values, so the host can re-resolve a draft's config in state. |
 | `session/configChanged` | Any schema property may change while drafting. |
 | `session/workingDirectory*` | Capability and primary-slot restrictions are lifted while drafting. |
@@ -119,7 +127,7 @@ All new surface is marked **1.0 - Early development**.
 |---|---|
 | A provisional session held in `creating` until the first send | A draft session |
 | Host suppresses `root/sessionAdded` and filters "idle provisional" sessions | `IsDraft` plus the client capability; hosts may defer announcing empty drafts |
-| `tryRebind`: map the untitled UI resource to the real one, and recreate the backend when immutable inputs change | The draft URI is the session URI; inputs stay editable |
+| `tryRebind`: map the untitled UI resource to the real one, and recreate the backend when immutable inputs change | The draft URI is the session URI; inputs, including the agent provider, stay editable |
 | Prewarming with folder isolation, then sending the picked worktree isolation on first send | Isolation is ordinary draft config; the worktree is created at submission |
 | `resolveSessionConfig` loop alongside the provisional session's config state | One source of truth: the draft's `config`, kept resolved by the host |
 | Unsent first message is local to one window | `ChatState.draft` on the draft's default chat |
@@ -166,14 +174,6 @@ local directories.
 
 ## 8. Open questions
 
-- **Preparation failure.** A draft that fails during `creating` becomes `failed`
-  like any session, and its unsent message is in a failed session. Should the
-  host instead return it to `draft` with the error, so the user can fix the input
-  and retry?
-- **Draft lifetime.** Is garbage collection of empty drafts purely host policy,
-  or does it need an explicit expiry clients can display?
-- **Changing agent provider.** Should a draft allow switching provider, at the
-  cost of re-resolving everything?
 - **Automations.** `AutomationSessionTemplate` is nearly the inputs of a draft.
   Could "schedule this draft" become a one-time automation that targets it, and
   could automation editing use drafts instead of `resolveSessionConfig`?

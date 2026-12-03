@@ -145,7 +145,7 @@ Emitted when a session is disposed.
 
 ### `root/sessionSummaryChanged`
 
-Emitted when any mutable field on an existing [`SessionSummary`](/reference/session#sessionsummary) changes (title, status, `modifiedAt`, working directory, read/done state, change statistics, …). Only the changed fields are carried; identity fields (`resource`, `provider`, `createdAt`) never change and MUST be omitted.
+Emitted when any mutable field on an existing [`SessionSummary`](/reference/session#sessionsummary) changes (title, status, `modifiedAt`, working directory, read/done state, change statistics, …). Only the changed fields are carried; identity fields (`resource`, `provider`, `createdAt`) never change and MUST be omitted, except that a [draft session](/specification/session-channel#draft-sessions)'s `provider` is sent when `session/providerChanged` changes it.
 
 ```json
 {

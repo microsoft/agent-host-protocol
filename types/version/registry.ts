@@ -104,6 +104,7 @@ export const ACTION_INTRODUCED_IN: { readonly [K in StateAction['type']]: string
   [ActionType.SessionReady]: '0.1.0',
   [ActionType.SessionCreationFailed]: '0.1.0',
   [ActionType.SessionDraftSubmitted]: '1.2.0',
+  [ActionType.SessionProviderChanged]: '1.2.0',
   [ActionType.SessionChatAdded]: '0.4.0',
   [ActionType.SessionChatRemoved]: '0.4.0',
   [ActionType.SessionChatUpdated]: '0.4.0',

@@ -10,6 +10,8 @@ public enum ActionType: Codable, Sendable, Equatable {
     case rootActiveSessionsChanged
     case sessionReady
     case sessionCreationFailed
+    case sessionDraftSubmitted
+    case sessionProviderChanged
     case sessionChatAdded
     case sessionChatRemoved
     case sessionChatUpdated
@@ -77,6 +79,7 @@ public enum ActionType: Codable, Sendable, Equatable {
     case sessionActivityChanged
     case sessionChangesetsChanged
     case sessionConfigChanged
+    case sessionConfigSchemaChanged
     case sessionMetaChanged
     case changesetStatusChanged
     case changesetFileSet
@@ -125,6 +128,8 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "root/activeSessionsChanged": self = .rootActiveSessionsChanged
         case "session/ready": self = .sessionReady
         case "session/creationFailed": self = .sessionCreationFailed
+        case "session/draftSubmitted": self = .sessionDraftSubmitted
+        case "session/providerChanged": self = .sessionProviderChanged
         case "session/chatAdded": self = .sessionChatAdded
         case "session/chatRemoved": self = .sessionChatRemoved
         case "session/chatUpdated": self = .sessionChatUpdated
@@ -192,6 +197,7 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "session/activityChanged": self = .sessionActivityChanged
         case "session/changesetsChanged": self = .sessionChangesetsChanged
         case "session/configChanged": self = .sessionConfigChanged
+        case "session/configSchemaChanged": self = .sessionConfigSchemaChanged
         case "session/metaChanged": self = .sessionMetaChanged
         case "changeset/statusChanged": self = .changesetStatusChanged
         case "changeset/fileSet": self = .changesetFileSet
@@ -240,6 +246,8 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .rootActiveSessionsChanged: try container.encode("root/activeSessionsChanged")
         case .sessionReady: try container.encode("session/ready")
         case .sessionCreationFailed: try container.encode("session/creationFailed")
+        case .sessionDraftSubmitted: try container.encode("session/draftSubmitted")
+        case .sessionProviderChanged: try container.encode("session/providerChanged")
         case .sessionChatAdded: try container.encode("session/chatAdded")
         case .sessionChatRemoved: try container.encode("session/chatRemoved")
         case .sessionChatUpdated: try container.encode("session/chatUpdated")
@@ -307,6 +315,7 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .sessionActivityChanged: try container.encode("session/activityChanged")
         case .sessionChangesetsChanged: try container.encode("session/changesetsChanged")
         case .sessionConfigChanged: try container.encode("session/configChanged")
+        case .sessionConfigSchemaChanged: try container.encode("session/configSchemaChanged")
         case .sessionMetaChanged: try container.encode("session/metaChanged")
         case .changesetStatusChanged: try container.encode("changeset/statusChanged")
         case .changesetFileSet: try container.encode("changeset/fileSet")
@@ -431,13 +440,70 @@ public struct SessionCreationFailedAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// Error details
     public var error: ErrorInfo
+    /// Return a submitted draft to {@link SessionLifecycle.Draft} instead of
+    /// failing it, so the user can change its inputs and submit it again. The
+    /// reducer also sets {@link SessionStatus.IsDraft}. Hosts MUST undo any
+    /// partial preparation before dispatching this (see
+    /// {@link /specification/session-channel#failed-submission | Failed submission}).
+    ///
+    /// Stability: 1.0 - Early development.
+    public var returnToDraft: Bool?
 
     public init(
         type: ActionType,
-        error: ErrorInfo
+        error: ErrorInfo,
+        returnToDraft: Bool? = nil
     ) {
         self.type = type
         self.error = error
+        self.returnToDraft = returnToDraft
+    }
+}
+
+/// A draft session was submitted. The reducer moves
+/// {@link SessionState.lifecycle} from {@link SessionLifecycle.Draft} to
+/// {@link SessionLifecycle.Creating} and clears {@link SessionStatus.IsDraft};
+/// it is a no-op for a session that is not a draft.
+///
+/// The host dispatches this when it accepts a `chat/turnStarted` on a draft
+/// session's default chat, before echoing the turn (see
+/// {@link /specification/session-channel#submitting-a-draft | Submitting a draft}).
+/// It then prepares the session as for any creation and dispatches
+/// `session/ready` or `session/creationFailed`.
+///
+/// Stability: 1.0 - Early development.
+public struct SessionDraftSubmittedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+
+    public init(
+        type: ActionType
+    ) {
+        self.type = type
+    }
+}
+
+/// The agent provider of a draft session changed. The reducer sets
+/// {@link SessionMetadata.provider}; it is a no-op for a session that is not a
+/// {@link SessionLifecycle.Draft | draft}, and hosts MUST reject it for one.
+///
+/// The host re-resolves everything derived from the provider: it publishes the
+/// new config with `session/configSchemaChanged`, updates customizations and
+/// server tools, and clears model or agent selections in the default chat's
+/// draft message that the new provider does not offer (see
+/// {@link /specification/session-channel#editing-a-draft | Editing a draft}).
+///
+/// Stability: 1.0 - Early development.
+public struct SessionProviderChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The new agent provider ID.
+    public var provider: String
+
+    public init(
+        type: ActionType,
+        provider: String
+    ) {
+        self.type = type
+        self.provider = provider
     }
 }
 
@@ -2003,6 +2069,40 @@ public struct SessionConfigChangedAction: Codable, Sendable, Equatable {
     }
 }
 
+/// The host re-resolved the session's config schema.
+///
+/// Replaces {@link SessionConfigState.schema}, creating
+/// {@link SessionState.config} when absent. When `values` is present it also
+/// replaces {@link SessionConfigState.values}; otherwise the existing values are
+/// kept (or are empty when `config` was absent).
+///
+/// The schema of a draft session depends on its inputs: for example, choosing
+/// an isolated checkout can add a base-branch property. Hosts SHOULD dispatch
+/// this after any accepted change to a draft's config values or working
+/// directories that alters the schema or its defaults, which replaces the
+/// client-driven `resolveSessionConfig` loop. Hosts MAY also dispatch it for a
+/// ready session whose schema changes.
+///
+/// Stability: 1.0 - Early development.
+public struct SessionConfigSchemaChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The new config schema.
+    public var schema: SessionConfigSchema
+    /// The resolved config values, with host defaults applied and values for
+    /// removed properties dropped. Omit to keep the current values.
+    public var values: [String: AnyCodable]?
+
+    public init(
+        type: ActionType,
+        schema: SessionConfigSchema,
+        values: [String: AnyCodable]? = nil
+    ) {
+        self.type = type
+        self.schema = schema
+        self.values = values
+    }
+}
+
 public struct SessionMetaChangedAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// New `_meta` payload, or `undefined` to clear it
@@ -2667,6 +2767,8 @@ public enum StateAction: Codable, Sendable, Equatable {
     case rootActiveSessionsChanged(RootActiveSessionsChangedAction)
     case sessionReady(SessionReadyAction)
     case sessionCreationFailed(SessionCreationFailedAction)
+    case sessionDraftSubmitted(SessionDraftSubmittedAction)
+    case sessionProviderChanged(SessionProviderChangedAction)
     case sessionChatAdded(SessionChatAddedAction)
     case sessionChatRemoved(SessionChatRemovedAction)
     case sessionChatUpdated(SessionChatUpdatedAction)
@@ -2734,6 +2836,7 @@ public enum StateAction: Codable, Sendable, Equatable {
     case chatTruncated(ChatTruncatedAction)
     case chatTurnsLoaded(ChatTurnsLoadedAction)
     case sessionConfigChanged(SessionConfigChangedAction)
+    case sessionConfigSchemaChanged(SessionConfigSchemaChangedAction)
     case sessionMetaChanged(SessionMetaChangedAction)
     case changesetStatusChanged(ChangesetStatusChangedAction)
     case changesetFileSet(ChangesetFileSetAction)
@@ -2791,6 +2894,10 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .sessionReady(try SessionReadyAction(from: decoder))
         case "session/creationFailed":
             self = .sessionCreationFailed(try SessionCreationFailedAction(from: decoder))
+        case "session/draftSubmitted":
+            self = .sessionDraftSubmitted(try SessionDraftSubmittedAction(from: decoder))
+        case "session/providerChanged":
+            self = .sessionProviderChanged(try SessionProviderChangedAction(from: decoder))
         case "session/chatAdded":
             self = .sessionChatAdded(try SessionChatAddedAction(from: decoder))
         case "session/chatRemoved":
@@ -2925,6 +3032,8 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .chatTurnsLoaded(try ChatTurnsLoadedAction(from: decoder))
         case "session/configChanged":
             self = .sessionConfigChanged(try SessionConfigChangedAction(from: decoder))
+        case "session/configSchemaChanged":
+            self = .sessionConfigSchemaChanged(try SessionConfigSchemaChangedAction(from: decoder))
         case "session/metaChanged":
             self = .sessionMetaChanged(try SessionMetaChangedAction(from: decoder))
         case "changeset/statusChanged":
@@ -3010,6 +3119,8 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .rootActiveSessionsChanged(let v): try v.encode(to: encoder)
         case .sessionReady(let v): try v.encode(to: encoder)
         case .sessionCreationFailed(let v): try v.encode(to: encoder)
+        case .sessionDraftSubmitted(let v): try v.encode(to: encoder)
+        case .sessionProviderChanged(let v): try v.encode(to: encoder)
         case .sessionChatAdded(let v): try v.encode(to: encoder)
         case .sessionChatRemoved(let v): try v.encode(to: encoder)
         case .sessionChatUpdated(let v): try v.encode(to: encoder)
@@ -3077,6 +3188,7 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .chatTruncated(let v): try v.encode(to: encoder)
         case .chatTurnsLoaded(let v): try v.encode(to: encoder)
         case .sessionConfigChanged(let v): try v.encode(to: encoder)
+        case .sessionConfigSchemaChanged(let v): try v.encode(to: encoder)
         case .sessionMetaChanged(let v): try v.encode(to: encoder)
         case .changesetStatusChanged(let v): try v.encode(to: encoder)
         case .changesetFileSet(let v): try v.encode(to: encoder)

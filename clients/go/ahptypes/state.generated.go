@@ -40,9 +40,19 @@ const (
 )
 
 // Session initialization state.
+//
+// A session created with {@link CreateSessionParams.draft} starts in `draft`,
+// moves to `creating` when it is submitted, and then to `ready` or `failed`.
+// A submission whose preparation fails may instead return it to `draft`.
+// Other sessions start in `creating`.
 type SessionLifecycle string
 
 const (
+	// The session has been described but not submitted. The host has not
+	// prepared any working directories, worktrees, or repositories for it, and
+	// its inputs remain editable. See
+	// {@link /specification/session-channel#draft-sessions | Draft sessions}.
+	SessionLifecycleDraft    SessionLifecycle = "draft"
 	SessionLifecycleCreating SessionLifecycle = "creating"
 	SessionLifecycleReady    SessionLifecycle = "ready"
 	SessionLifecycleFailed   SessionLifecycle = "failed"
@@ -68,6 +78,10 @@ const (
 	SessionStatusIsRead SessionStatus = 32
 	// The session has been archived by the client.
 	SessionStatusIsArchived SessionStatus = 64
+	// The session is a draft that has not been submitted. Set exactly while
+	// {@link SessionState.lifecycle} is {@link SessionLifecycle.Draft}, so that
+	// catalogue consumers can tell drafts apart without subscribing.
+	SessionStatusIsDraft SessionStatus = 128
 )
 
 // Has reports whether every flag in other is also set in s.
@@ -1053,10 +1067,10 @@ type ConfigSchema struct {
 // the root channel; the host keeps the two in sync via
 // `root/sessionSummaryChanged`.
 type SessionState struct {
-	// Agent provider ID
+	// Agent provider ID. Changes only while the session is a
+	// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
 	Provider string `json:"provider"`
-	// Session title
-	Title string `json:"title"`
+	Title    string `json:"title"`
 	// Current session status
 	Status SessionStatus `json:"status"`
 	// Human-readable description of what the session is currently doing
@@ -1333,10 +1347,10 @@ type SessionToolAuthenticationRequest struct {
 // values pass through unchanged). The rules only matter once a session
 // carries multiple chats.
 type SessionSummary struct {
-	// Agent provider ID
+	// Agent provider ID. Changes only while the session is a
+	// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
 	Provider string `json:"provider"`
-	// Session title
-	Title string `json:"title"`
+	Title    string `json:"title"`
 	// Current session status
 	Status SessionStatus `json:"status"`
 	// Human-readable description of what the session is currently doing
@@ -1478,7 +1492,9 @@ type ChatState struct {
 	// differs. The chat's agent provider never changes, but `provider` is
 	// reported relative to its session, so `chat/moved` may set or clear it.
 	// `session/chatUpdated` does not carry it. Forks and side chats use the
-	// source chat's agent provider.
+	// source chat's agent provider. The default chat of a
+	// {@link SessionLifecycle.Draft | draft} leaves it unset, so it follows the
+	// session when `session/providerChanged` changes the draft's provider.
 	//
 	// Stability: 1.0 - Early development.
 	Provider *string `json:"provider,omitempty"`
@@ -1765,7 +1781,10 @@ type SessionConfigPropertySchema struct {
 	// to fetch matching values based on user input. Any values in `enum` are
 	// seed/recent values for initial display.
 	EnumDynamic *bool `json:"enumDynamic,omitempty"`
-	// When `true`, the user may change this property after session creation
+	// When `true`, the user may change this property after the session is
+	// created. While a session is a {@link SessionLifecycle.Draft | draft},
+	// every property may change regardless of this flag; it applies once the
+	// draft is submitted.
 	SessionMutable *bool `json:"sessionMutable,omitempty"`
 	// When `true`, the property may be changed per chat with
 	// `chat/configChanged`, affecting only that chat.

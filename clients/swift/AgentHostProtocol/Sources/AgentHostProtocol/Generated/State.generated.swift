@@ -69,7 +69,17 @@ public enum PendingMessageKind: String, Codable, Sendable {
 }
 
 /// Session initialization state.
+///
+/// A session created with {@link CreateSessionParams.draft} starts in `draft`,
+/// moves to `creating` when it is submitted, and then to `ready` or `failed`.
+/// A submission whose preparation fails may instead return it to `draft`.
+/// Other sessions start in `creating`.
 public enum SessionLifecycle: Codable, Sendable, Equatable {
+    /// The session has been described but not submitted. The host has not
+    /// prepared any working directories, worktrees, or repositories for it, and
+    /// its inputs remain editable. See
+    /// {@link /specification/session-channel#draft-sessions | Draft sessions}.
+    case draft
     case creating
     case ready
     case failed
@@ -80,6 +90,7 @@ public enum SessionLifecycle: Codable, Sendable, Equatable {
         let container = try decoder.singleValueContainer()
         let raw = try container.decode(String.self)
         switch raw {
+        case "draft": self = .draft
         case "creating": self = .creating
         case "ready": self = .ready
         case "failed": self = .failed
@@ -90,6 +101,7 @@ public enum SessionLifecycle: Codable, Sendable, Equatable {
     public func encode(to encoder: Encoder) throws {
         var container = encoder.singleValueContainer()
         switch self {
+        case .draft: try container.encode("draft")
         case .creating: try container.encode("creating")
         case .ready: try container.encode("ready")
         case .failed: try container.encode("failed")
@@ -119,6 +131,10 @@ public struct SessionStatus: OptionSet, Codable, Sendable, Hashable {
     public static let isRead = SessionStatus(rawValue: 32)
     /// The session has been archived by the client.
     public static let isArchived = SessionStatus(rawValue: 64)
+    /// The session is a draft that has not been submitted. Set exactly while
+    /// {@link SessionState.lifecycle} is {@link SessionLifecycle.Draft}, so that
+    /// catalogue consumers can tell drafts apart without subscribing.
+    public static let isDraft = SessionStatus(rawValue: 128)
 }
 
 /// Discriminant for {@link ChatOrigin} — how a chat came into existence.
@@ -1996,7 +2012,9 @@ public struct ChatState: Codable, Sendable, Equatable {
     /// differs. The chat's agent provider never changes, but `provider` is
     /// reported relative to its session, so `chat/moved` may set or clear it.
     /// `session/chatUpdated` does not carry it. Forks and side chats use the
-    /// source chat's agent provider.
+    /// source chat's agent provider. The default chat of a
+    /// {@link SessionLifecycle.Draft | draft} leaves it unset, so it follows the
+    /// session when `session/providerChanged` changes the draft's provider.
     ///
     /// Stability: 1.0 - Early development.
     public var provider: String?
@@ -2232,9 +2250,9 @@ public struct SideChatSelection: Codable, Sendable, Equatable {
 }
 
 public struct SessionState: Codable, Sendable, Equatable {
-    /// Agent provider ID
+    /// Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
     public var provider: String
-    /// Session title
     public var title: String
     /// Current session status
     public var status: SessionStatus
@@ -2658,9 +2676,9 @@ public struct SessionToolAuthenticationRequest: Codable, Sendable, Equatable {
 }
 
 public struct SessionSummary: Codable, Sendable, Equatable {
-    /// Agent provider ID
+    /// Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
     public var provider: String
-    /// Session title
     public var title: String
     /// Current session status
     public var status: SessionStatus

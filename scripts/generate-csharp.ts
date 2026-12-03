@@ -1657,6 +1657,8 @@ const ACTION_VARIANTS: { type: string; variantName: string; tsInterface: string 
   { type: 'root/configChanged', variantName: 'RootConfigChanged', tsInterface: 'RootConfigChangedAction' },
   { type: 'session/ready', variantName: 'SessionReady', tsInterface: 'SessionReadyAction' },
   { type: 'session/creationFailed', variantName: 'SessionCreationFailed', tsInterface: 'SessionCreationFailedAction' },
+  { type: 'session/draftSubmitted', variantName: 'SessionDraftSubmitted', tsInterface: 'SessionDraftSubmittedAction' },
+  { type: 'session/providerChanged', variantName: 'SessionProviderChanged', tsInterface: 'SessionProviderChangedAction' },
   // Session turn/tool-call/error/usage/reasoning actions have no TypeScript interfaces in
   // channels-session/actions.ts — emit hand-written C# for them (SESSION_ACTION_TYPES_CS below).
   { type: 'session/turnStarted', variantName: 'SessionTurnStarted', tsInterface: '_hand_written_session_action_' },
@@ -1701,6 +1703,7 @@ const ACTION_VARIANTS: { type: string; variantName: string; tsInterface: string 
   // interfaces in the protocol source — emit hand-written C# for them below.
   { type: 'session/truncated', variantName: 'SessionTruncated', tsInterface: '_hand_written_session_truncated_' },
   { type: 'session/configChanged', variantName: 'SessionConfigChanged', tsInterface: 'SessionConfigChangedAction' },
+  { type: 'session/configSchemaChanged', variantName: 'SessionConfigSchemaChanged', tsInterface: 'SessionConfigSchemaChangedAction' },
   { type: 'session/metaChanged', variantName: 'SessionMetaChanged', tsInterface: 'SessionMetaChangedAction' },
   { type: 'session/toolCallContentChanged', variantName: 'SessionToolCallContentChanged', tsInterface: '_hand_written_session_toolcallcontent_' },
   { type: 'session/chatAdded', variantName: 'SessionChatAdded', tsInterface: 'SessionChatAddedAction' },
@@ -2348,6 +2351,7 @@ const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; csName?: str
   { name: 'AutomationChatTargetCapability' },
   { name: 'AutomationOneTimeCapability' },
   { name: 'MultipleChatProvidersCapability' },
+  { name: 'DraftSessionsCapability' },
   { name: 'ReconnectParams' },
   { name: 'ChannelDeliveryResumeParams' }, { name: 'ChannelDeliveryResumeOptions' },
   { name: 'ChannelDeliveryResumeResult' }, { name: 'SubscriptionFlowControlOptions' },

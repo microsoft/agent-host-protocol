@@ -10,6 +10,7 @@ import type {
   SessionReadyAction,
   SessionCreationFailedAction,
   SessionDraftSubmittedAction,
+  SessionProviderChangedAction,
   SessionChatAddedAction,
   SessionChatRemovedAction,
   SessionChatUpdatedAction,
@@ -144,6 +145,7 @@ export type SessionAction =
   | SessionReadyAction
   | SessionCreationFailedAction
   | SessionDraftSubmittedAction
+  | SessionProviderChangedAction
   | SessionChatAddedAction
   | SessionChatRemovedAction
   | SessionChatUpdatedAction
@@ -177,6 +179,7 @@ export type SessionAction =
 
 /** Union of session actions that clients may dispatch. */
 export type ClientSessionAction =
+  | SessionProviderChangedAction
   | SessionTitleChangedAction
   | SessionActiveClientSetAction
   | SessionActiveClientRemovedAction
@@ -476,6 +479,7 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.SessionReady]: false,
   [ActionType.SessionCreationFailed]: false,
   [ActionType.SessionDraftSubmitted]: false,
+  [ActionType.SessionProviderChanged]: true,
   [ActionType.SessionChatAdded]: false,
   [ActionType.SessionChatRemoved]: false,
   [ActionType.SessionChatUpdated]: false,

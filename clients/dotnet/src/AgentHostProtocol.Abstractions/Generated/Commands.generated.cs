@@ -538,6 +538,14 @@ public sealed record InitializeResult
     /// Stability: 1.0 - Early development.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MultipleChatProvidersCapability? MultipleChatProviders { get; init; }
+
+    /// <summary>Present when the host supports
+    /// {@link SessionLifecycle.Draft | draft sessions} through
+    /// {@link CreateSessionParams.draft}.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DraftSessionsCapability? DraftSessions { get; init; }
 }
 
 /// <summary>Identifies a protocol implementation — the software (and build) on one end
@@ -589,6 +597,15 @@ public sealed record ClientCapabilities
     /// App-bearing tool calls as ordinary MCP tool calls.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? McpApps { get; init; }
+
+    /// <summary>Client understands {@link SessionLifecycle.Draft | draft sessions}.
+    ///
+    /// Hosts MUST NOT list or announce draft sessions to clients that omit this
+    /// capability; such clients first see a draft when it is submitted.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? DraftSessions { get; init; }
 }
 
 /// <summary>Automation features supported by this host authority.
@@ -718,6 +735,13 @@ public sealed record AutomationOneTimeCapability
 ///
 /// Stability: 1.0 - Early development.</summary>
 public sealed record MultipleChatProvidersCapability
+{
+}
+
+/// <summary>Presence capability for {@link InitializeResult.draftSessions}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record DraftSessionsCapability
 {
 }
 
@@ -989,6 +1013,19 @@ public sealed record CreateSessionParams
     /// Keys and values correspond to the schema returned by the server.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Config { get; init; }
+
+    /// <summary>Create the session as a {@link SessionLifecycle.Draft | draft}.
+    ///
+    /// The host resolves the session's config schema and defaults from
+    /// `provider`, `workingDirectories`, and `config`, and sets up the default
+    /// chat, but MUST NOT prepare anything with side effects (clones, worktrees,
+    /// branches, writes to working directories) until the draft is submitted.
+    /// Clients MUST NOT set this unless the host advertises
+    /// {@link InitializeResult.draftSessions}.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Draft { get; init; }
 
     /// <summary>Eagerly claim an active client role for the new session.
     ///
@@ -2018,6 +2055,11 @@ public sealed record DisposeTerminalParams
 /// returns a property schema describing what additional metadata is needed,
 /// contextual to the current selections.
 ///
+/// When the host advertises {@link InitializeResult.draftSessions}, clients
+/// SHOULD instead create a {@link SessionLifecycle.Draft | draft session} and
+/// edit it: the host keeps the draft's {@link SessionState.config} resolved and
+/// publishes schema changes with `session/configSchemaChanged`.
+///
 /// The client calls this command whenever the user changes a significant input
 /// (e.g. picks a working directory, toggles a property). Each response returns
 /// the full current property set (not a delta). The returned `values` contain
@@ -2062,6 +2104,11 @@ public sealed record ResolveSessionConfigResult
 /// values with display metadata.</summary>
 public sealed record SessionConfigCompletionsParams
 {
+    /// <summary>`ahp-root://`, or the URI of a session whose config is being edited
+    /// (typically a {@link SessionLifecycle.Draft | draft}). For a session URI,
+    /// the host takes the agent provider, working directories, and config values
+    /// from that session's state and ignores `provider`, `workingDirectory`, and
+    /// `config`. A session URI requires {@link InitializeResult.draftSessions}.</summary>
     public required string Channel { get; init; }
 
     /// <summary>Optional JSON-serializable metadata associated with this request.
@@ -2070,15 +2117,16 @@ public sealed record SessionConfigCompletionsParams
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Meta { get; init; }
 
-    /// <summary>Agent provider ID</summary>
+    /// <summary>Agent provider ID. Ignored when `channel` is a session URI.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Provider { get; init; }
 
-    /// <summary>Working directory for the session</summary>
+    /// <summary>Working directory for the session. Ignored when `channel` is a session URI.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? WorkingDirectory { get; init; }
 
-    /// <summary>Current user-filled configuration values (provides context for the query)</summary>
+    /// <summary>Current user-filled configuration values (provides context for the
+    /// query). Ignored when `channel` is a session URI.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Config { get; init; }
 

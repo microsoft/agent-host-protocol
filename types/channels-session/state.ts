@@ -35,6 +35,7 @@ import type {
  *
  * A session created with {@link CreateSessionParams.draft} starts in `draft`,
  * moves to `creating` when it is submitted, and then to `ready` or `failed`.
+ * A submission whose preparation fails may instead return it to `draft`.
  * Other sessions start in `creating`.
  *
  * @category Session State
@@ -139,9 +140,11 @@ export type SessionOrigin = AutomationSessionOrigin;
  * @category Session State
  */
 export interface SessionMetadata {
-  /** Agent provider ID */
+  /**
+   * Agent provider ID. Changes only while the session is a
+   * {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
+   */
   provider: string;
-  /** Session title */
   title: string;
   /** Current session status */
   status: SessionStatus;

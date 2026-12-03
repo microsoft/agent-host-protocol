@@ -35,6 +35,8 @@ pub enum ActionType {
     RootActiveSessionsChanged,
     SessionReady,
     SessionCreationFailed,
+    SessionDraftSubmitted,
+    SessionProviderChanged,
     SessionChatAdded,
     SessionChatRemoved,
     SessionChatUpdated,
@@ -102,6 +104,7 @@ pub enum ActionType {
     SessionActivityChanged,
     SessionChangesetsChanged,
     SessionConfigChanged,
+    SessionConfigSchemaChanged,
     SessionMetaChanged,
     ChangesetStatusChanged,
     ChangesetFileSet,
@@ -155,6 +158,8 @@ impl serde::Serialize for ActionType {
             }
             Self::SessionReady => serializer.serialize_str("session/ready"),
             Self::SessionCreationFailed => serializer.serialize_str("session/creationFailed"),
+            Self::SessionDraftSubmitted => serializer.serialize_str("session/draftSubmitted"),
+            Self::SessionProviderChanged => serializer.serialize_str("session/providerChanged"),
             Self::SessionChatAdded => serializer.serialize_str("session/chatAdded"),
             Self::SessionChatRemoved => serializer.serialize_str("session/chatRemoved"),
             Self::SessionChatUpdated => serializer.serialize_str("session/chatUpdated"),
@@ -264,6 +269,9 @@ impl serde::Serialize for ActionType {
             Self::SessionActivityChanged => serializer.serialize_str("session/activityChanged"),
             Self::SessionChangesetsChanged => serializer.serialize_str("session/changesetsChanged"),
             Self::SessionConfigChanged => serializer.serialize_str("session/configChanged"),
+            Self::SessionConfigSchemaChanged => {
+                serializer.serialize_str("session/configSchemaChanged")
+            }
             Self::SessionMetaChanged => serializer.serialize_str("session/metaChanged"),
             Self::ChangesetStatusChanged => serializer.serialize_str("changeset/statusChanged"),
             Self::ChangesetFileSet => serializer.serialize_str("changeset/fileSet"),
@@ -337,6 +345,8 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "root/activeSessionsChanged" => Self::RootActiveSessionsChanged,
             "session/ready" => Self::SessionReady,
             "session/creationFailed" => Self::SessionCreationFailed,
+            "session/draftSubmitted" => Self::SessionDraftSubmitted,
+            "session/providerChanged" => Self::SessionProviderChanged,
             "session/chatAdded" => Self::SessionChatAdded,
             "session/chatRemoved" => Self::SessionChatRemoved,
             "session/chatUpdated" => Self::SessionChatUpdated,
@@ -404,6 +414,7 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "session/activityChanged" => Self::SessionActivityChanged,
             "session/changesetsChanged" => Self::SessionChangesetsChanged,
             "session/configChanged" => Self::SessionConfigChanged,
+            "session/configSchemaChanged" => Self::SessionConfigSchemaChanged,
             "session/metaChanged" => Self::SessionMetaChanged,
             "changeset/statusChanged" => Self::ChangesetStatusChanged,
             "changeset/fileSet" => Self::ChangesetFileSet,
@@ -514,11 +525,58 @@ pub struct RootConfigChangedAction {
 pub struct SessionReadyAction {}
 
 /// Session backend failed to initialize.
+///
+/// The reducer records `error` in {@link SessionState.creationError} and moves
+/// {@link SessionState.lifecycle} to {@link SessionLifecycle.Failed}, or back to
+/// {@link SessionLifecycle.Draft} when `returnToDraft` is set.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionCreationFailedAction {
     /// Error details
     pub error: ErrorInfo,
+    /// Return a submitted draft to {@link SessionLifecycle.Draft} instead of
+    /// failing it, so the user can change its inputs and submit it again. The
+    /// reducer also sets {@link SessionStatus.IsDraft}. Hosts MUST undo any
+    /// partial preparation before dispatching this (see
+    /// {@link /specification/session-channel#failed-submission | Failed submission}).
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub return_to_draft: Option<bool>,
+}
+
+/// A draft session was submitted. The reducer moves
+/// {@link SessionState.lifecycle} from {@link SessionLifecycle.Draft} to
+/// {@link SessionLifecycle.Creating} and clears {@link SessionStatus.IsDraft};
+/// it is a no-op for a session that is not a draft.
+///
+/// The host dispatches this when it accepts a `chat/turnStarted` on a draft
+/// session's default chat, before echoing the turn (see
+/// {@link /specification/session-channel#submitting-a-draft | Submitting a draft}).
+/// It then prepares the session as for any creation and dispatches
+/// `session/ready` or `session/creationFailed`.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionDraftSubmittedAction {}
+
+/// The agent provider of a draft session changed. The reducer sets
+/// {@link SessionMetadata.provider}; it is a no-op for a session that is not a
+/// {@link SessionLifecycle.Draft | draft}, and hosts MUST reject it for one.
+///
+/// The host re-resolves everything derived from the provider: it publishes the
+/// new config with `session/configSchemaChanged`, updates customizations and
+/// server tools, and clears model or agent selections in the default chat's
+/// draft message that the new provider does not offer (see
+/// {@link /specification/session-channel#editing-a-draft | Editing a draft}).
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionProviderChangedAction {
+    /// The new agent provider ID.
+    pub provider: String,
 }
 
 /// A chat was added to this session's catalog. Upsert semantics: if a chat
@@ -1364,7 +1422,9 @@ pub struct SessionWorkingDirectorySetAction {
 /// the set unchanged. When the agent advertises
 /// {@link MultipleWorkingDirectoriesCapability.primaryReplacement}, clients MUST
 /// NOT use this generic membership action to remove index `0`; the host MUST
-/// reject such a removal, leaving the protected slot intact.
+/// reject such a removal, leaving the protected slot intact. These primary-slot
+/// rules do not apply while the session is a
+/// {@link SessionLifecycle.Draft | draft}.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionWorkingDirectoryRemovedAction {
@@ -1389,6 +1449,10 @@ pub struct SessionWorkingDirectoryRemovedAction {
 /// {@link MultipleWorkingDirectoriesCapability.primaryReplacement}; clients
 /// MUST NOT target an immutable primary. The host MUST validate and apply its
 /// backend side effect before broadcasting an accepted action, or reject it.
+///
+/// While the session is a {@link SessionLifecycle.Draft | draft}, nothing has
+/// been prepared, so neither capability is required and any entry, including
+/// the only one, may be replaced.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionWorkingDirectoryReplacedAction {
@@ -1847,7 +1911,9 @@ pub struct ChatTurnsLoadedAction {
 /// Client changed a mutable config value mid-session.
 ///
 /// Only properties with `sessionMutable: true` in the config schema may be
-/// changed. The server validates and broadcasts the action; the reducer merges
+/// changed, except while the session is a
+/// {@link SessionLifecycle.Draft | draft}, when any property in the schema may
+/// change. The server validates and broadcasts the action; the reducer merges
 /// the new values into `state.config.values`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -1857,6 +1923,32 @@ pub struct SessionConfigChangedAction {
     /// When `true`, replaces all config values instead of merging
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replace: Option<bool>,
+}
+
+/// The host re-resolved the session's config schema.
+///
+/// Replaces {@link SessionConfigState.schema}, creating
+/// {@link SessionState.config} when absent. When `values` is present it also
+/// replaces {@link SessionConfigState.values}; otherwise the existing values are
+/// kept (or are empty when `config` was absent).
+///
+/// The schema of a draft session depends on its inputs: for example, choosing
+/// an isolated checkout can add a base-branch property. Hosts SHOULD dispatch
+/// this after any accepted change to a draft's config values or working
+/// directories that alters the schema or its defaults, which replaces the
+/// client-driven `resolveSessionConfig` loop. Hosts MAY also dispatch it for a
+/// ready session whose schema changes.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionConfigSchemaChangedAction {
+    /// The new config schema.
+    pub schema: SessionConfigSchema,
+    /// The resolved config values, with host defaults applied and values for
+    /// removed properties dropped. Omit to keep the current values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values: Option<JsonObject>,
 }
 
 /// The session's `_meta` side-channel changed. Replaces `state._meta`
@@ -2459,6 +2551,10 @@ pub enum StateAction {
     SessionReady(SessionReadyAction),
     #[serde(rename = "session/creationFailed")]
     SessionCreationFailed(SessionCreationFailedAction),
+    #[serde(rename = "session/draftSubmitted")]
+    SessionDraftSubmitted(SessionDraftSubmittedAction),
+    #[serde(rename = "session/providerChanged")]
+    SessionProviderChanged(SessionProviderChangedAction),
     #[serde(rename = "session/chatAdded")]
     SessionChatAdded(SessionChatAddedAction),
     #[serde(rename = "session/chatRemoved")]
@@ -2593,6 +2689,8 @@ pub enum StateAction {
     ChatTurnsLoaded(ChatTurnsLoadedAction),
     #[serde(rename = "session/configChanged")]
     SessionConfigChanged(SessionConfigChangedAction),
+    #[serde(rename = "session/configSchemaChanged")]
+    SessionConfigSchemaChanged(SessionConfigSchemaChangedAction),
     #[serde(rename = "session/metaChanged")]
     SessionMetaChanged(SessionMetaChangedAction),
     #[serde(rename = "changeset/statusChanged")]

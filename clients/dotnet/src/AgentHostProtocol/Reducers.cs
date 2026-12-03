@@ -722,8 +722,32 @@ public static class Reducers
                 state.Lifecycle = SessionLifecycle.Ready;
                 return ReduceOutcome.Applied;
             case SessionCreationFailedAction a:
-                state.Lifecycle = SessionLifecycle.Failed;
                 state.CreationError = a.Error;
+                if (a.ReturnToDraft == true)
+                {
+                    state.Lifecycle = SessionLifecycle.Draft;
+                    state.Status = WithStatusFlag(state.Status, SessionStatus.IsDraft, true);
+                }
+                else
+                {
+                    state.Lifecycle = SessionLifecycle.Failed;
+                }
+                return ReduceOutcome.Applied;
+            case SessionDraftSubmittedAction:
+                if (!state.Lifecycle.Equals(SessionLifecycle.Draft))
+                {
+                    return ReduceOutcome.NoOp;
+                }
+                state.Lifecycle = SessionLifecycle.Creating;
+                state.Status = WithStatusFlag(state.Status, SessionStatus.IsDraft, false);
+                state.CreationError = null;
+                return ReduceOutcome.Applied;
+            case SessionProviderChangedAction a:
+                if (!state.Lifecycle.Equals(SessionLifecycle.Draft))
+                {
+                    return ReduceOutcome.NoOp;
+                }
+                state.Provider = a.Provider;
                 return ReduceOutcome.Applied;
             case SessionTitleChangedAction a:
                 state.Title = a.Title;
@@ -739,6 +763,13 @@ public static class Reducers
                 return ReduceOutcome.Applied;
             case SessionChangesetsChangedAction a:
                 state.Changesets = CopyList(a.Changesets);
+                return ReduceOutcome.Applied;
+            case SessionConfigSchemaChangedAction a:
+                state.Config = new SessionConfigState
+                {
+                    Schema = a.Schema,
+                    Values = new Dictionary<string, JsonElement>(a.Values ?? state.Config?.Values ?? new Dictionary<string, JsonElement>()),
+                };
                 return ReduceOutcome.Applied;
             case SessionConfigChangedAction a:
                 if (state.Config is null)

@@ -933,9 +933,28 @@ func ApplyActionToSession(state *ahptypes.SessionState, action ahptypes.StateAct
 		state.Lifecycle = ahptypes.SessionLifecycleReady
 		return ReduceOutcomeApplied
 	case *ahptypes.SessionCreationFailedAction:
-		state.Lifecycle = ahptypes.SessionLifecycleFailed
 		errCopy := a.Error
 		state.CreationError = &errCopy
+		if a.ReturnToDraft != nil && *a.ReturnToDraft {
+			state.Lifecycle = ahptypes.SessionLifecycleDraft
+			state.Status = withStatusFlag(state.Status, ahptypes.SessionStatusIsDraft, true)
+		} else {
+			state.Lifecycle = ahptypes.SessionLifecycleFailed
+		}
+		return ReduceOutcomeApplied
+	case *ahptypes.SessionDraftSubmittedAction:
+		if state.Lifecycle != ahptypes.SessionLifecycleDraft {
+			return ReduceOutcomeNoOp
+		}
+		state.Lifecycle = ahptypes.SessionLifecycleCreating
+		state.Status = withStatusFlag(state.Status, ahptypes.SessionStatusIsDraft, false)
+		state.CreationError = nil
+		return ReduceOutcomeApplied
+	case *ahptypes.SessionProviderChangedAction:
+		if state.Lifecycle != ahptypes.SessionLifecycleDraft {
+			return ReduceOutcomeNoOp
+		}
+		state.Provider = a.Provider
 		return ReduceOutcomeApplied
 	case *ahptypes.SessionChatAddedAction:
 		for i := range state.Chats {
@@ -1019,6 +1038,19 @@ func ApplyActionToSession(state *ahptypes.SessionState, action ahptypes.StateAct
 		} else {
 			state.Changesets = append([]ahptypes.Changeset(nil), a.Changesets...)
 		}
+		return ReduceOutcomeApplied
+	case *ahptypes.SessionConfigSchemaChangedAction:
+		var source map[string]json.RawMessage
+		if a.Values != nil {
+			source = a.Values
+		} else if state.Config != nil {
+			source = state.Config.Values
+		}
+		values := make(map[string]json.RawMessage, len(source))
+		for k, v := range source {
+			values[k] = v
+		}
+		state.Config = &ahptypes.SessionConfigState{Schema: a.Schema, Values: values}
 		return ReduceOutcomeApplied
 	case *ahptypes.SessionConfigChangedAction:
 		if state.Config == nil {

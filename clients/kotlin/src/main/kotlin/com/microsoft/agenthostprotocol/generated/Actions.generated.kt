@@ -33,6 +33,8 @@ value class ActionType(val rawValue: String) {
         val ROOT_ACTIVE_SESSIONS_CHANGED: ActionType = ActionType("root/activeSessionsChanged")
         val SESSION_READY: ActionType = ActionType("session/ready")
         val SESSION_CREATION_FAILED: ActionType = ActionType("session/creationFailed")
+        val SESSION_DRAFT_SUBMITTED: ActionType = ActionType("session/draftSubmitted")
+        val SESSION_PROVIDER_CHANGED: ActionType = ActionType("session/providerChanged")
         val SESSION_CHAT_ADDED: ActionType = ActionType("session/chatAdded")
         val SESSION_CHAT_REMOVED: ActionType = ActionType("session/chatRemoved")
         val SESSION_CHAT_UPDATED: ActionType = ActionType("session/chatUpdated")
@@ -100,6 +102,7 @@ value class ActionType(val rawValue: String) {
         val SESSION_ACTIVITY_CHANGED: ActionType = ActionType("session/activityChanged")
         val SESSION_CHANGESETS_CHANGED: ActionType = ActionType("session/changesetsChanged")
         val SESSION_CONFIG_CHANGED: ActionType = ActionType("session/configChanged")
+        val SESSION_CONFIG_SCHEMA_CHANGED: ActionType = ActionType("session/configSchemaChanged")
         val SESSION_META_CHANGED: ActionType = ActionType("session/metaChanged")
         val CHANGESET_STATUS_CHANGED: ActionType = ActionType("changeset/statusChanged")
         val CHANGESET_FILE_SET: ActionType = ActionType("changeset/fileSet")
@@ -201,7 +204,58 @@ data class SessionCreationFailedAction(
     /**
      * Error details
      */
-    val error: ErrorInfo
+    val error: ErrorInfo,
+    /**
+     * Return a submitted draft to {@link SessionLifecycle.Draft} instead of
+     * failing it, so the user can change its inputs and submit it again. The
+     * reducer also sets {@link SessionStatus.IsDraft}. Hosts MUST undo any
+     * partial preparation before dispatching this (see
+     * {@link /specification/session-channel#failed-submission | Failed submission}).
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val returnToDraft: Boolean? = null
+)
+
+/**
+ * A draft session was submitted. The reducer moves
+ * {@link SessionState.lifecycle} from {@link SessionLifecycle.Draft} to
+ * {@link SessionLifecycle.Creating} and clears {@link SessionStatus.IsDraft};
+ * it is a no-op for a session that is not a draft.
+ *
+ * The host dispatches this when it accepts a `chat/turnStarted` on a draft
+ * session's default chat, before echoing the turn (see
+ * {@link /specification/session-channel#submitting-a-draft | Submitting a draft}).
+ * It then prepares the session as for any creation and dispatches
+ * `session/ready` or `session/creationFailed`.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SessionDraftSubmittedAction(
+    val type: ActionType
+)
+
+/**
+ * The agent provider of a draft session changed. The reducer sets
+ * {@link SessionMetadata.provider}; it is a no-op for a session that is not a
+ * {@link SessionLifecycle.Draft | draft}, and hosts MUST reject it for one.
+ *
+ * The host re-resolves everything derived from the provider: it publishes the
+ * new config with `session/configSchemaChanged`, updates customizations and
+ * server tools, and clears model or agent selections in the default chat's
+ * draft message that the new provider does not offer (see
+ * {@link /specification/session-channel#editing-a-draft | Editing a draft}).
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SessionProviderChangedAction(
+    val type: ActionType,
+    /**
+     * The new agent provider ID.
+     */
+    val provider: String
 )
 
 @Serializable
@@ -1288,6 +1342,37 @@ data class SessionConfigChangedAction(
     val replace: Boolean? = null
 )
 
+/**
+ * The host re-resolved the session's config schema.
+ *
+ * Replaces {@link SessionConfigState.schema}, creating
+ * {@link SessionState.config} when absent. When `values` is present it also
+ * replaces {@link SessionConfigState.values}; otherwise the existing values are
+ * kept (or are empty when `config` was absent).
+ *
+ * The schema of a draft session depends on its inputs: for example, choosing
+ * an isolated checkout can add a base-branch property. Hosts SHOULD dispatch
+ * this after any accepted change to a draft's config values or working
+ * directories that alters the schema or its defaults, which replaces the
+ * client-driven `resolveSessionConfig` loop. Hosts MAY also dispatch it for a
+ * ready session whose schema changes.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SessionConfigSchemaChangedAction(
+    val type: ActionType,
+    /**
+     * The new config schema.
+     */
+    val schema: SessionConfigSchema,
+    /**
+     * The resolved config values, with host defaults applied and values for
+     * removed properties dropped. Omit to keep the current values.
+     */
+    val values: Map<String, JsonElement>? = null
+)
+
 @Serializable
 data class SessionMetaChangedAction(
     val type: ActionType,
@@ -1770,6 +1855,8 @@ sealed interface StateAction
 @JvmInline value class StateActionRootActiveSessionsChanged(val value: RootActiveSessionsChangedAction) : StateAction
 @JvmInline value class StateActionSessionReady(val value: SessionReadyAction) : StateAction
 @JvmInline value class StateActionSessionCreationFailed(val value: SessionCreationFailedAction) : StateAction
+@JvmInline value class StateActionSessionDraftSubmitted(val value: SessionDraftSubmittedAction) : StateAction
+@JvmInline value class StateActionSessionProviderChanged(val value: SessionProviderChangedAction) : StateAction
 @JvmInline value class StateActionSessionChatAdded(val value: SessionChatAddedAction) : StateAction
 @JvmInline value class StateActionSessionChatRemoved(val value: SessionChatRemovedAction) : StateAction
 @JvmInline value class StateActionSessionChatUpdated(val value: SessionChatUpdatedAction) : StateAction
@@ -1837,6 +1924,7 @@ sealed interface StateAction
 @JvmInline value class StateActionChatTruncated(val value: ChatTruncatedAction) : StateAction
 @JvmInline value class StateActionChatTurnsLoaded(val value: ChatTurnsLoadedAction) : StateAction
 @JvmInline value class StateActionSessionConfigChanged(val value: SessionConfigChangedAction) : StateAction
+@JvmInline value class StateActionSessionConfigSchemaChanged(val value: SessionConfigSchemaChangedAction) : StateAction
 @JvmInline value class StateActionSessionMetaChanged(val value: SessionMetaChangedAction) : StateAction
 @JvmInline value class StateActionChangesetStatusChanged(val value: ChangesetStatusChangedAction) : StateAction
 @JvmInline value class StateActionChangesetFileSet(val value: ChangesetFileSetAction) : StateAction
@@ -1893,6 +1981,8 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             "root/activeSessionsChanged" -> StateActionRootActiveSessionsChanged(input.json.decodeFromJsonElement(RootActiveSessionsChangedAction.serializer(), element))
             "session/ready" -> StateActionSessionReady(input.json.decodeFromJsonElement(SessionReadyAction.serializer(), element))
             "session/creationFailed" -> StateActionSessionCreationFailed(input.json.decodeFromJsonElement(SessionCreationFailedAction.serializer(), element))
+            "session/draftSubmitted" -> StateActionSessionDraftSubmitted(input.json.decodeFromJsonElement(SessionDraftSubmittedAction.serializer(), element))
+            "session/providerChanged" -> StateActionSessionProviderChanged(input.json.decodeFromJsonElement(SessionProviderChangedAction.serializer(), element))
             "session/chatAdded" -> StateActionSessionChatAdded(input.json.decodeFromJsonElement(SessionChatAddedAction.serializer(), element))
             "session/chatRemoved" -> StateActionSessionChatRemoved(input.json.decodeFromJsonElement(SessionChatRemovedAction.serializer(), element))
             "session/chatUpdated" -> StateActionSessionChatUpdated(input.json.decodeFromJsonElement(SessionChatUpdatedAction.serializer(), element))
@@ -1960,6 +2050,7 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             "chat/truncated" -> StateActionChatTruncated(input.json.decodeFromJsonElement(ChatTruncatedAction.serializer(), element))
             "chat/turnsLoaded" -> StateActionChatTurnsLoaded(input.json.decodeFromJsonElement(ChatTurnsLoadedAction.serializer(), element))
             "session/configChanged" -> StateActionSessionConfigChanged(input.json.decodeFromJsonElement(SessionConfigChangedAction.serializer(), element))
+            "session/configSchemaChanged" -> StateActionSessionConfigSchemaChanged(input.json.decodeFromJsonElement(SessionConfigSchemaChangedAction.serializer(), element))
             "session/metaChanged" -> StateActionSessionMetaChanged(input.json.decodeFromJsonElement(SessionMetaChangedAction.serializer(), element))
             "changeset/statusChanged" -> StateActionChangesetStatusChanged(input.json.decodeFromJsonElement(ChangesetStatusChangedAction.serializer(), element))
             "changeset/fileSet" -> StateActionChangesetFileSet(input.json.decodeFromJsonElement(ChangesetFileSetAction.serializer(), element))
@@ -2009,6 +2100,8 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             is StateActionRootActiveSessionsChanged -> output.json.encodeToJsonElement(RootActiveSessionsChangedAction.serializer(), value.value)
             is StateActionSessionReady -> output.json.encodeToJsonElement(SessionReadyAction.serializer(), value.value)
             is StateActionSessionCreationFailed -> output.json.encodeToJsonElement(SessionCreationFailedAction.serializer(), value.value)
+            is StateActionSessionDraftSubmitted -> output.json.encodeToJsonElement(SessionDraftSubmittedAction.serializer(), value.value)
+            is StateActionSessionProviderChanged -> output.json.encodeToJsonElement(SessionProviderChangedAction.serializer(), value.value)
             is StateActionSessionChatAdded -> output.json.encodeToJsonElement(SessionChatAddedAction.serializer(), value.value)
             is StateActionSessionChatRemoved -> output.json.encodeToJsonElement(SessionChatRemovedAction.serializer(), value.value)
             is StateActionSessionChatUpdated -> output.json.encodeToJsonElement(SessionChatUpdatedAction.serializer(), value.value)
@@ -2076,6 +2169,7 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             is StateActionChatTruncated -> output.json.encodeToJsonElement(ChatTruncatedAction.serializer(), value.value)
             is StateActionChatTurnsLoaded -> output.json.encodeToJsonElement(ChatTurnsLoadedAction.serializer(), value.value)
             is StateActionSessionConfigChanged -> output.json.encodeToJsonElement(SessionConfigChangedAction.serializer(), value.value)
+            is StateActionSessionConfigSchemaChanged -> output.json.encodeToJsonElement(SessionConfigSchemaChangedAction.serializer(), value.value)
             is StateActionSessionMetaChanged -> output.json.encodeToJsonElement(SessionMetaChangedAction.serializer(), value.value)
             is StateActionChangesetStatusChanged -> output.json.encodeToJsonElement(ChangesetStatusChangedAction.serializer(), value.value)
             is StateActionChangesetFileSet -> output.json.encodeToJsonElement(ChangesetFileSetAction.serializer(), value.value)

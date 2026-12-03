@@ -491,6 +491,12 @@ public struct InitializeResult: Codable, Sendable, Equatable {
     ///
     /// Stability: 1.0 - Early development.
     public var multipleChatProviders: MultipleChatProvidersCapability?
+    /// Present when the host supports
+    /// {@link SessionLifecycle.Draft | draft sessions} through
+    /// {@link CreateSessionParams.draft}.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var draftSessions: DraftSessionsCapability?
 
     enum CodingKeys: String, CodingKey {
         case protocolVersion
@@ -506,6 +512,7 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         case automations
         case tcpConnections
         case multipleChatProviders
+        case draftSessions
     }
 
     public init(
@@ -521,7 +528,8 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         telemetry: TelemetryCapabilities? = nil,
         automations: AutomationCapabilities? = nil,
         tcpConnections: TcpConnectionsCapability? = nil,
-        multipleChatProviders: MultipleChatProvidersCapability? = nil
+        multipleChatProviders: MultipleChatProvidersCapability? = nil,
+        draftSessions: DraftSessionsCapability? = nil
     ) {
         self.protocolVersion = protocolVersion
         self.serverSeq = serverSeq
@@ -536,6 +544,7 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         self.automations = automations
         self.tcpConnections = tcpConnections
         self.multipleChatProviders = multipleChatProviders
+        self.draftSessions = draftSessions
     }
 }
 
@@ -573,11 +582,20 @@ public struct ClientCapabilities: Codable, Sendable, Equatable {
     /// capability is declared. Clients that omit it MUST treat
     /// App-bearing tool calls as ordinary MCP tool calls.
     public var mcpApps: [String: AnyCodable]?
+    /// Client understands {@link SessionLifecycle.Draft | draft sessions}.
+    ///
+    /// Hosts MUST NOT list or announce draft sessions to clients that omit this
+    /// capability; such clients first see a draft when it is submitted.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var draftSessions: [String: AnyCodable]?
 
     public init(
-        mcpApps: [String: AnyCodable]? = nil
+        mcpApps: [String: AnyCodable]? = nil,
+        draftSessions: [String: AnyCodable]? = nil
     ) {
         self.mcpApps = mcpApps
+        self.draftSessions = draftSessions
     }
 }
 
@@ -705,6 +723,17 @@ public struct AutomationOneTimeCapability: Codable, Sendable, Equatable {
 ///
 /// Stability: 1.0 - Early development.
 public struct MultipleChatProvidersCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+/// Presence capability for {@link InitializeResult.draftSessions}.
+///
+/// Stability: 1.0 - Early development.
+public struct DraftSessionsCapability: Codable, Sendable, Equatable {
 
     public init(
 
@@ -1028,6 +1057,17 @@ public struct CreateSessionParams: Codable, Sendable, Equatable {
     /// Agent-specific configuration values collected via `resolveSessionConfig`.
     /// Keys and values correspond to the schema returned by the server.
     public var config: [String: AnyCodable]?
+    /// Create the session as a {@link SessionLifecycle.Draft | draft}.
+    ///
+    /// The host resolves the session's config schema and defaults from
+    /// `provider`, `workingDirectories`, and `config`, and sets up the default
+    /// chat, but MUST NOT prepare anything with side effects (clones, worktrees,
+    /// branches, writes to working directories) until the draft is submitted.
+    /// Clients MUST NOT set this unless the host advertises
+    /// {@link InitializeResult.draftSessions}.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var draft: Bool?
     /// Eagerly claim an active client role for the new session.
     ///
     /// When provided, the server initializes the session with this client as an
@@ -1053,6 +1093,7 @@ public struct CreateSessionParams: Codable, Sendable, Equatable {
         case provider
         case workingDirectories
         case config
+        case draft
         case activeClient
         case progressToken
     }
@@ -1063,6 +1104,7 @@ public struct CreateSessionParams: Codable, Sendable, Equatable {
         provider: String? = nil,
         workingDirectories: [String]? = nil,
         config: [String: AnyCodable]? = nil,
+        draft: Bool? = nil,
         activeClient: SessionActiveClient? = nil,
         progressToken: String? = nil
     ) {
@@ -1071,6 +1113,7 @@ public struct CreateSessionParams: Codable, Sendable, Equatable {
         self.provider = provider
         self.workingDirectories = workingDirectories
         self.config = config
+        self.draft = draft
         self.activeClient = activeClient
         self.progressToken = progressToken
     }
@@ -2201,7 +2244,10 @@ public struct SessionConfigPropertySchema: Codable, Sendable, Equatable {
     /// to fetch matching values based on user input. Any values in `enum` are
     /// seed/recent values for initial display.
     public var enumDynamic: Bool?
-    /// When `true`, the user may change this property after session creation
+    /// When `true`, the user may change this property after the session is
+    /// created. While a session is a {@link SessionLifecycle.Draft | draft},
+    /// every property may change regardless of this flag; it applies once the
+    /// draft is submitted.
     public var sessionMutable: Bool?
     /// When `true`, the property may be changed per chat with
     /// `chat/configChanged`, affecting only that chat.
@@ -2291,11 +2337,12 @@ public struct SessionConfigCompletionsParams: Codable, Sendable, Equatable {
     /// Optional JSON-serializable metadata associated with this request.
     /// Receivers MUST ignore keys they do not understand.
     public var meta: [String: AnyCodable]?
-    /// Agent provider ID
+    /// Agent provider ID. Ignored when `channel` is a session URI.
     public var provider: String?
-    /// Working directory for the session
+    /// Working directory for the session. Ignored when `channel` is a session URI.
     public var workingDirectory: String?
-    /// Current user-filled configuration values (provides context for the query)
+    /// Current user-filled configuration values (provides context for the
+    /// query). Ignored when `channel` is a session URI.
     public var config: [String: AnyCodable]?
     /// Property id from the schema to query values for
     public var property: String

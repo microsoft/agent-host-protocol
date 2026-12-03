@@ -23,6 +23,8 @@ const (
 	ActionTypeRootActiveSessionsChanged           ActionType = "root/activeSessionsChanged"
 	ActionTypeSessionReady                        ActionType = "session/ready"
 	ActionTypeSessionCreationFailed               ActionType = "session/creationFailed"
+	ActionTypeSessionDraftSubmitted               ActionType = "session/draftSubmitted"
+	ActionTypeSessionProviderChanged              ActionType = "session/providerChanged"
 	ActionTypeSessionChatAdded                    ActionType = "session/chatAdded"
 	ActionTypeSessionChatRemoved                  ActionType = "session/chatRemoved"
 	ActionTypeSessionChatUpdated                  ActionType = "session/chatUpdated"
@@ -90,6 +92,7 @@ const (
 	ActionTypeSessionActivityChanged              ActionType = "session/activityChanged"
 	ActionTypeSessionChangesetsChanged            ActionType = "session/changesetsChanged"
 	ActionTypeSessionConfigChanged                ActionType = "session/configChanged"
+	ActionTypeSessionConfigSchemaChanged          ActionType = "session/configSchemaChanged"
 	ActionTypeSessionMetaChanged                  ActionType = "session/metaChanged"
 	ActionTypeChangesetStatusChanged              ActionType = "changeset/statusChanged"
 	ActionTypeChangesetFileSet                    ActionType = "changeset/fileSet"
@@ -182,10 +185,55 @@ type SessionReadyAction struct {
 }
 
 // Session backend failed to initialize.
+//
+// The reducer records `error` in {@link SessionState.creationError} and moves
+// {@link SessionState.lifecycle} to {@link SessionLifecycle.Failed}, or back to
+// {@link SessionLifecycle.Draft} when `returnToDraft` is set.
 type SessionCreationFailedAction struct {
 	Type ActionType `json:"type"`
 	// Error details
 	Error ErrorInfo `json:"error"`
+	// Return a submitted draft to {@link SessionLifecycle.Draft} instead of
+	// failing it, so the user can change its inputs and submit it again. The
+	// reducer also sets {@link SessionStatus.IsDraft}. Hosts MUST undo any
+	// partial preparation before dispatching this (see
+	// {@link /specification/session-channel#failed-submission | Failed submission}).
+	//
+	// Stability: 1.0 - Early development.
+	ReturnToDraft *bool `json:"returnToDraft,omitempty"`
+}
+
+// A draft session was submitted. The reducer moves
+// {@link SessionState.lifecycle} from {@link SessionLifecycle.Draft} to
+// {@link SessionLifecycle.Creating} and clears {@link SessionStatus.IsDraft};
+// it is a no-op for a session that is not a draft.
+//
+// The host dispatches this when it accepts a `chat/turnStarted` on a draft
+// session's default chat, before echoing the turn (see
+// {@link /specification/session-channel#submitting-a-draft | Submitting a draft}).
+// It then prepares the session as for any creation and dispatches
+// `session/ready` or `session/creationFailed`.
+//
+// Stability: 1.0 - Early development.
+type SessionDraftSubmittedAction struct {
+	Type ActionType `json:"type"`
+}
+
+// The agent provider of a draft session changed. The reducer sets
+// {@link SessionMetadata.provider}; it is a no-op for a session that is not a
+// {@link SessionLifecycle.Draft | draft}, and hosts MUST reject it for one.
+//
+// The host re-resolves everything derived from the provider: it publishes the
+// new config with `session/configSchemaChanged`, updates customizations and
+// server tools, and clears model or agent selections in the default chat's
+// draft message that the new provider does not offer (see
+// {@link /specification/session-channel#editing-a-draft | Editing a draft}).
+//
+// Stability: 1.0 - Early development.
+type SessionProviderChangedAction struct {
+	Type ActionType `json:"type"`
+	// The new agent provider ID.
+	Provider string `json:"provider"`
 }
 
 // A chat was added to this session's catalog. Upsert semantics: if a chat
@@ -1103,7 +1151,9 @@ type SessionWorkingDirectorySetAction struct {
 // the set unchanged. When the agent advertises
 // {@link MultipleWorkingDirectoriesCapability.primaryReplacement}, clients MUST
 // NOT use this generic membership action to remove index `0`; the host MUST
-// reject such a removal, leaving the protected slot intact.
+// reject such a removal, leaving the protected slot intact. These primary-slot
+// rules do not apply while the session is a
+// {@link SessionLifecycle.Draft | draft}.
 type SessionWorkingDirectoryRemovedAction struct {
 	Type ActionType `json:"type"`
 	// The working directory to revoke the session's agent tool access to.
@@ -1127,6 +1177,10 @@ type SessionWorkingDirectoryRemovedAction struct {
 // {@link MultipleWorkingDirectoriesCapability.primaryReplacement}; clients
 // MUST NOT target an immutable primary. The host MUST validate and apply its
 // backend side effect before broadcasting an accepted action, or reject it.
+//
+// While the session is a {@link SessionLifecycle.Draft | draft}, nothing has
+// been prepared, so neither capability is required and any entry, including
+// the only one, may be replaced.
 type SessionWorkingDirectoryReplacedAction struct {
 	Type ActionType `json:"type"`
 	// URI of the existing entry to replace.
@@ -1351,7 +1405,9 @@ type SessionMcpServerBackgroundRequestedAction struct {
 // Client changed a mutable config value mid-session.
 //
 // Only properties with `sessionMutable: true` in the config schema may be
-// changed. The server validates and broadcasts the action; the reducer merges
+// changed, except while the session is a
+// {@link SessionLifecycle.Draft | draft}, when any property in the schema may
+// change. The server validates and broadcasts the action; the reducer merges
 // the new values into `state.config.values`.
 type SessionConfigChangedAction struct {
 	Type ActionType `json:"type"`
@@ -1359,6 +1415,30 @@ type SessionConfigChangedAction struct {
 	Config map[string]json.RawMessage `json:"config"`
 	// When `true`, replaces all config values instead of merging
 	Replace *bool `json:"replace,omitempty"`
+}
+
+// The host re-resolved the session's config schema.
+//
+// Replaces {@link SessionConfigState.schema}, creating
+// {@link SessionState.config} when absent. When `values` is present it also
+// replaces {@link SessionConfigState.values}; otherwise the existing values are
+// kept (or are empty when `config` was absent).
+//
+// The schema of a draft session depends on its inputs: for example, choosing
+// an isolated checkout can add a base-branch property. Hosts SHOULD dispatch
+// this after any accepted change to a draft's config values or working
+// directories that alters the schema or its defaults, which replaces the
+// client-driven `resolveSessionConfig` loop. Hosts MAY also dispatch it for a
+// ready session whose schema changes.
+//
+// Stability: 1.0 - Early development.
+type SessionConfigSchemaChangedAction struct {
+	Type ActionType `json:"type"`
+	// The new config schema.
+	Schema SessionConfigSchema `json:"schema"`
+	// The resolved config values, with host defaults applied and values for
+	// removed properties dropped. Omit to keep the current values.
+	Values map[string]json.RawMessage `json:"values,omitempty"`
 }
 
 // The session's `_meta` side-channel changed. Replaces `state._meta`
@@ -1863,6 +1943,8 @@ func (*RootActiveSessionsChangedAction) isStateAction()           {}
 func (*RootConfigChangedAction) isStateAction()                   {}
 func (*SessionReadyAction) isStateAction()                        {}
 func (*SessionCreationFailedAction) isStateAction()               {}
+func (*SessionDraftSubmittedAction) isStateAction()               {}
+func (*SessionProviderChangedAction) isStateAction()              {}
 func (*SessionChatAddedAction) isStateAction()                    {}
 func (*SessionChatRemovedAction) isStateAction()                  {}
 func (*SessionChatUpdatedAction) isStateAction()                  {}
@@ -1930,6 +2012,7 @@ func (*SessionMcpServerStartRequestedAction) isStateAction()      {}
 func (*SessionMcpServerStopRequestedAction) isStateAction()       {}
 func (*SessionMcpServerBackgroundRequestedAction) isStateAction() {}
 func (*SessionConfigChangedAction) isStateAction()                {}
+func (*SessionConfigSchemaChangedAction) isStateAction()          {}
 func (*SessionMetaChangedAction) isStateAction()                  {}
 func (*ChangesetStatusChangedAction) isStateAction()              {}
 func (*ChangesetFileSetAction) isStateAction()                    {}
@@ -2007,6 +2090,18 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 		u.Value = &value
 	case "session/creationFailed":
 		var value SessionCreationFailedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "session/draftSubmitted":
+		var value SessionDraftSubmittedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "session/providerChanged":
+		var value SessionProviderChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
 			return err
 		}
@@ -2409,6 +2504,12 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 		u.Value = &value
 	case "session/configChanged":
 		var value SessionConfigChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "session/configSchemaChanged":
+		var value SessionConfigSchemaChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
 			return err
 		}

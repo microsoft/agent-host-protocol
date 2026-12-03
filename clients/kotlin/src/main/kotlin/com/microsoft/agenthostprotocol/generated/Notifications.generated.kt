@@ -257,7 +257,9 @@ data class SessionSummaryChangedParams(
      * Mutable summary fields that changed; omitted fields are unchanged.
      *
      * Identity fields (`resource`, `provider`, `createdAt`) never change and
-     * MUST be omitted by senders; receivers SHOULD ignore them if present.
+     * MUST be omitted by senders; receivers SHOULD ignore them if present. The
+     * exception is a {@link SessionLifecycle.Draft | draft}'s `provider`, which
+     * changes with `session/providerChanged` and is sent here when it does.
      * When `chats` is present, it replaces the complete compact chat catalog.
      */
     val changes: PartialSessionSummary
@@ -356,12 +358,10 @@ data class OtlpExportMetricsParams(
 @Serializable
 data class PartialSessionSummary(
     /**
-     * Agent provider ID
+     * Agent provider ID. Changes only while the session is a
+     * {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
      */
     val provider: String? = null,
-    /**
-     * Session title
-     */
     val title: String? = null,
     /**
      * Current session status

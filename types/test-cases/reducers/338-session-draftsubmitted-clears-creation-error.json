@@ -1,0 +1,29 @@
+{
+  "description": "session/draftSubmitted clears the error left by a previous failed submission",
+  "reducer": "session",
+  "initial": {
+    "provider": "copilot",
+    "title": "Test",
+    "activeClients": [],
+    "chats": [],
+    "status": 129,
+    "lifecycle": "draft",
+    "creationError": {
+      "errorType": "init",
+      "message": "Failed to create worktree"
+    }
+  },
+  "actions": [
+    {
+      "type": "session/draftSubmitted"
+    }
+  ],
+  "expected": {
+    "provider": "copilot",
+    "title": "Test",
+    "activeClients": [],
+    "chats": [],
+    "status": 1,
+    "lifecycle": "creating"
+  }
+}
