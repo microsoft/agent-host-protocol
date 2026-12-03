@@ -92,4 +92,31 @@ final class AnyCodableTests: XCTestCase {
             "Unsigned value above Int64.max must survive exactly, got: \(json)"
         )
     }
+
+    func testCrossRepresentationNumericEquality() {
+        XCTAssertEqual(AnyCodable(Int32(1)), AnyCodable(1))
+        XCTAssertEqual(AnyCodable(UInt32(42)), AnyCodable(Int64(42)))
+        XCTAssertEqual(AnyCodable(1), AnyCodable(1.0))
+        XCTAssertEqual(AnyCodable(1.0), AnyCodable(1))
+        XCTAssertEqual(AnyCodable(NSNumber(value: 1.0)), AnyCodable(1))
+        XCTAssertNotEqual(AnyCodable(1), AnyCodable(true))
+        XCTAssertNotEqual(AnyCodable(0), AnyCodable(false))
+    }
+
+    func testLargeUnsignedEqualityAndJSONDecoderRoundTripPreservePrecision() throws {
+        let a: UInt64 = UInt64(Int64.max) + 1 // 9223372036854775808 (2^63)
+        let b: UInt64 = UInt64(Int64.max) + 2 // 9223372036854775809 (2^63 + 1)
+
+        XCTAssertNotEqual(AnyCodable(a), AnyCodable(b))
+        XCTAssertNotEqual(AnyCodable(NSNumber(value: a)), AnyCodable(NSNumber(value: b)))
+        XCTAssertEqual(AnyCodable(NSNumber(value: b)), AnyCodable(b))
+        XCTAssertNotEqual(AnyCodable(Double(Int64.max)), AnyCodable(Int64.max))
+        XCTAssertNotEqual(AnyCodable(Double(UInt64.max)), AnyCodable(UInt64.max))
+
+        let decodedB = try JSONDecoder().decode(AnyCodable.self, from: Data("9223372036854775809".utf8))
+        XCTAssertEqual(decodedB, AnyCodable(b))
+        XCTAssertNotEqual(decodedB, AnyCodable(a))
+        let reEncoded = String(bytes: try JSONEncoder().encode(decodedB), encoding: .utf8)
+        XCTAssertEqual(reEncoded, "9223372036854775809")
+    }
 }
