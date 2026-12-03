@@ -292,7 +292,7 @@ The command validates the call and returns. The model call then runs and streams
 
 | Error | Cause |
 | --- | --- |
-| `InvalidParams` (`-32602`) | The params break a rule in [§4.2](#_4-2-messages-and-parts) or [§4.5](#_4-5-host-rules), the model isn't in the agent's `models`, `config` doesn't match the model's `configSchema`, or the agent doesn't advertise a capability the params need. |
+| `InvalidParams` (`-32602`) | The params break a rule in [§4.2](#_4-2-messages-and-parts) or [§4.5](#_4-5-host-rules), the model isn't in the agent's `models`, `config` doesn't match the model's `configSchema`, the agent doesn't advertise a capability the params need, or `toolMode` is `required` and the host can't make the model call a tool. |
 | `ProviderNotFound` (`-32002`) | No agent has `provider`. |
 | `AuthRequired` (`-32007`) | The host has no credential for one of the agent's protected resources. `data` lists them, as for any command. |
 | `ModelSourceUnavailable` (`-32013`) | The model's registered source can't serve it now. |
@@ -371,6 +371,7 @@ A new response starts with no parts and a `running` lifecycle. `completed` and `
 
 - **No additions.** The host sends the model the client's messages, tools, and options. It adds no system prompt, tools, customizations, files, or memory of its own, and it doesn't run tools: tool calls go back to the client, which sends their results in a later call. It MAY translate the call into the provider's format, and apply changes the provider or its own policy requires, such as joining system messages or a content filter.
 - **The named model only.** The host runs the model `model.id` names, with `model.config`, and never another. If the model's source becomes unavailable, the call fails with `ModelSourceUnavailable`. When a client removes the source or revokes its credential, the host fails running responses that use it, as it does turns.
+- **`toolMode` as asked.** A host that can't make the model call a tool rejects `toolMode: required` with `InvalidParams`. It never treats `required` as `auto`, because the caller would get text instead of a tool call, the same failure that gives `tools` its own capability.
 - **Nothing kept.** A model response creates no session or chat, changes no other channel's state, and doesn't appear in `listSessions`, root state, or any other list. Each call carries its whole conversation. Once the host releases the channel, it keeps none of the call's messages, parts, or `_meta`. It MAY keep records without that content, such as the model, `requester`, `session`, usage, and timing, for attribution. Logs and telemetry treat the content as the host treats chat content. What the model's provider keeps is outside AHP.
 - **Same credentials as a turn.** The host uses the credentials it would use for a turn by the same client on the same model. When it restricts model sources by principal, it applies the same restriction. A relay that carries each client's own sign-in uses the requesting client's.
 - **Who may call.** Any client that may start a turn on the model may create a model response on it, unless host policy says otherwise. A host MAY refuse model responses to some clients, such as relayed clients or clients it limits to particular sessions, with `PermissionDenied`.
@@ -459,7 +460,7 @@ How each consumer maps onto a model response. None of this is normative.
 | `messages[].content` `text`, `image` | `text` and `data` parts |
 | `audio` | Not supported |
 | `tool_use`, `tool_result` | `toolCall` parts (with `input` as JSON text), and `toolResult` parts |
-| `tools`, `toolChoice` | `tools`, `toolMode` (requires `modelResponses.tools`) |
+| `tools`, `toolChoice` | `tools`, `toolMode` (requires `modelResponses.tools`). A host that can't make the model call a tool rejects `required` with `InvalidParams`. |
 | `maxTokens` | `maxOutputTokens` |
 | `temperature` | Dropped, or set through `model.config` when the model's `configSchema` offers it |
 | `stopSequences` | Dropped. `ModelSelection.config` holds only JSON primitives, so a list can't be passed. |
@@ -476,7 +477,7 @@ The completed lifecycle's `reason` maps to MCP's `stopReason` (`endTurn`, `maxTo
 | `LanguageModelTextPart`, `LanguageModelDataPart` | `text`, `data` parts |
 | `LanguageModelToolCallPart`, `LanguageModelToolResultPart` | `toolCall`, `toolResult` parts. `LanguageModelToolCallPart` has no metadata, so the editor keeps each tool call's `_meta` itself, keyed by `toolCallId`, and adds it back when the call returns in history. |
 | `LanguageModelThinkingPart` (proposed) | `reasoning` part, with its metadata in `_meta` |
-| `options.tools`, `toolMode` | `tools`, `toolMode` |
+| `options.tools`, `toolMode` | `tools`, `toolMode`. A host that can't make the model call a tool rejects `Required` with `InvalidParams`. |
 | `modelOptions` | `model.config`, for keys in the model's `configSchema` with primitive values |
 | The requesting extension | `requester: { kind: "extension", id: "<extension ID>" }` |
 | Streamed response parts | `modelResponse/part` and `modelResponse/delta` |
