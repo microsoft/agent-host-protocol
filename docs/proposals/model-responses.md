@@ -390,7 +390,7 @@ The host dispatches every action on the channel. Clients dispatch none.
 | `modelResponse/reasoning` | `partId`, `content`, `startedAt?`, `duration?` | Appends `content` to the reasoning part whose `id` is `partId`, and records `startedAt` and `duration` when given, as `chat/reasoning` does. |
 | `modelResponse/lifecycleChanged` | `lifecycle` | Replaces `lifecycle`. |
 
-The payloads are chat's without `turnId`, because a model response has one output, so a client can share chat's reducer logic for parts.
+The payloads are chat's without `turnId`, because a model response has one output, and without `_meta`, because no consumer needs per-event metadata: a host's diagnostics for a response fit in `UsageInfo._meta` and `ErrorInfo._meta`. A client can share chat's reducer logic for parts.
 
 A new response starts with no parts and a `running` lifecycle. The host adds each part with `modelResponse/part` before it streams into it, and part IDs are unique within the response. Deltas target a part by ID, so a provider that interleaves reasoning and text can stream both. Content that has streamed never changes, so a client can pass it on as it arrives. A tool call is added whole, once its `input` is complete.
 
@@ -429,7 +429,7 @@ Some providers need state from a response to continue the conversation, such as 
 
 ### 4.7 Failures
 
-Problems with the call itself fail `createModelResponse` ([§4.3](#_4-3-creating-a-model-response)). Once it succeeds, failures are reported in state: the lifecycle becomes `failed`, with an `ErrorInfo`. Its `errorCode` is set when an AHP code applies, and its `errorType` is one of these well-known values when one fits:
+Problems with the call itself fail `createModelResponse` ([§4.3](#_4-3-creating-a-model-response)). Once it succeeds, failures are reported in state: the lifecycle becomes `failed`, with an `ErrorInfo`. Its `errorCode` is set when an AHP code applies, and its `errorType` is one of these well-known values when one fits. They're well-known for every `ErrorInfo`, so a turn's error part can use them too:
 
 | `errorType` | Meaning | What a client does |
 | --- | --- | --- |
@@ -459,7 +459,7 @@ What a follow-up implementation would touch:
 | `modelResponse/part`, `modelResponse/delta`, `modelResponse/reasoning`, `modelResponse/lifecycleChanged` | `channels-model-response/actions.ts`, `common/actions.ts`, `version/registry.ts` | added (host-only) |
 | Model response reducer | `channels-model-response/reducer.ts`, `reducers.ts` | append, delta, reasoning, lifecycle, and the no-ops after a final lifecycle or for an unknown part ID, with fixtures for every branch. Part updates can share the chat reducer's helper. |
 | `Snapshot.state` | `common/state.ts` | widened with `ModelResponseState` |
-| Well-known `ErrorInfo.errorType` values | `common/state.ts` docs | `rateLimited`, `quotaExceeded`, `timeout`, `invalidToolCall` |
+| Well-known `ErrorInfo.errorType` values | `common/state.ts` docs | `rateLimited`, `quotaExceeded`, `timeout`, `invalidToolCall`, for every `ErrorInfo`, including turns |
 | Client reducers and state mirrors | `clients/{typescript,go,rust,kotlin,swift,dotnet}/` | apply the four actions, so they pass the shared fixtures, and route the new channel |
 | Generator registration | `scripts/generate-{csharp,go,kotlin,rust,swift}.ts` | new enums, structs, and union variants, including `ModelAssistantPart`, a union over chat's `ResponsePartKind` with its own tool call variant, and `ModelToolResultContent`, a subset of `ToolResultContent` |
 | Model response channel spec, channel tables, versioning table | `docs/specification/` | added, updated |
