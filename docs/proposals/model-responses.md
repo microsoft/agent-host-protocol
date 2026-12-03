@@ -10,6 +10,7 @@ Review changed the first draft in these ways:
 
 - Support is declared per model. A model that supports model responses always accepts tools, and takes images when its `supportsVision` is `true`.
 - Messages are typed by role, and tool calls carry their arguments as an object.
+- Assistant output reuses the chat channel's text and reasoning response parts, and streams with actions shaped like chat's. The channel stays separate from chat.
 - Provider state that a later call needs travels in an opaque `continuation`, not in `_meta`.
 - A model response belongs to the connection that created it and doesn't survive its loss.
 - The host reserves the channel when it receives the request and starts the model call only once the client has subscribed.
@@ -31,7 +32,7 @@ Review changed the first draft in these ways:
 Clients make model calls that aren't part of any chat turn. An editor, for example, makes these calls:
 
 - **Utility requests.** It titles a thinking section, summarizes a goal, checks a tool call's risk, explains an edit, cleans up dictation, or suggests an issue title. Each is one user message plus an optional system message, text only, sent in bursts with a budget of a few seconds.
-- **MCP sampling.** MCP servers that the client itself runs send `sampling/createMessage`: multi-turn, sometimes with images and tools.
+- **MCP sampling.** MCP servers that the client itself runs send `sampling/createMessage`: multi-turn, sometimes with images and tools. MCP deprecated sampling in its `2026-07-28` release, but it stays in MCP for at least a year and existing servers still send it, so a client keeps answering it.
 - **A language model API for extensions.** VS Code's `vscode.lm` lets extensions call models. Backed by the host, it needs a named model, streaming, tool calls returned to the caller, multi-turn history, images, cancellation, and the identity of the extension asking.
 
 The agent host already lists the models the user can use in `AgentInfo.models`, the sources they come from in `RootState.modelSources`, and each model's options in `configSchema`. It also holds the credentials, from `authenticate` or its own configuration. For some clients, the host is the only place those models can be reached:
@@ -60,11 +61,20 @@ AHP calls itself a client-facing presentation model, and its [doctrine](/guide/d
 
 **What's reused, and what's new.**
 
-- **Reused.** The channel lifecycle comes from the search and TCP channels: a client-chosen URI, subscription, cancellation by `unsubscribe`, and a `lifecycle` union. Streaming follows `chat/responsePart` and `chat/delta`. The model comes from the catalog, with `ModelSelection`, its `configSchema`, model sources, and their credentials. Tools use `ToolDefinition`, tool results reuse two `ToolResultContent` variants, and usage and failures use `UsageInfo`, `ErrorInfo`, and existing error codes.
-- **New.** A small, provider-neutral message format: three roles, five part kinds, and a continuation token. That's the real growth in scope, because model APIs keep adding features, and until now AHP has kept model calls below the host. This proposal keeps it as small as the three consumers need:
+- **Reused.** The channel lifecycle comes from the search and TCP channels: a client-chosen URI, subscription, cancellation by `unsubscribe`, and a `lifecycle` union. Assistant output is chat's `MarkdownResponsePart` and `ReasoningResponsePart`, streamed with actions shaped like `chat/responsePart`, `chat/delta`, and `chat/reasoning`. The model comes from the catalog, with `ModelSelection`, its `configSchema`, model sources, and their credentials. Tools use `ToolDefinition`, tool results reuse two `ToolResultContent` variants, and usage and failures use `UsageInfo`, `ErrorInfo`, and existing error codes.
+- **New.** A small, provider-neutral message format: three roles, three input part kinds, a tool call request, and a continuation token. That's the real growth in scope, because model APIs keep adding features, and until now AHP has kept model calls below the host. This proposal keeps it as small as the three consumers need:
   - Per-request options use the model's existing `configSchema`, so there are no sampling fields.
   - Provider state is one opaque string, so AHP doesn't model each provider's reasoning or signatures.
   - Part kinds are `@nonexhaustive`, so features can be added one at a time.
+
+**What MCP's sampling teaches.** MCP deprecated sampling in its `2026-07-28` release ([SEP-2577](https://modelcontextprotocol.io/seps/2577-deprecate-roots-sampling-and-logging)): new MCP implementations shouldn't adopt it, and existing ones should call model providers directly. Its reasons apply here as warnings, and this design answers each:
+
+- **Gaps to model APIs.** Sampling takes model-preference hints instead of a model, has no system role, doesn't stream, and added tool use late. A model response names its model and has a system role, streaming, tools, reasoning, and a continuation from the start.
+- **Implementation burden.** Correct sampling needs human approval, model selection, and a tool loop in the client, which held back adoption. Here the host selects no model and runs no tool loop, and consent stays with the client, which already asks before code in it uses a model.
+- **Security.** Sampling lets a remote server spend the user's model and steer its prompt, which invites prompt injection and data exfiltration. A model response comes from the client itself, the host authorizes it separately from turns, and `requester` lets the host attribute and limit the code in the client that asks.
+- **Adoption.** MCP's maintainers suggested that an improved version return as an experimental extension first. A model response starts at stability 1.0, Early development.
+
+MCP's advice to call model providers directly is what a model response gives a client whose only route to the user's models is its host.
 
 **The cheaper path.** If only one client and one host ever need this, an `x-` method between them costs less, and the doctrine suggests starting with an escape hatch. The case for standardizing now is that an editor's language model API, backed by the host, needs one contract that works on every host the editor connects to, including hosts its vendor didn't build. [§9](#_9-open-questions) keeps this as the first open question.
 
@@ -74,7 +84,7 @@ AHP calls itself a client-facing presentation model, and its [doctrine](/guide/d
 
 - **The [search channel](/specification/search-channel).** The client picks a URI and sends `createSearch`, then subscribes. Results stream into channel state through host actions, a `lifecycle` union reports progress, and unsubscribing cancels.
 - **The [TCP channel](/specification/tcp-channel).** It's private to the client and the connection that created it, a client closes one it hasn't subscribed to by sending `unsubscribe`, and it doesn't survive the loss of the connection.
-- **Chat streaming.** `chat/responsePart` appends a part and `chat/delta` appends text to it. Model responses use the same pair.
+- **Chat response parts.** A chat turn's output is `MarkdownResponsePart`s and `ReasoningResponsePart`s, added with `chat/responsePart` and streamed into by ID with `chat/delta` and `chat/reasoning`. A model response's text and reasoning are the same types, streamed the same way.
 - **Model selection.** `ModelSelection` names a model by `id`, unique and stable within its agent, with `config` values for the model's `configSchema`. The host never runs work on a model other than the one selected, and work on an unavailable model source fails with `ModelSourceUnavailable`.
 - **Per-model facts.** `SessionModelInfo` already says what each model supports, with `supportsVision`, `maxOutputTokens`, and `configSchema`. Model response support is declared there too, and images follow `supportsVision`.
 - **Tool and content types.** `ToolDefinition` describes a tool, `ToolResultContent` carries tool results, embedded resources carry inline binary data as `data` plus `contentType`, and `UsageInfo` and `ErrorInfo` report usage and failures.
@@ -85,7 +95,7 @@ AHP calls itself a client-facing presentation model, and its [doctrine](/guide/d
 
 ## 4. Proposed surface
 
-Everything here is additive and optional. It adds one per-model capability, one command, one channel with its state, and three host-only actions. There are no new error codes, notifications, or client-dispatchable actions.
+Everything here is additive and optional. It adds one per-model capability, one command, one channel with its state, and four host-only actions. There are no new error codes, notifications, or client-dispatchable actions.
 
 ### 4.1 Capability
 
@@ -152,47 +162,58 @@ export interface ModelAssistantMessage {
 /** One message in the conversation a client sends. */
 export type ModelMessage = ModelSystemMessage | ModelUserMessage | ModelAssistantMessage;
 
-/** @nonexhaustive */
-export const enum ModelPartKind {
-  Text = 'text',
-  Data = 'data',
-  Reasoning = 'reasoning',
-  ToolCall = 'toolCall',
-  ToolResult = 'toolResult',
-}
+// ─── Assistant parts: the chat channel's response parts ─────────────────────
 
-export interface ModelTextPart {
-  kind: ModelPartKind.Text;
-  text: string;
-}
+/**
+ * What the model produced. Text and reasoning are the chat channel's own
+ * `MarkdownResponsePart` and `ReasoningResponsePart`. A tool call has the same
+ * envelope as chat's `ToolCallResponsePart`, but carries a request for the
+ * caller to run instead of a `ToolCallState`.
+ */
+export type ModelAssistantPart =
+  | MarkdownResponsePart
+  | ReasoningResponsePart
+  | ModelToolCallResponsePart;
 
-/** Inline binary content, such as an image. */
-export interface ModelDataPart {
-  kind: ModelPartKind.Data;
-  /** Base64-encoded data. */
-  data: string;
-  /** Content type, for example `image/png`. */
-  contentType: string;
-}
-
-/** The model's reasoning, as the provider shows it. `text` may be empty. */
-export interface ModelReasoningPart {
-  kind: ModelPartKind.Reasoning;
-  text: string;
+export interface ModelToolCallResponsePart {
+  kind: ResponsePartKind.ToolCall;
+  toolCall: ModelToolCall;
 }
 
 /** A tool call the model made. The caller runs the tool. */
-export interface ModelToolCallPart {
-  kind: ModelPartKind.ToolCall;
+export interface ModelToolCall {
   toolCallId: string;
   toolName: string;
   /** The tool's arguments: a JSON object that matches the tool's `inputSchema`. */
   input: Record<string, unknown>;
 }
 
+// ─── User and system parts ───────────────────────────────────────────────────
+
+/** @nonexhaustive */
+export const enum ModelInputPartKind {
+  Text = 'text',
+  Data = 'data',
+  ToolResult = 'toolResult',
+}
+
+export interface ModelTextPart {
+  kind: ModelInputPartKind.Text;
+  text: string;
+}
+
+/** Inline binary content, such as an image. */
+export interface ModelDataPart {
+  kind: ModelInputPartKind.Data;
+  /** Base64-encoded data. */
+  data: string;
+  /** Content type, for example `image/png`. */
+  contentType: string;
+}
+
 /** The result of a tool call, sent back by the caller. */
 export interface ModelToolResultPart {
-  kind: ModelPartKind.ToolResult;
+  kind: ModelInputPartKind.ToolResult;
   /** The `toolCallId` of the call this answers. */
   toolCallId: string;
   content: ModelToolResultContent[];
@@ -204,15 +225,23 @@ export interface ModelToolResultPart {
 export type ModelToolResultContent = ToolResultTextContent | ToolResultEmbeddedResourceContent;
 
 export type ModelUserPart = ModelTextPart | ModelDataPart | ModelToolResultPart;
-export type ModelAssistantPart = ModelTextPart | ModelReasoningPart | ModelToolCallPart;
 ```
+
+Assistant parts are the chat channel's response parts, so a client can share rendering and streaming code with chat:
+
+- **Text and reasoning** are `MarkdownResponsePart` and `ReasoningResponsePart`, with the same `id`, `content`, `startedAt`, and `duration`.
+- **A tool call** keeps chat's `{ kind: "toolCall", toolCall }` envelope, with a `ModelToolCall` inside instead of a `ToolCallState`. Chat's state tracks a run that the host confirms and executes, with display fields such as `displayName`, `invocationMessage`, and `confirmed`. A model response returns a request for the caller to run, which has none of those. `ModelToolCall` keeps chat's `toolCallId` and `toolName`.
+- **One discriminant.** Every assistant part uses chat's `ResponsePartKind`, because a generated union takes one discriminant enum. A model response uses only its `markdown`, `reasoning`, and `toolCall` values.
+
+User and system parts have no chat counterpart, because a chat turn starts from a `Message` rather than a list of parts, so they use their own `ModelInputPartKind`. Data and tool results take the field names of chat's embedded resources and tool results.
 
 Rules:
 
 - **System messages first.** System messages come before every other message. A host whose model takes one system prompt joins them in order.
-- **Tool calls are answered.** `toolCallId`s are unique within a call. Every `toolCall` in an assistant message is answered by exactly one `toolResult` with the same `toolCallId`, in the message that immediately follows, which is a user message. That message lists its `toolResult` parts before any other parts. A `toolResult` answers only a call from the assistant message just before it.
+- **Tool calls are answered.** `toolCallId`s are unique within a call. Every tool call part in an assistant message is answered by exactly one `toolResult` with the same `toolCallId`, in the message that immediately follows, which is a user message. That message lists its `toolResult` parts before any other parts. A `toolResult` answers only a call from the assistant message just before it.
 - **Tools.** `toolMode` `required` needs at least one tool. A host passes each tool's `inputSchema` to the model as given. Generated clients carry it as raw JSON, so keywords beyond `properties` and `required` survive.
 - **Images.** `data` parts, and `embeddedResource` tool result content, carry images, and need a model whose `supportsVision` is `true`. A host MAY reject a content type it can't pass to the model with `InvalidParams`. The catalog doesn't list image types, so a client learns that one isn't supported from the rejection.
+- **Part IDs.** Markdown and reasoning part `id`s are unique within a message. In history they're opaque: a client that builds an assistant message from its own API, such as `vscode.lm`, assigns any IDs, and a host doesn't depend on them, including when it checks a continuation.
 - **Portable history.** A host MUST accept any history that follows these rules, including messages it didn't produce, assistant messages from another model, and assistant messages without a `continuation`. It adapts the call as its provider requires, for example by leaving out reasoning it can't send back without the provider's state.
 
 ### 4.3 Creating a model response
@@ -364,26 +393,29 @@ export const enum ModelStopReason {
 
 The host dispatches every action on the channel. Clients dispatch none.
 
-| Action | Effect |
-| --- | --- |
-| `modelResponse/part` | Appends `part`. |
-| `modelResponse/delta` | Appends `text` to the last part's `text` when that part is a `text` or `reasoning` part. Otherwise it does nothing. |
-| `modelResponse/lifecycleChanged` | Replaces `lifecycle`. |
+| Action | Payload | Effect |
+| --- | --- | --- |
+| `modelResponse/part` | `part` | Appends `part`, as `chat/responsePart` does. |
+| `modelResponse/delta` | `partId`, `content` | Appends `content` to the markdown part whose `id` is `partId`, as `chat/delta` does. |
+| `modelResponse/reasoning` | `partId`, `content`, `startedAt?`, `duration?` | Appends `content` to the reasoning part whose `id` is `partId`, and records `startedAt` and `duration` when given, as `chat/reasoning` does. |
+| `modelResponse/lifecycleChanged` | `lifecycle` | Replaces `lifecycle`. |
 
-A new response starts with no parts and a `running` lifecycle. The host streams one part at a time: it adds a part with `modelResponse/part`, appends to it with `modelResponse/delta`, and finishes it before it adds the next, so deltas always target the last part. Content that has streamed never changes, so a client can pass it on as it arrives. A tool call is added whole, once its `input` is complete.
+The payloads are chat's without `turnId`, because a model response has one output, so a client can share chat's reducer logic for parts.
 
-`completed` and `failed` are final. After either, the host dispatches nothing more, and the reducer ignores `part` and `delta`.
+A new response starts with no parts and a `running` lifecycle. The host adds each part with `modelResponse/part` before it streams into it, and part IDs are unique within the response. Deltas target a part by ID, so a provider that interleaves reasoning and text can stream both. Content that has streamed never changes, so a client can pass it on as it arrives. A tool call is added whole, once its `input` is complete.
+
+`completed` and `failed` are final. After either, the host dispatches nothing more, and the reducer ignores the streaming actions. As in chat, a delta for a part ID that doesn't exist, or whose kind doesn't match, does nothing.
 
 ### 4.5 Continuation
 
 Some providers need state from a response to continue the conversation, such as signed or encrypted reasoning, or signatures on tool calls. The host returns it as `continuation`, an opaque string, when the response completes. The client sends it back as `continuation` on the assistant message it builds from the response's parts.
 
 - It's opaque to clients. Clients treat it like the conversation's content, because it can encode the model's reasoning.
-- It's valid only for the same provider, model, principal, and `requester`, and only while the assistant message's parts are unchanged. A host SHOULD bind it to those, so it can tell, and ignores a continuation it can't use.
+- It's valid only for the same provider, model, principal, and `requester`, and only while the content of the assistant message's parts is unchanged. A host SHOULD bind it to those, so it can tell, and ignores a continuation it can't use.
 - Without a valid continuation, the host uses portable history ([§4.2](#_4-2-messages-and-parts)).
 - A client whose own API can't carry it, such as `vscode.lm`, may keep it itself and add it back when the assistant message returns in history. Two independent calls can return the same parts with different continuations, and a continuation can carry hidden reasoning from the conversation that produced it. So the client:
   - keeps each continuation scoped to the provider, model, and requester of the response it came from, and never adds it to a call for another requester, model, or provider;
-  - adds it back only when exactly one kept response, within that scope, has the assistant message's parts, and otherwise omits it;
+  - adds it back only when exactly one kept response, within that scope, has the assistant message's parts, comparing their kinds and content and ignoring `id`, `startedAt`, and `duration`, and otherwise omits it;
   - limits how many continuations it keeps, and drops them with the conversation's other content.
 
 ### 4.6 Host rules
@@ -391,7 +423,7 @@ Some providers need state from a response to continue the conversation, such as 
 - **No additions.** The host sends the model the client's messages, tools, and options. It adds no system prompt, tools, customizations, files, or memory of its own, and it doesn't run tools: tool calls go back to the client, which sends their results in a later call. It MAY translate the call into the provider's format. Policy can reject or filter a call, for example with a content filter, but never adds to it or changes its tools.
 - **The named model only.** The host runs the model `model.id` names, with `model.config`, and never another. If the model's source becomes unavailable, the call fails with `ModelSourceUnavailable`. When a client removes the source or revokes its credential, the host fails running responses that use it, as it does turns.
 - **`toolMode` as asked.** A host that can't make the model call a tool rejects `toolMode: required` with `InvalidParams`. It never treats `required` as `auto`, because the caller would get text instead of a tool call, the same failure that makes tools part of `modelResponses`. With `none`, the response has no tool calls.
-- **Well-formed tool calls.** A tool call names a tool in `tools`, and its `input` is a complete JSON object. If the model stops partway through a call, the host leaves the call out and completes with `maxOutputTokens` or `contentFiltered`. If the model calls a tool that isn't in `tools`, or its arguments aren't a JSON object, the host fails the response with `invalidToolCall` ([§4.7](#_4-7-failures)).
+- **Well-formed tool calls.** A tool call names a tool in `tools`, and its `toolCall.input` is a complete JSON object. If the model stops partway through a call, the host leaves the call out and completes with `maxOutputTokens` or `contentFiltered`. If the model calls a tool that isn't in `tools`, or its arguments aren't a JSON object, the host fails the response with `invalidToolCall` ([§4.7](#_4-7-failures)).
 - **Ordered admission.** When the host receives `createModelResponse`, it reserves the URI before any other work, and handles each later `subscribe` or `unsubscribe` for that URI on the same connection in order against that reservation.
   - The model call starts only once the creating connection's subscription is in place. A client that sends both together still pays about one round trip.
   - A `subscribe` that arrives while the host is still validating waits for the result, and fails if the creation fails.
@@ -430,15 +462,16 @@ What a follow-up implementation would touch:
 | Symbol | File | Kind |
 | --- | --- | --- |
 | `SessionModelInfo.modelResponses`, `ModelResponsesCapability` | `channels-root/state.ts` | added (presence-only capability) |
-| `ModelMessage` and its three variants, `ModelMessageRole`, `ModelPartKind`, five part types, `ModelUserPart`, `ModelAssistantPart`, `ModelToolResultContent` | `channels-model-response/state.ts` | added |
+| `ModelMessage` and its three variants, `ModelMessageRole`, `ModelInputPartKind`, `ModelTextPart`, `ModelDataPart`, `ModelToolResultPart`, `ModelUserPart`, `ModelToolResultContent` | `channels-model-response/state.ts` | added |
+| `ModelAssistantPart`, `ModelToolCallResponsePart`, `ModelToolCall` | `channels-model-response/state.ts` | added; reuses `MarkdownResponsePart`, `ReasoningResponsePart`, and `ResponsePartKind` from the chat channel |
 | `ModelResponseState`, `ModelResponseLifecycleStatus`, three lifecycle states, `ModelStopReason` | `channels-model-response/state.ts` | added (lifecycle union) |
 | `createModelResponse`, `CreateModelResponseParams`, `CreateModelResponseResult`, `ModelToolMode`, `ModelRequester`, `ModelRequesterKind` | `channels-model-response/commands.ts`, `common/messages.ts`, `version/message-checks.ts` | added |
-| `modelResponse/part`, `modelResponse/delta`, `modelResponse/lifecycleChanged` | `channels-model-response/actions.ts`, `common/actions.ts`, `version/registry.ts` | added (host-only) |
-| Model response reducer | `channels-model-response/reducer.ts`, `reducers.ts` | append, delta, lifecycle, and the no-ops after a final lifecycle, with fixtures for every branch |
+| `modelResponse/part`, `modelResponse/delta`, `modelResponse/reasoning`, `modelResponse/lifecycleChanged` | `channels-model-response/actions.ts`, `common/actions.ts`, `version/registry.ts` | added (host-only) |
+| Model response reducer | `channels-model-response/reducer.ts`, `reducers.ts` | append, delta, reasoning, lifecycle, and the no-ops after a final lifecycle or for an unknown part ID, with fixtures for every branch. Part updates can share the chat reducer's helper. |
 | `Snapshot.state` | `common/state.ts` | widened with `ModelResponseState` |
 | Well-known `ErrorInfo.errorType` values | `common/state.ts` docs | `rateLimited`, `quotaExceeded`, `timeout`, `invalidToolCall` |
-| Client reducers and state mirrors | `clients/{typescript,go,rust,kotlin,swift,dotnet}/` | apply the three actions, so they pass the shared fixtures, and route the new channel |
-| Generator registration | `scripts/generate-{csharp,go,kotlin,rust,swift}.ts` | new enums, structs, and union variants, including two part unions that share variants |
+| Client reducers and state mirrors | `clients/{typescript,go,rust,kotlin,swift,dotnet}/` | apply the four actions, so they pass the shared fixtures, and route the new channel |
+| Generator registration | `scripts/generate-{csharp,go,kotlin,rust,swift}.ts` | new enums, structs, and union variants, including `ModelAssistantPart`, a union over chat's `ResponsePartKind` with its own tool call variant, and `ModelToolResultContent`, a subset of `ToolResultContent` |
 | Model response channel spec, channel tables, versioning table | `docs/specification/` | added, updated |
 
 ---
@@ -458,8 +491,8 @@ sequenceDiagram
     H-->>C: snapshot { parts: [], lifecycle: running }
     H->>M: model call (host credentials)
     M-->>H: streamed output
-    H-->>C: modelResponse/part (text)
-    H-->>C: modelResponse/delta (more text)
+    H-->>C: modelResponse/part (markdown, id p1)
+    H-->>C: modelResponse/delta (p1, more text)
     H-->>C: modelResponse/lifecycleChanged (completed, endTurn, usage)
     C->>H: unsubscribe ahp-model-response:/r1
     Note over H: response released
@@ -491,15 +524,15 @@ How each consumer maps onto a model response. None of this is normative.
 
 **Utility requests.** A system message and a user message, with text parts. The client names a model it considers suitable from the agent's `models`, sets a small `maxOutputTokens`, sets `requester` to `{ kind: "client", id: "<feature>" }`, and sets `session` when the request is about one. It waits for the lifecycle to complete and unsubscribes at its deadline. Once the client has the root state, a short call costs about one round trip plus the model's time. AHP doesn't promise a time. If the connection drops, the client reports the failure rather than resending the call on its own.
 
-**MCP sampling.** The client is the MCP client for its own MCP servers, so it answers their `sampling/createMessage` with a model response. This covers a subset of MCP sampling, listed below. The client rejects what it can't map, with the error MCP specifies for invalid params.
+**MCP sampling.** The client is the MCP client for its own MCP servers, so it answers their `sampling/createMessage` with a model response. MCP has deprecated sampling ([§2](#_2-does-this-belong-in-ahp)), so this mapping serves existing servers, and the design doesn't follow MCP's shapes. It covers a subset of MCP sampling, listed below. The client rejects what it can't map, with the error MCP specifies for invalid params.
 
 | MCP `CreateMessageRequest` | Model response |
 | --- | --- |
 | `modelPreferences` | The client picks `model` from the catalog, as MCP leaves model selection to the client. |
 | `systemPrompt` | A `system` message |
-| `messages[].content` `text`, `image` | `text` and `data` parts. For a request with images, the client picks a model whose `supportsVision` is `true`. |
+| `messages[].content` `text`, `image` | In user messages, `text` and `data` parts. In assistant messages, `text` becomes a markdown part. For a request with images, the client picks a model whose `supportsVision` is `true`. |
 | `audio` | Rejected |
-| `tool_use`, `tool_result` | `toolCall` parts (`input` maps directly), and `toolResult` parts |
+| `tool_use`, `tool_result` | Tool call parts (`input` maps to `toolCall.input`), and `toolResult` parts |
 | `tools`, `toolChoice` | `tools`, `toolMode`. Every model with `modelResponses` accepts tools, so the client declares MCP's `sampling.tools` whenever it answers sampling with model responses. A host that can't make the model call a tool rejects `required` with `InvalidParams`. |
 | `maxTokens` | `maxOutputTokens` |
 | `temperature` | Set through `model.config` when the model's `configSchema` offers it, and dropped otherwise |
@@ -514,13 +547,14 @@ The completed lifecycle's `reason` maps to MCP's `stopReason` (`endTurn`, `maxTo
 | --- | --- |
 | Models | Each agent's models with `modelResponses`. `toolCalling` is always `true`, and `imageInput` follows `supportsVision`. |
 | `User`, `Assistant`, and `System` (proposed) messages | `user`, `assistant`, and `system` messages |
-| `LanguageModelTextPart`, `LanguageModelDataPart` | `text`, `data` parts |
-| `LanguageModelToolCallPart`, `LanguageModelToolResultPart` | `toolCall` (`input` maps directly), `toolResult` parts |
-| `LanguageModelThinkingPart` (proposed) | `reasoning` part |
+| `LanguageModelTextPart` | A `text` part in user and system messages, and a markdown part in assistant messages and output |
+| `LanguageModelDataPart` | `data` part |
+| `LanguageModelToolCallPart`, `LanguageModelToolResultPart` | Tool call parts (`input` maps to `toolCall.input`), `toolResult` parts |
+| `LanguageModelThinkingPart` (proposed) | Reasoning part |
 | `options.tools`, `toolMode` | `tools`, `toolMode`. A host that can't make the model call a tool rejects `Required` with `InvalidParams`. |
 | `modelOptions` | `model.config`, for keys in the model's `configSchema` with primitive values |
 | The requesting extension | `requester: { kind: "extension", id: "<extension ID>" }`. VS Code's own provider knows it from the proposed `requestInitiator`. The stable provider API doesn't expose it. |
-| Streamed response parts | `modelResponse/part` and `modelResponse/delta` |
+| Streamed response parts | `modelResponse/part`, `modelResponse/delta`, and `modelResponse/reasoning` |
 | The cancellation token | `unsubscribe` |
 | `continuation` | `vscode.lm` messages have no place for it, so VS Code keeps it, scoped to the requesting extension, provider, and model, and adds it back only when exactly one kept response matches the message ([§4.5](#_4-5-continuation)). |
 
@@ -557,16 +591,17 @@ The editor asks for the user's consent before an extension uses a model, as it d
 - **Additive.** `SessionModelInfo.modelResponses` is an optional field, and `createModelResponse` is a new command.
 - **Capability-gated.** Clients send `createModelResponse` only for models with `modelResponses`, and send images only to models whose `supportsVision` is `true`.
 - **New channel.** `ahp-model-response:` is a new scheme with a new state. Clients MUST NOT fail on a snapshot state they don't recognize, and only clients that create model responses subscribe to one.
-- **New actions.** The three actions are host-only. How they reach clients that negotiated a released protocol version is an open question ([§9](#_9-open-questions)).
+- **New actions.** The four actions are host-only. How they reach clients that negotiated a released protocol version is an open question ([§9](#_9-open-questions)).
 - **Stability.** The channel, the command, and the capability start at stability 1.0, Early development.
 
 ---
 
 ## 11. Alternatives considered
 
-- **MCP sampling as the request.** An earlier draft wrapped MCP's `CreateMessageRequest` in a root request. MCP's shape is built for a server asking its client for a sample: it takes model-preference hints rather than a named model, doesn't stream, adds tool use as an extension, and has no reasoning or provider options and no notion of who's asking. A host-backed language model API needs all of those. MCP sampling becomes one consumer that the client maps onto a model response ([§7](#_7-consumers)).
+- **MCP sampling as the request.** An earlier draft wrapped MCP's `CreateMessageRequest` in a root request. MCP's shape is built for a server asking its client for a sample: it takes model-preference hints rather than a named model, doesn't stream, adds tool use as an extension, and has no reasoning or provider options and no notion of who's asking. A host-backed language model API needs all of those, and MCP has since deprecated sampling for these gaps among others ([§2](#_2-does-this-belong-in-ahp)). MCP sampling becomes one consumer that the client maps onto a model response ([§7](#_7-consumers)).
 - **One request with streaming notifications.** `createModelResponse` could return the final response, stream partial output in notifications keyed by a client-chosen ID, as `root/progress` does, and cancel with a new notification. That needs no new state or reducer, but it adds a cancellation mechanism and puts streamed output outside state. The channel reuses subscription and cancellation by `unsubscribe` from the search and TCP channels, at the cost of a reducer in each client.
-- **Chat types for the conversation.** History could be chat turns: a `Message` per user message and `ResponsePart`s per answer. Those types carry presentation fields a model call doesn't have, such as an attachment's `label` and a tool call's `displayName`, `invocationMessage`, and confirmation lifecycle. Model messages use their own small parts, reusing `toolCallId`, `toolName`, `data`, and `contentType` from those types. Tool call arguments are an object, as MCP and `vscode.lm` have them, rather than chat's JSON text in `toolInput`, so the parts use `input`.
+- **Chat types for all of the conversation.** History could be chat turns: a `Message` per user message and `ResponsePart`s per answer. Text and reasoning do reuse chat's parts ([§4.2](#_4-2-messages-and-parts)). The rest doesn't fit: chat's `ToolCallResponsePart` carries a `ToolCallState`, a run that the host confirms and executes, with presentation fields such as `displayName`, `invocationMessage`, and `confirmed` that a request returned to the caller doesn't have. A user `Message` has no system role, and carries images as attachments with labels and tool results inside tool calls. Tool call arguments are an object, as MCP and `vscode.lm` have them, rather than chat's JSON text in `toolInput`.
+- **A detached chat.** `createModelResponse` could create a one-off chat channel that belongs to no session, so model responses reuse `ChatState` and its actions. Chat's reducer cancels unfinished tool calls when a turn ends, so it would need a new tool call status for calls returned to the caller, and turns would need a stop reason and a continuation, in every client's chat reducer. Chat would also gain chats without a session that are private to one connection and released on disconnect, a way to seed a chat with history, and a system role, and hosts would reject the chat actions clients can usually dispatch. That changes a stable channel for about the client work a new channel costs. A host may still run a model response in a short-lived session of its own runtime ([§4.6](#_4-6-host-rules)). That session stays below the host, and AHP sees only the model response.
 - **A chat with a flag.** A chat created for utility work would still run the agent, persist, and run tools itself.
 - **A model endpoint on the host.** The host could serve a provider-format HTTP endpoint that clients reach through an `ahp-tcp:` channel. AHP would stay thinner, but every client would need an HTTP stack over a forwarded connection and a provider format, discovery and authorization would live outside AHP, and there'd be no place for the requester.
 - **Letting the host choose the model.** A request without `model` could let the host pick one suited to small calls, or the catalog could mark such models. Either would spare clients a choice, but it adds model routing to AHP. The client always names the model.
@@ -586,7 +621,7 @@ Applying the [doctrine's design tests](/guide/doctrine#design-tests):
 - **Is the durable, user-visible result represented in state?** The streamed output is in the channel's state, so a client reads it from a snapshot. A model response has no durable result: it's private to one connection and released when that client is done.
 - **Does the host remain the authority?** Yes. The host validates the call, runs it, and dispatches every action.
 - **Does this expose an agent implementation detail?** No. The host's prompts, tools, and runtime stay hidden, and the host adds none of them to the call. The parts describe the model's input and output in provider-neutral terms, and provider state stays opaque.
-- **Does it fit an existing channel?** It needs a new channel, like search, because each response is its own stream of state for one connection.
+- **Does it fit an existing channel?** It needs a new channel, like search, because each response is its own stream of state for one connection. Its text and reasoning parts are the chat channel's.
 - **Can clients discover support through capabilities or optional state?** Yes, through each model's `modelResponses` and `supportsVision`.
 - **Is provider-specific metadata an enhancement rather than a requirement?** Yes. `continuation` is optional, and a host accepts history without it.
 
