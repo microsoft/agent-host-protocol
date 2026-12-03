@@ -330,6 +330,10 @@ func decodeAndReencode(t *testing.T, name, typ, inputJSON string) string {
 		var v FetchDeferredTurnsParams
 		dec(&v)
 		return enc(&v)
+	case "CreateModelResponseParams":
+		var v CreateModelResponseParams
+		dec(&v)
+		return enc(&v)
 	case "ValidateAutomationParams":
 		var v ValidateAutomationParams
 		dec(&v)

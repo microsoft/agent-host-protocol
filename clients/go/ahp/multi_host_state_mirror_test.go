@@ -53,6 +53,33 @@ func TestMultiHostStateMirrorSearchLifecycle(t *testing.T) {
 	}
 }
 
+func TestMultiHostStateMirrorModelResponseLifecycle(t *testing.T) {
+	mirror := NewMultiHostStateMirror()
+	uri := ahptypes.URI("ahp-model-response:/r1")
+	state := ahptypes.ModelResponseState{
+		Parts: []ahptypes.ModelAssistantPart{{Value: &ahptypes.MarkdownResponsePart{
+			Kind:    ahptypes.ResponsePartKindMarkdown,
+			Id:      "p1",
+			Content: "Hello",
+		}}},
+		Lifecycle: ahptypes.ModelResponseLifecycleState{Value: &ahptypes.ModelResponseRunningLifecycleState{
+			Status: ahptypes.ModelResponseLifecycleStatusRunning,
+		}},
+	}
+	mirror.PutModelResponse("host-a", uri, state)
+	mirror.PutModelResponse("host-b", uri, state)
+	mirror.DropResource("host-a", uri)
+	_, removed := mirror.ModelResponse("host-a", uri)
+	retained, found := mirror.ModelResponse("host-b", uri)
+	mirror.PutModelResponse("host-a", uri, state)
+	mirror.DropHost("host-a")
+	_, dropped := mirror.ModelResponse("host-a", uri)
+	_, otherHost := mirror.ModelResponse("host-b", uri)
+	if removed || !found || !reflect.DeepEqual(retained, state) || dropped || !otherHost {
+		t.Fatal("model response state was not isolated or removed with its resource and host")
+	}
+}
+
 func TestMultiHostStateMirrorDropHostWithoutChangesets(t *testing.T) {
 	mirror := NewMultiHostStateMirror()
 	automationURI := ahptypes.URI("ahp-automation:/nightly")

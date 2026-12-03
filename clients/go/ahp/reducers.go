@@ -2105,6 +2105,66 @@ func ApplyActionToSearch(state *ahptypes.SearchState, action ahptypes.StateActio
 	return ReduceOutcomeOutOfScope
 }
 
+// ─── Model Response Reducer ────────────────────────────────────────────
+
+// modelResponseIsFinal reports whether the response has completed or
+// failed. An unknown lifecycle variant is not final.
+func modelResponseIsFinal(state *ahptypes.ModelResponseState) bool {
+	switch state.Lifecycle.Value.(type) {
+	case *ahptypes.ModelResponseCompletedLifecycleState, *ahptypes.ModelResponseFailedLifecycleState:
+		return true
+	}
+	return false
+}
+
+// ApplyActionToModelResponse applies action to the
+// [ahptypes.ModelResponseState] in place. Part, delta, and reasoning
+// actions are no-ops once the response is completed or failed. Returns
+// [ReduceOutcomeOutOfScope] for actions that target a different state
+// tree.
+func ApplyActionToModelResponse(state *ahptypes.ModelResponseState, action ahptypes.StateAction) ReduceOutcome {
+	switch a := action.Value.(type) {
+	case *ahptypes.ModelResponsePartAction:
+		if modelResponseIsFinal(state) {
+			return ReduceOutcomeNoOp
+		}
+		state.Parts = append(state.Parts, a.Part)
+		return ReduceOutcomeApplied
+	case *ahptypes.ModelResponseDeltaAction:
+		if modelResponseIsFinal(state) {
+			return ReduceOutcomeNoOp
+		}
+		for i := range state.Parts {
+			if p, ok := state.Parts[i].Value.(*ahptypes.MarkdownResponsePart); ok && p.Id == a.PartId {
+				p.Content += a.Content
+				return ReduceOutcomeApplied
+			}
+		}
+		return ReduceOutcomeNoOp
+	case *ahptypes.ModelResponseReasoningAction:
+		if modelResponseIsFinal(state) {
+			return ReduceOutcomeNoOp
+		}
+		for i := range state.Parts {
+			if p, ok := state.Parts[i].Value.(*ahptypes.ReasoningResponsePart); ok && p.Id == a.PartId {
+				p.Content += a.Content
+				if a.StartedAt != nil {
+					p.StartedAt = a.StartedAt
+				}
+				if a.Duration != nil {
+					p.Duration = a.Duration
+				}
+				return ReduceOutcomeApplied
+			}
+		}
+		return ReduceOutcomeNoOp
+	case *ahptypes.ModelResponseLifecycleChangedAction:
+		state.Lifecycle = a.Lifecycle
+		return ReduceOutcomeApplied
+	}
+	return ReduceOutcomeOutOfScope
+}
+
 // ApplyActionToAutomation applies an action to automation catalogue state.
 func ApplyActionToAutomation(state *ahptypes.AutomationState, action ahptypes.StateAction) ReduceOutcome {
 	switch a := action.Value.(type) {

@@ -68,6 +68,7 @@ import type { TcpDataParams, TcpEofParams, TcpResetParams } from '../src/types/c
 import type { CreateTcpConnectionParams } from '../src/types/channels-tcp/commands.js';
 import type { ChatSource, CreateChatParams, FetchDeferredTurnsParams } from '../src/types/channels-chat/commands.js';
 import type { ValidateAutomationParams, ValidateAutomationResult } from '../src/types/channels-automation/commands.js';
+import type { CreateModelResponseParams } from '../src/types/channels-model-response/commands.js';
 
 // ─── Fixture directory ───────────────────────────────────────────────────────
 
@@ -255,6 +256,7 @@ function bindToType(file: string, type: string, parsed: unknown): void {
     case 'FetchDeferredTurnsParams': void (parsed as FetchDeferredTurnsParams); break;
     case 'ValidateAutomationParams': void (parsed as ValidateAutomationParams); break;
     case 'ValidateAutomationResult': void (parsed as ValidateAutomationResult); break;
+    case 'CreateModelResponseParams': void (parsed as CreateModelResponseParams); break;
     case 'ChatSource':          void (parsed as ChatSource); break;
     case 'Snapshot':            void (parsed as Snapshot); break;
     case 'SubscribeParams':     void (parsed as SubscribeParams); break;

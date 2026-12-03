@@ -3,7 +3,7 @@
  * `AHPStateMirror` and the Rust reducers example.
  *
  * Tracks root, session, canvas, terminal, changeset, automation catalogue,
- * automation-run, and search state. Apply {@link Snapshot}s and {@link ActionEnvelope}s and
+ * automation-run, search, and model response state. Apply {@link Snapshot}s and {@link ActionEnvelope}s and
  * the mirror keeps those resources up to date via the generated reducers.
  *
  * Useful for simple clients. Larger apps will usually keep their own
@@ -20,6 +20,7 @@ import type {
   AutomationRunAction,
   ChangesetAction,
   ChatAction,
+  ModelResponseAction,
   ResourceWatchAction,
   RootAction,
   SearchAction,
@@ -37,6 +38,7 @@ import type { TerminalState } from '../types/channels-terminal/state.js';
 import type { AutomationEntry, AutomationState } from '../types/channels-automation/state.js';
 import type { AutomationRunState } from '../types/channels-automation-run/state.js';
 import type { SearchState } from '../types/channels-search/state.js';
+import type { ModelResponseState } from '../types/channels-model-response/state.js';
 import { annotationsReducer } from '../types/channels-annotations/reducer.js';
 import { changesetReducer } from '../types/channels-changeset/reducer.js';
 import { chatReducer } from '../types/channels-chat/reducer.js';
@@ -48,6 +50,7 @@ import { terminalReducer } from '../types/channels-terminal/reducer.js';
 import { automationReducer } from '../types/channels-automation/reducer.js';
 import { automationRunReducer } from '../types/channels-automation-run/reducer.js';
 import { searchReducer } from '../types/channels-search/reducer.js';
+import { modelResponseReducer } from '../types/channels-model-response/reducer.js';
 import { isCanvasState } from './canvas-state.js';
 
 const ROOT_URI = 'ahp-root://' as const;
@@ -70,6 +73,7 @@ export class AhpStateMirror {
   private readonly automationsMap = new Map<URI, AutomationEntry>();
   private readonly automationRunsMap = new Map<URI, AutomationRunState>();
   private readonly searchesMap = new Map<URI, SearchState>();
+  private readonly modelResponsesMap = new Map<URI, ModelResponseState>();
 
   /** Current root state. */
   get root(): RootState {
@@ -130,6 +134,11 @@ export class AhpStateMirror {
     return this.searchesMap;
   }
 
+  /** All known model responses keyed by their channel URI. */
+  get modelResponses(): ReadonlyMap<URI, ModelResponseState> {
+    return this.modelResponsesMap;
+  }
+
 
   /** Look up a session by URI. */
   getSession(uri: URI): SessionState | undefined {
@@ -168,6 +177,11 @@ export class AhpStateMirror {
   /** Look up a search by its channel URI. */
   getSearch(uri: URI): SearchState | undefined {
     return this.searchesMap.get(uri);
+  }
+
+  /** Look up a model response by its channel URI. */
+  getModelResponse(uri: URI): ModelResponseState | undefined {
+    return this.modelResponsesMap.get(uri);
   }
 
   /**
@@ -221,6 +235,10 @@ export class AhpStateMirror {
     }
     if (resource.startsWith('ahp-search:')) {
       this.searchesMap.set(resource, snapshot.state as SearchState);
+      return;
+    }
+    if (resource.startsWith('ahp-model-response:')) {
+      this.modelResponsesMap.set(resource, snapshot.state as ModelResponseState);
       return;
     }
   }
@@ -298,6 +316,12 @@ export class AhpStateMirror {
       const current = this.searchesMap.get(channel);
       if (!current) return;
       this.searchesMap.set(channel, searchReducer(current, action as SearchAction));
+      return;
+    }
+    if (channel.startsWith('ahp-model-response:')) {
+      const current = this.modelResponsesMap.get(channel);
+      if (!current) return;
+      this.modelResponsesMap.set(channel, modelResponseReducer(current, action as ModelResponseAction));
       return;
     }
   }

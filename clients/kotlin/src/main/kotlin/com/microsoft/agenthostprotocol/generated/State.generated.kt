@@ -6404,7 +6404,16 @@ data class UsageInfo(
 @Serializable(with = ErrorInfoSerializer::class)
 data class ErrorInfo(
     /**
-     * Error type identifier
+     * Error type identifier. Hosts MAY send any value; clients treat one they
+     * don't recognize as a generic failure. Well-known values:
+     *
+     * - `rateLimited`: the host or the provider is over a rate or capacity
+     * limit. Retry later, with backoff.
+     * - `quotaExceeded`: the account's quota is used up. Don't retry until the
+     * user acts.
+     * - `timeout`: the host's time limit passed. May retry.
+     * - `invalidToolCall`: a model called a tool that wasn't offered, or with
+     * arguments that aren't a JSON object. May retry.
      */
     val errorType: String,
     /**

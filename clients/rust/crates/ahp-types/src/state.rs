@@ -6404,7 +6404,16 @@ pub struct UsageInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorInfo {
-    /// Error type identifier
+    /// Error type identifier. Hosts MAY send any value; clients treat one they
+    /// don't recognize as a generic failure. Well-known values:
+    ///
+    /// - `rateLimited`: the host or the provider is over a rate or capacity
+    ///   limit. Retry later, with backoff.
+    /// - `quotaExceeded`: the account's quota is used up. Don't retry until the
+    ///   user acts.
+    /// - `timeout`: the host's time limit passed. May retry.
+    /// - `invalidToolCall`: a model called a tool that wasn't offered, or with
+    ///   arguments that aren't a JSON object. May retry.
     pub error_type: String,
     /// The {@link AhpErrorCodes} value for this error, when one applies. For
     /// example, a turn whose registered model source can't serve it ends with
