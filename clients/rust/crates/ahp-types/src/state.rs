@@ -270,6 +270,8 @@ pub enum ChatInputAnswerValueKind {
     Boolean,
     Selected,
     SelectedMany,
+    /// Files answering a {@link ChatInputFileQuestion}.
+    Files,
     /// Unknown raw value from a newer protocol version, preserved verbatim.
     Unknown(String),
 }
@@ -285,6 +287,7 @@ impl serde::Serialize for ChatInputAnswerValueKind {
             Self::Boolean => serializer.serialize_str("boolean"),
             Self::Selected => serializer.serialize_str("selected"),
             Self::SelectedMany => serializer.serialize_str("selected-many"),
+            Self::Files => serializer.serialize_str("files"),
             Self::Unknown(value) => serializer.serialize_str(value),
         }
     }
@@ -302,6 +305,7 @@ impl<'de> serde::Deserialize<'de> for ChatInputAnswerValueKind {
             "boolean" => Self::Boolean,
             "selected" => Self::Selected,
             "selected-many" => Self::SelectedMany,
+            "files" => Self::Files,
             _ => Self::Unknown(raw),
         })
     }
@@ -316,6 +320,7 @@ pub enum ChatInputQuestionKind {
     Boolean,
     SingleSelect,
     MultiSelect,
+    File,
     /// Unknown raw value from a newer protocol version, preserved verbatim.
     Unknown(String),
 }
@@ -332,6 +337,7 @@ impl serde::Serialize for ChatInputQuestionKind {
             Self::Boolean => serializer.serialize_str("boolean"),
             Self::SingleSelect => serializer.serialize_str("single-select"),
             Self::MultiSelect => serializer.serialize_str("multi-select"),
+            Self::File => serializer.serialize_str("file"),
             Self::Unknown(value) => serializer.serialize_str(value),
         }
     }
@@ -350,9 +356,22 @@ impl<'de> serde::Deserialize<'de> for ChatInputQuestionKind {
             "boolean" => Self::Boolean,
             "single-select" => Self::SingleSelect,
             "multi-select" => Self::MultiSelect,
+            "file" => Self::File,
             _ => Self::Unknown(raw),
         })
     }
+}
+
+/// Discriminant for {@link ChatInputFile} variants. Matches
+/// {@link ToolResultContentType}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ChatInputFileType {
+    #[serde(rename = "embeddedResource")]
+    EmbeddedResource,
+    #[serde(rename = "resource")]
+    Resource,
 }
 
 /// How a client completed an input request.
@@ -3781,6 +3800,54 @@ pub struct ChatInputSelectedManyAnswerValue {
     pub freeform_values: Option<Vec<String>>,
 }
 
+/// Files answering a {@link ChatInputFileQuestion}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatInputFilesAnswerValue {
+    /// The files, in the order the user provided them
+    pub value: Vec<ChatInputFile>,
+}
+
+/// A file embedded inline as base64.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatInputEmbeddedFile {
+    /// Base64-encoded data
+    pub data: String,
+    /// Content type (e.g. `"image/png"`)
+    pub content_type: String,
+    /// File name shown to the user
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// A file referenced by {@link ContentRef}. The host fetches it from the
+/// client with `resourceRead`.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatInputResourceFile {
+    /// Content URI
+    pub uri: Uri,
+    /// Approximate size in bytes
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_hint: Option<i64>,
+    /// Content MIME type
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_type: Option<String>,
+    /// Content nonce
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nonce: Option<String>,
+    /// File name shown to the user
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatInputAnswered {
@@ -3914,6 +3981,35 @@ pub struct ChatInputMultiSelectQuestion {
     /// Maximum selected item count
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max: Option<i64>,
+}
+
+/// File question within a chat input request, answered with a
+/// {@link ChatInputFilesAnswerValue}. Corresponds to an MCP `x-mcp-file`
+/// property.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatInputFileQuestion {
+    /// Stable question identifier used as the key in `answers`
+    pub id: String,
+    /// Short display title
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Prompt shown to the user
+    pub message: String,
+    /// Whether the user must answer this question to accept the request
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub required: Option<bool>,
+    /// Accepted content types, such as `image/png` or `image/*`. Absent means any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content_types: Option<Vec<String>>,
+    /// Maximum size of each file, in bytes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_size: Option<i64>,
+    /// Maximum number of files. Defaults to `1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_count: Option<i64>,
 }
 
 /// The request payload carried by an {@link InputRequestResponsePart}.
@@ -7914,6 +8010,8 @@ pub enum ChatInputQuestion {
     SingleSelect(ChatInputSingleSelectQuestion),
     #[serde(rename = "multi-select")]
     MultiSelect(ChatInputMultiSelectQuestion),
+    #[serde(rename = "file")]
+    File(ChatInputFileQuestion),
     /// Unknown or future variant — preserved as raw JSON for round-trip fidelity.
     /// Reducers treat this as a no-op.
     #[serde(untagged)]
@@ -7934,10 +8032,22 @@ pub enum ChatInputAnswerValue {
     Selected(ChatInputSelectedAnswerValue),
     #[serde(rename = "selected-many")]
     SelectedMany(ChatInputSelectedManyAnswerValue),
+    #[serde(rename = "files")]
+    Files(ChatInputFilesAnswerValue),
     /// Unknown or future variant — preserved as raw JSON for round-trip fidelity.
     /// Reducers treat this as a no-op.
     #[serde(untagged)]
     Unknown(serde_json::Value),
+}
+
+/// A file provided in answer to an input request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum ChatInputFile {
+    #[serde(rename = "embeddedResource")]
+    EmbeddedResource(ChatInputEmbeddedFile),
+    #[serde(rename = "resource")]
+    Resource(ChatInputResourceFile),
 }
 
 /// Draft, submitted, or skipped answer for one question.

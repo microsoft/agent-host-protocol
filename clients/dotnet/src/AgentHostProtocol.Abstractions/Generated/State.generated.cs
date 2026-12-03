@@ -297,6 +297,9 @@ public readonly struct ChatInputAnswerValueKind : IEquatable<ChatInputAnswerValu
 
     public static readonly ChatInputAnswerValueKind SelectedMany = new ChatInputAnswerValueKind("selected-many");
 
+    /// <summary>Files answering a {@link ChatInputFileQuestion}.</summary>
+    public static readonly ChatInputAnswerValueKind Files = new ChatInputAnswerValueKind("files");
+
     /// <inheritdoc />
     public bool Equals(ChatInputAnswerValueKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
 
@@ -356,6 +359,8 @@ public readonly struct ChatInputQuestionKind : IEquatable<ChatInputQuestionKind>
 
     public static readonly ChatInputQuestionKind MultiSelect = new ChatInputQuestionKind("multi-select");
 
+    public static readonly ChatInputQuestionKind File = new ChatInputQuestionKind("file");
+
     /// <inheritdoc />
     public bool Equals(ChatInputQuestionKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
 
@@ -385,6 +390,19 @@ internal sealed class ChatInputQuestionKindConverter : JsonConverter<ChatInputQu
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, ChatInputQuestionKind value, JsonSerializerOptions options)
         => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Discriminant for {@link ChatInputFile} variants. Matches
+/// {@link ToolResultContentType}.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(WireEnumConverter<ChatInputFileType>))]
+public enum ChatInputFileType
+{
+    [WireValue("embeddedResource")]
+    EmbeddedResource,
+    [WireValue("resource")]
+    Resource,
 }
 
 /// <summary>How a client completed an input request.</summary>
@@ -3534,6 +3552,42 @@ public sealed record ChatInputMultiSelectQuestion
     public long? Max { get; init; }
 }
 
+/// <summary>File question within a chat input request, answered with a
+/// {@link ChatInputFilesAnswerValue}. Corresponds to an MCP `x-mcp-file`
+/// property.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatInputFileQuestion
+{
+    /// <summary>Stable question identifier used as the key in `answers`</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Short display title</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; init; }
+
+    /// <summary>Prompt shown to the user</summary>
+    public required string Message { get; init; }
+
+    /// <summary>Whether the user must answer this question to accept the request</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Required { get; init; }
+
+    public ChatInputQuestionKind Kind { get; init; } = ChatInputQuestionKind.File;
+
+    /// <summary>Accepted content types, such as `image/png` or `image/*`. Absent means any.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? ContentTypes { get; init; }
+
+    /// <summary>Maximum size of each file, in bytes.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? MaxSize { get; init; }
+
+    /// <summary>Maximum number of files. Defaults to `1`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? MaxCount { get; init; }
+}
+
 /// <summary>The request payload carried by an {@link InputRequestResponsePart}.
 ///
 /// The server creates or replaces the containing response part with
@@ -3603,6 +3657,63 @@ public sealed record ChatInputSelectedManyAnswerValue
     /// <summary>Free-form text entered in addition to selected options</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? FreeformValues { get; init; }
+}
+
+/// <summary>Files answering a {@link ChatInputFileQuestion}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatInputFilesAnswerValue
+{
+    public ChatInputAnswerValueKind Kind { get; init; } = ChatInputAnswerValueKind.Files;
+
+    /// <summary>The files, in the order the user provided them</summary>
+    public required List<ChatInputFile> Value { get; init; }
+}
+
+/// <summary>A file embedded inline as base64.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatInputEmbeddedFile
+{
+    public ChatInputFileType Type { get; init; } = ChatInputFileType.EmbeddedResource;
+
+    /// <summary>Base64-encoded data</summary>
+    public required string Data { get; init; }
+
+    /// <summary>Content type (e.g. `"image/png"`)</summary>
+    public required string ContentType { get; init; }
+
+    /// <summary>File name shown to the user</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
+}
+
+/// <summary>A file referenced by {@link ContentRef}. The host fetches it from the
+/// client with `resourceRead`.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatInputResourceFile
+{
+    /// <summary>Content URI</summary>
+    public required string Uri { get; init; }
+
+    /// <summary>Approximate size in bytes</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? SizeHint { get; init; }
+
+    /// <summary>Content MIME type</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ContentType { get; init; }
+
+    /// <summary>Content nonce</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Nonce { get; init; }
+
+    public ChatInputFileType Type { get; init; } = ChatInputFileType.Resource;
+
+    /// <summary>File name shown to the user</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Name { get; init; }
 }
 
 public sealed record ChatInputAnswered
@@ -8827,6 +8938,7 @@ internal sealed class ChatInputQuestionConverter : UnionConverter<ChatInputQuest
         ["boolean"] = typeof(ChatInputBooleanQuestion),
         ["single-select"] = typeof(ChatInputSingleSelectQuestion),
         ["multi-select"] = typeof(ChatInputMultiSelectQuestion),
+        ["file"] = typeof(ChatInputFileQuestion),
             },
             allowUnknown: true)
     {
@@ -8857,8 +8969,36 @@ internal sealed class ChatInputAnswerValueConverter : UnionConverter<ChatInputAn
         ["boolean"] = typeof(ChatInputBooleanAnswerValue),
         ["selected"] = typeof(ChatInputSelectedAnswerValue),
         ["selected-many"] = typeof(ChatInputSelectedManyAnswerValue),
+        ["files"] = typeof(ChatInputFilesAnswerValue),
             },
             allowUnknown: true)
+    {
+    }
+}
+
+/// <summary>ChatInputFile is a file provided in answer to an input request.</summary>
+[JsonConverter(typeof(ChatInputFileConverter))]
+public sealed class ChatInputFile : AhpUnion
+{
+    /// <summary>Creates an empty ChatInputFile (no active variant).</summary>
+    public ChatInputFile() { }
+
+    /// <summary>Creates a ChatInputFile wrapping the given variant value.</summary>
+    public ChatInputFile(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the ChatInputFile discriminated union.</summary>
+internal sealed class ChatInputFileConverter : UnionConverter<ChatInputFile>
+{
+    public ChatInputFileConverter()
+        : base(
+            discriminator: "type",
+            variants: new Dictionary<string, Type>
+            {
+        ["embeddedResource"] = typeof(ChatInputEmbeddedFile),
+        ["resource"] = typeof(ChatInputResourceFile),
+            },
+            allowUnknown: false)
     {
     }
 }

@@ -1,0 +1,80 @@
+{
+  "name": "chat-input-requested-file-question",
+  "group": "A",
+  "description": "chat/inputRequested preserves file questions and their constraints.",
+  "type": "StateAction",
+  "input": {
+    "type": "chat/inputRequested",
+    "request": {
+      "id": "req-1",
+      "message": "Help me reproduce the bug",
+      "questions": [
+        {
+          "id": "answer",
+          "kind": "text",
+          "message": "What looks wrong?",
+          "required": true
+        },
+        {
+          "id": "screenshot",
+          "kind": "file",
+          "message": "Attach a screenshot",
+          "contentTypes": [
+            "image/png",
+            "image/*"
+          ],
+          "maxSize": 5242880,
+          "maxCount": 3
+        },
+        {
+          "id": "log",
+          "kind": "file",
+          "message": "Attach the crash log",
+          "contentTypes": [
+            "text/plain"
+          ],
+          "maxSize": 157286400,
+          "maxCount": 2
+        }
+      ]
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "type": "chat/inputRequested",
+      "request": {
+        "id": "req-1",
+        "message": "Help me reproduce the bug",
+        "questions": [
+          {
+            "id": "answer",
+            "kind": "text",
+            "message": "What looks wrong?",
+            "required": true
+          },
+          {
+            "id": "screenshot",
+            "kind": "file",
+            "message": "Attach a screenshot",
+            "contentTypes": [
+              "image/png",
+              "image/*"
+            ],
+            "maxSize": 5242880,
+            "maxCount": 3
+          },
+          {
+            "id": "log",
+            "kind": "file",
+            "message": "Attach the crash log",
+            "contentTypes": [
+              "text/plain"
+            ],
+            "maxSize": 157286400,
+            "maxCount": 2
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -57,8 +57,35 @@ Each question is a discriminated union by `kind`:
 | `boolean` | `{ kind: 'boolean', value: boolean }` |
 | `single-select` | `{ kind: 'selected', value: optionId, freeformValues?: string[] }` |
 | `multi-select` | `{ kind: 'selected-many', value: optionIds[], freeformValues?: string[] }` |
+| `file` | `{ kind: 'files', value: ChatInputFile[] }` |
 
 `ChatInputAnswer.state` distinguishes draft/submitted answers (`ChatInputAnswered`) from skipped answers (`ChatInputSkipped`). Draft answers are for multi-client synchronization; submitted answers are ready for the server to consume when the request completes.
+
+## File Answers
+
+<StabilityIndex level="1.0" />
+
+A `file` question is answered with a list of files. It corresponds to an MCP `x-mcp-file` property and can limit files with `contentTypes`, `maxSize`, and `maxCount` (default `1`).
+
+Like tool result content, a `ChatInputFile` is either `embeddedResource` (inline base64) or `resource` (a `ContentRef` the host fetches from the client with `resourceRead`), with an optional display `name`.
+
+```jsonc
+// chat/inputRequested (host)
+{ "id": "req-1", "questions": [
+  { "id": "answer", "kind": "text", "message": "What looks wrong?" },
+  { "id": "screenshot", "kind": "file", "message": "Attach a screenshot",
+    "contentTypes": ["image/*"], "maxSize": 5242880, "maxCount": 3 }
+] }
+
+// chat/inputCompleted answers (client)
+{ "answer": { "state": "submitted", "value": { "kind": "text", "value": "The button overlaps" } },
+  "screenshot": { "state": "submitted", "value": { "kind": "files", "value": [
+    { "type": "embeddedResource", "name": "shot.png", "contentType": "image/png", "data": "iVBORw0KGgo..." }] } } }
+```
+
+Hosts SHOULD fetch `resource` files when they accept the answer, since the client may disconnect later, and MAY replace them in persisted state with host-served references.
+
+Clients that support file questions declare [`ClientCapabilities.inputFiles`](/reference/common#clientcapabilities). Hosts SHOULD only ask file questions when such a client can answer. Older clients cannot answer a `file` question, so they skip it if optional or decline if required.
 
 ## URL Requests
 
@@ -74,6 +101,7 @@ Servers SHOULD reject client-dispatched input actions when:
 | `chat/inputAnswerChanged` | `answer.state` requires a value but `answer.value` is absent, or the value kind does not match the answer payload. |
 | `chat/inputCompleted` | No unresolved input-request part has the matching `requestId` in the active turn. |
 | `chat/inputCompleted` | `response` is `'accept'` but required questions do not have submitted answers. |
+| Either | A `file` answer violates the question's `contentTypes`, `maxSize`, or `maxCount`. |
 
 ## Related Reference
 

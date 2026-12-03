@@ -594,13 +594,20 @@ public struct ClientCapabilities: Codable, Sendable, Equatable {
     ///
     /// Stability: 1.0 - Early development.
     public var deferredTurns: DeferredTurnsCapability?
+    /// Client can answer {@link ChatInputFileQuestion}s. Hosts SHOULD only ask
+    /// file questions when such a client can answer.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var inputFiles: InputFilesCapability?
 
     public init(
         mcpApps: [String: AnyCodable]? = nil,
-        deferredTurns: DeferredTurnsCapability? = nil
+        deferredTurns: DeferredTurnsCapability? = nil,
+        inputFiles: InputFilesCapability? = nil
     ) {
         self.mcpApps = mcpApps
         self.deferredTurns = deferredTurns
+        self.inputFiles = inputFiles
     }
 }
 
@@ -739,6 +746,17 @@ public struct MultipleChatProvidersCapability: Codable, Sendable, Equatable {
 ///
 /// Stability: 1.0 - Early development.
 public struct DeferredTurnsCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+/// Presence-only client capability for {@link ClientCapabilities.inputFiles}.
+///
+/// Stability: 1.0 - Early development.
+public struct InputFilesCapability: Codable, Sendable, Equatable {
 
     public init(
 

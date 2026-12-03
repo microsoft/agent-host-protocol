@@ -726,7 +726,7 @@ function generatePartialStructFromInterface(
 const STATE_ENUMS = [
   'ChannelRecoveryKind',
   'PolicyState', 'PendingMessageKind', 'SessionLifecycle', 'SessionStatus',
-  'ChatOriginKind', 'ChatInteractivity', 'ChatInputAnswerState', 'ChatInputAnswerValueKind', 'ChatInputQuestionKind',
+  'ChatOriginKind', 'ChatInteractivity', 'ChatInputAnswerState', 'ChatInputAnswerValueKind', 'ChatInputQuestionKind', 'ChatInputFileType',
   'ChatInputResponseKind', 'SessionInputRequestKind',
   'TurnState', 'MessageKind', 'MessageAttachmentKind', 'ResponsePartKind', 'ToolCallStatus',
   'ToolCallConfirmationReason', 'ToolCallRiskAssessmentKind',
@@ -769,11 +769,13 @@ const STATE_STRUCTS = [
   'ChatInputOption',
   'ChatInputTextAnswerValue', 'ChatInputNumberAnswerValue',
   'ChatInputBooleanAnswerValue', 'ChatInputSelectedAnswerValue',
-  'ChatInputSelectedManyAnswerValue', 'ChatInputAnswered',
+  'ChatInputSelectedManyAnswerValue', 'ChatInputFilesAnswerValue', 'ChatInputAnswered',
   'ChatInputSkipped',
+  'ChatInputEmbeddedFile', 'ChatInputResourceFile',
   'ChatInputTextQuestion',
   'ChatInputNumberQuestion', 'ChatInputBooleanQuestion',
   'ChatInputSingleSelectQuestion', 'ChatInputMultiSelectQuestion',
+  'ChatInputFileQuestion',
   'ChatInputRequest',
   'TextPosition', 'TextRange', 'TextSelection',
   'SimpleMessageAttachment', 'MessageEmbeddedResourceAttachment', 'MessageResourceAttachment',
@@ -915,6 +917,7 @@ const SESSION_INPUT_QUESTION_UNION: UnionConfig = {
     { caseName: 'boolean', structName: 'ChatInputBooleanQuestion', discriminantValue: 'boolean' },
     { caseName: 'singleSelect', structName: 'ChatInputSingleSelectQuestion', discriminantValue: 'single-select' },
     { caseName: 'multiSelect', structName: 'ChatInputMultiSelectQuestion', discriminantValue: 'multi-select' },
+    { caseName: 'file', structName: 'ChatInputFileQuestion', discriminantValue: 'file' },
   ],
 };
 
@@ -929,6 +932,16 @@ const SESSION_INPUT_ANSWER_VALUE_UNION: UnionConfig = {
     { caseName: 'boolean', structName: 'ChatInputBooleanAnswerValue', discriminantValue: 'boolean' },
     { caseName: 'selected', structName: 'ChatInputSelectedAnswerValue', discriminantValue: 'selected' },
     { caseName: 'selectedMany', structName: 'ChatInputSelectedManyAnswerValue', discriminantValue: 'selected-many' },
+    { caseName: 'files', structName: 'ChatInputFilesAnswerValue', discriminantValue: 'files' },
+  ],
+};
+
+const CHAT_INPUT_FILE_UNION: UnionConfig = {
+  name: 'ChatInputFile',
+  discriminantField: 'type',
+  variants: [
+    { caseName: 'embeddedResource', structName: 'ChatInputEmbeddedFile', discriminantValue: 'embeddedResource' },
+    { caseName: 'resource', structName: 'ChatInputResourceFile', discriminantValue: 'resource' },
   ],
 };
 
@@ -1606,6 +1619,8 @@ function generateStateFile(project: Project): string {
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, SESSION_INPUT_ANSWER_VALUE_UNION));
   lines.push('');
+  lines.push(generateDiscriminatedUnion(project, CHAT_INPUT_FILE_UNION));
+  lines.push('');
   lines.push(generateDiscriminatedUnion(project, SESSION_INPUT_ANSWER_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, MESSAGE_ATTACHMENT_UNION));
@@ -1982,6 +1997,7 @@ const COMMAND_STRUCTS = [
   'AutomationOneTimeCapability',
   'MultipleChatProvidersCapability',
   'DeferredTurnsCapability',
+  'InputFilesCapability',
   'Implementation',
   'ReconnectParams', 'ReconnectReplayResult', 'ReconnectSnapshotResult',
   'ChannelDeliveryResumeParams', 'ChannelDeliveryResumeOptions',
@@ -2826,6 +2842,7 @@ function checkExhaustiveness(project: Project): void {
     'TerminalContentPart',           // TERMINAL_CONTENT_PART_UNION discriminated union
     'ChatInputQuestion',         // SESSION_INPUT_QUESTION_UNION discriminated union
     'ChatInputAnswerValue',      // SESSION_INPUT_ANSWER_VALUE_UNION discriminated union
+    'ChatInputFile',
     'ChatInputAnswer',           // CHAT_INPUT_ANSWER_UNION discriminated union
     'ChatOrigin',                // hand-generated union for inline variants
     'ChatSource',                // CHAT_SOURCE_UNION discriminated union

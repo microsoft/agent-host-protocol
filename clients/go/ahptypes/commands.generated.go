@@ -311,12 +311,23 @@ type ClientCapabilities struct {
 	//
 	// Stability: 1.0 - Early development.
 	DeferredTurns *DeferredTurnsCapability `json:"deferredTurns,omitempty"`
+	// Client can answer {@link ChatInputFileQuestion}s. Hosts SHOULD only ask
+	// file questions when such a client can answer.
+	//
+	// Stability: 1.0 - Early development.
+	InputFiles *InputFilesCapability `json:"inputFiles,omitempty"`
 }
 
 // Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
 //
 // Stability: 1.0 - Early development.
 type DeferredTurnsCapability struct {
+}
+
+// Presence-only client capability for {@link ClientCapabilities.inputFiles}.
+//
+// Stability: 1.0 - Early development.
+type InputFilesCapability struct {
 }
 
 // Automation features supported by this host authority.

@@ -777,7 +777,7 @@ const STATE_ENUMS = [
   'PolicyState', 'PendingMessageKind', 'SessionLifecycle', 'SessionStatus',
   'SessionOriginKind',
   'ChatOriginKind', 'ChatInteractivity', 'ChatInputAnswerState', 'ChatInputAnswerValueKind',
-  'ChatInputQuestionKind', 'ChatInputResponseKind', 'SessionInputRequestKind',
+  'ChatInputQuestionKind', 'ChatInputFileType', 'ChatInputResponseKind', 'SessionInputRequestKind',
   'TurnState', 'MessageKind', 'MessageAttachmentKind', 'ResponsePartKind', 'ToolCallStatus',
   'ToolCallConfirmationReason', 'ToolCallCancellationReason',
   'ToolCallRiskAssessmentKind', 'ToolCallRiskAssessmentStatus',
@@ -838,12 +838,16 @@ const STATE_STRUCTS: { name: string; omitDiscriminants?: boolean; csName?: strin
   { name: 'ChatInputBooleanQuestion' },
   { name: 'ChatInputSingleSelectQuestion' },
   { name: 'ChatInputMultiSelectQuestion' },
+  { name: 'ChatInputFileQuestion' },
   { name: 'ChatInputRequest', mutable: true },
   { name: 'ChatInputTextAnswerValue' },
   { name: 'ChatInputNumberAnswerValue' },
   { name: 'ChatInputBooleanAnswerValue' },
   { name: 'ChatInputSelectedAnswerValue' },
   { name: 'ChatInputSelectedManyAnswerValue' },
+  { name: 'ChatInputFilesAnswerValue' },
+  { name: 'ChatInputEmbeddedFile' },
+  { name: 'ChatInputResourceFile' },
   { name: 'ChatInputAnswered' },
   { name: 'ChatInputSkipped' },
   { name: 'SessionState', mutable: true },
@@ -1292,6 +1296,7 @@ const CHAT_INPUT_QUESTION_UNION: UnionConfig = {
     { variantName: 'Boolean', innerType: 'ChatInputBooleanQuestion', wireValue: 'boolean' },
     { variantName: 'SingleSelect', innerType: 'ChatInputSingleSelectQuestion', wireValue: 'single-select' },
     { variantName: 'MultiSelect', innerType: 'ChatInputMultiSelectQuestion', wireValue: 'multi-select' },
+    { variantName: 'File', innerType: 'ChatInputFileQuestion', wireValue: 'file' },
   ],
   unknown: true,
 };
@@ -1306,8 +1311,19 @@ const CHAT_INPUT_ANSWER_VALUE_UNION: UnionConfig = {
     { variantName: 'Boolean', innerType: 'ChatInputBooleanAnswerValue', wireValue: 'boolean' },
     { variantName: 'Selected', innerType: 'ChatInputSelectedAnswerValue', wireValue: 'selected' },
     { variantName: 'SelectedMany', innerType: 'ChatInputSelectedManyAnswerValue', wireValue: 'selected-many' },
+    { variantName: 'Files', innerType: 'ChatInputFilesAnswerValue', wireValue: 'files' },
   ],
   unknown: true,
+};
+
+const CHAT_INPUT_FILE_UNION: UnionConfig = {
+  name: 'ChatInputFile',
+  discriminantField: 'type',
+  doc: 'ChatInputFile is a file provided in answer to an input request.',
+  variants: [
+    { variantName: 'EmbeddedResource', innerType: 'ChatInputEmbeddedFile', wireValue: 'embeddedResource' },
+    { variantName: 'Resource', innerType: 'ChatInputResourceFile', wireValue: 'resource' },
+  ],
 };
 
 const CHAT_INPUT_ANSWER_UNION: UnionConfig = {
@@ -1807,7 +1823,7 @@ function generateStateFile(project: Project): string {
     RESPONSE_PART_UNION, TOOL_CALL_STATE_UNION, TOOL_CALL_CONFIRMATION_STATE_UNION,
     TOOL_CALL_RISK_ASSESSMENT_UNION,
     TERMINAL_CLAIM_UNION, TERMINAL_CONTENT_PART_UNION,
-    CHAT_INPUT_QUESTION_UNION, CHAT_INPUT_ANSWER_VALUE_UNION, CHAT_INPUT_ANSWER_UNION,
+    CHAT_INPUT_QUESTION_UNION, CHAT_INPUT_ANSWER_VALUE_UNION, CHAT_INPUT_FILE_UNION, CHAT_INPUT_ANSWER_UNION,
     TOOL_RESULT_CONTENT_UNION, MESSAGE_ATTACHMENT_UNION, CUSTOMIZATION_UNION,
     CHILD_CUSTOMIZATION_UNION, CUSTOMIZATION_LOAD_STATE_UNION,
     MCP_SERVER_STATUS_UNION, MODEL_SOURCE_STATUS_UNION, TOOL_CALL_CONTRIBUTOR_UNION, SESSION_INPUT_REQUEST_UNION,
@@ -2529,6 +2545,7 @@ const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; csName?: str
   { name: 'Implementation' },
   { name: 'ClientCapabilities' },
   { name: 'DeferredTurnsCapability' },
+  { name: 'InputFilesCapability' },
   { name: 'AutomationCapabilities' },
   { name: 'AutomationCreateCapability' },
   { name: 'AutomationScheduleCapabilities' },
@@ -3154,7 +3171,7 @@ function checkExhaustiveness(project: Project): void {
     'PermissionDeniedErrorData', 'UnsupportedProtocolVersionErrorData',
     'AhpError', 'AhpErrorDetailsMap', 'AhpErrorCode', 'AhpErrorCodeWithData',
     'JsonRpcErrorCode', 'ChangesetOperationTarget', 'CustomizationEnablement',
-    'ChatOrigin', 'ChatInputQuestion', 'ChatInputAnswerValue', 'ChatInputAnswer',
+    'ChatOrigin', 'ChatInputQuestion', 'ChatInputAnswerValue', 'ChatInputFile', 'ChatInputAnswer',
     // TurnBase is denormalized into MaterializedTurn and DeferredTurn; Turn is
     // emitted by hand (TURN_UNION_CS) for its boolean discriminator.
     'TurnBase', 'Turn',

@@ -1109,7 +1109,7 @@ internal object ToolResultContentSerializer : KSerializer<ToolResultContent> {
 const STATE_ENUMS = [
   'ChannelRecoveryKind',
   'PolicyState', 'PendingMessageKind', 'SessionLifecycle', 'SessionStatus',
-  'ChatOriginKind', 'ChatInteractivity', 'ChatInputAnswerState', 'ChatInputAnswerValueKind', 'ChatInputQuestionKind',
+  'ChatOriginKind', 'ChatInteractivity', 'ChatInputAnswerState', 'ChatInputAnswerValueKind', 'ChatInputQuestionKind', 'ChatInputFileType',
   'ChatInputResponseKind', 'SessionInputRequestKind',
   'TurnState', 'MessageKind', 'MessageAttachmentKind', 'ResponsePartKind', 'ToolCallStatus',
   'ToolCallConfirmationReason', 'ToolCallRiskAssessmentKind',
@@ -1153,11 +1153,13 @@ const STATE_STRUCTS = [
   'ChatInputOption',
   'ChatInputTextAnswerValue', 'ChatInputNumberAnswerValue',
   'ChatInputBooleanAnswerValue', 'ChatInputSelectedAnswerValue',
-  'ChatInputSelectedManyAnswerValue', 'ChatInputAnswered',
+  'ChatInputSelectedManyAnswerValue', 'ChatInputFilesAnswerValue', 'ChatInputAnswered',
   'ChatInputSkipped',
+  'ChatInputEmbeddedFile', 'ChatInputResourceFile',
   'ChatInputTextQuestion',
   'ChatInputNumberQuestion', 'ChatInputBooleanQuestion',
   'ChatInputSingleSelectQuestion', 'ChatInputMultiSelectQuestion',
+  'ChatInputFileQuestion',
   'ChatInputRequest',
   'TextPosition', 'TextRange', 'TextSelection',
   'SimpleMessageAttachment', 'MessageEmbeddedResourceAttachment', 'MessageResourceAttachment',
@@ -1356,6 +1358,7 @@ const SESSION_INPUT_QUESTION_UNION: UnionConfig = {
     { caseName: 'Boolean', structName: 'ChatInputBooleanQuestion', discriminantValue: 'boolean' },
     { caseName: 'SingleSelect', structName: 'ChatInputSingleSelectQuestion', discriminantValue: 'single-select' },
     { caseName: 'MultiSelect', structName: 'ChatInputMultiSelectQuestion', discriminantValue: 'multi-select' },
+    { caseName: 'File', structName: 'ChatInputFileQuestion', discriminantValue: 'file' },
   ],
   unknown: true,
 };
@@ -1369,8 +1372,18 @@ const SESSION_INPUT_ANSWER_VALUE_UNION: UnionConfig = {
     { caseName: 'Boolean', structName: 'ChatInputBooleanAnswerValue', discriminantValue: 'boolean' },
     { caseName: 'Selected', structName: 'ChatInputSelectedAnswerValue', discriminantValue: 'selected' },
     { caseName: 'SelectedMany', structName: 'ChatInputSelectedManyAnswerValue', discriminantValue: 'selected-many' },
+    { caseName: 'Files', structName: 'ChatInputFilesAnswerValue', discriminantValue: 'files' },
   ],
   unknown: true,
+};
+
+const CHAT_INPUT_FILE_UNION: UnionConfig = {
+  name: 'ChatInputFile',
+  discriminantField: 'type',
+  variants: [
+    { caseName: 'EmbeddedResource', structName: 'ChatInputEmbeddedFile', discriminantValue: 'embeddedResource' },
+    { caseName: 'Resource', structName: 'ChatInputResourceFile', discriminantValue: 'resource' },
+  ],
 };
 
 const SESSION_INPUT_ANSWER_UNION: UnionConfig = {
@@ -1678,6 +1691,8 @@ function generateStateFile(project: Project): string {
   lines.push(generateDiscriminatedUnion(project, SESSION_INPUT_QUESTION_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, SESSION_INPUT_ANSWER_VALUE_UNION));
+  lines.push('');
+  lines.push(generateDiscriminatedUnion(project, CHAT_INPUT_FILE_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, SESSION_INPUT_ANSWER_UNION));
   lines.push('');
@@ -2009,7 +2024,7 @@ const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestina
 const COMMAND_STRUCTS = [
   'CreateTcpConnectionParams', 'CreateTcpConnectionResult',
   'InitializeParams', 'HostEnvironment', 'InitializeResult',
-  'ClientCapabilities', 'DeferredTurnsCapability', 'AutomationCapabilities',
+  'ClientCapabilities', 'DeferredTurnsCapability', 'InputFilesCapability', 'AutomationCapabilities',
   'AutomationCreateCapability',
   'AutomationScheduleCapabilities',
   'AutomationRunCancellationCapability',
@@ -2694,6 +2709,7 @@ function checkExhaustiveness(project: Project): void {
     'TerminalContentPart',           // TERMINAL_CONTENT_PART_UNION discriminated union
     'ChatInputQuestion',         // CHAT_INPUT_QUESTION_UNION discriminated union
     'ChatInputAnswerValue',      // CHAT_INPUT_ANSWER_VALUE_UNION discriminated union
+    'ChatInputFile',
     'ChatInputAnswer',           // CHAT_INPUT_ANSWER_UNION discriminated union
     'ChatOrigin',                // hand-generated union for inline variants
     'ChatSource',                // CHAT_SOURCE_UNION discriminated union

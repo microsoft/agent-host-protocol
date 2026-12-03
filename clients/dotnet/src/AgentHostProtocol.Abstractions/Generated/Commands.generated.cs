@@ -610,12 +610,26 @@ public sealed record ClientCapabilities
     /// Stability: 1.0 - Early development.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeferredTurnsCapability? DeferredTurns { get; init; }
+
+    /// <summary>Client can answer {@link ChatInputFileQuestion}s. Hosts SHOULD only ask
+    /// file questions when such a client can answer.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public InputFilesCapability? InputFiles { get; init; }
 }
 
 /// <summary>Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
 ///
 /// Stability: 1.0 - Early development.</summary>
 public sealed record DeferredTurnsCapability
+{
+}
+
+/// <summary>Presence-only client capability for {@link ClientCapabilities.inputFiles}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record InputFilesCapability
 {
 }
 

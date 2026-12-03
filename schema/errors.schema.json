@@ -3421,6 +3421,53 @@
         "options"
       ]
     },
+    "ChatInputFileQuestion": {
+      "type": "object",
+      "description": "File question within a chat input request, answered with a\n{@link ChatInputFilesAnswerValue}. Corresponds to an MCP `x-mcp-file`\nproperty.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Stable question identifier used as the key in `answers`"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short display title"
+        },
+        "message": {
+          "type": "string",
+          "description": "Prompt shown to the user"
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the user must answer this question to accept the request"
+        },
+        "kind": {
+          "const": "file"
+        },
+        "contentTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Accepted content types, such as `image/png` or `image/*`. Absent means any."
+        },
+        "maxSize": {
+          "type": "integer",
+          "description": "Maximum size of each file, in bytes.",
+          "minimum": 0
+        },
+        "maxCount": {
+          "type": "integer",
+          "description": "Maximum number of files. Defaults to `1`.",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "id",
+        "message",
+        "kind"
+      ]
+    },
     "ChatInputRequest": {
       "type": "object",
       "description": "The request payload carried by an {@link InputRequestResponsePart}.\n\nThe server creates or replaces the containing response part with\n`chat/inputRequested`. Clients sync drafts with `chat/inputAnswerChanged`\nand submit responses with `chat/inputCompleted`.",
@@ -3547,6 +3594,85 @@
       "required": [
         "kind",
         "value"
+      ]
+    },
+    "ChatInputFilesAnswerValue": {
+      "type": "object",
+      "description": "Files answering a {@link ChatInputFileQuestion}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "files"
+        },
+        "value": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChatInputFile"
+          },
+          "description": "The files, in the order the user provided them"
+        }
+      },
+      "required": [
+        "kind",
+        "value"
+      ]
+    },
+    "ChatInputEmbeddedFile": {
+      "type": "object",
+      "description": "A file embedded inline as base64.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "type": {
+          "const": "embeddedResource"
+        },
+        "data": {
+          "type": "string",
+          "description": "Base64-encoded data"
+        },
+        "contentType": {
+          "type": "string",
+          "description": "Content type (e.g. `\"image/png\"`)"
+        },
+        "name": {
+          "type": "string",
+          "description": "File name shown to the user"
+        }
+      },
+      "required": [
+        "type",
+        "data",
+        "contentType"
+      ]
+    },
+    "ChatInputResourceFile": {
+      "type": "object",
+      "description": "A file referenced by {@link ContentRef}. The host fetches it from the\nclient with `resourceRead`.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "uri": {
+          "$ref": "#/$defs/URI",
+          "description": "Content URI"
+        },
+        "sizeHint": {
+          "type": "number",
+          "description": "Approximate size in bytes"
+        },
+        "contentType": {
+          "type": "string",
+          "description": "Content MIME type"
+        },
+        "nonce": {
+          "type": "string",
+          "description": "Content nonce"
+        },
+        "type": {
+          "const": "resource"
+        },
+        "name": {
+          "type": "string",
+          "description": "File name shown to the user"
+        }
+      },
+      "required": [
+        "uri",
+        "type"
       ]
     },
     "ChatInputAnswered": {
@@ -7103,8 +7229,17 @@
         "deferredTurns": {
           "$ref": "#/$defs/DeferredTurnsCapability",
           "description": "Client understands {@link DeferredTurn} entries in\n{@link ChatState.turns | `ChatState.turns`} and can request their responses with\n{@link FetchDeferredTurnsParams | `fetchDeferredTurns`}.\n\nHosts MAY then defer any completed turn they send this client. Hosts\nMUST NOT send deferred turns to clients that omit this capability.\n\nStability: 1.0 - Early development."
+        },
+        "inputFiles": {
+          "$ref": "#/$defs/InputFilesCapability",
+          "description": "Client can answer {@link ChatInputFileQuestion}s. Hosts SHOULD only ask\nfile questions when such a client can answer.\n\nStability: 1.0 - Early development."
         }
       }
+    },
+    "InputFilesCapability": {
+      "type": "object",
+      "description": "Presence-only client capability for {@link ClientCapabilities.inputFiles}.\n\nStability: 1.0 - Early development.",
+      "properties": {}
     },
     "DeferredTurnsCapability": {
       "type": "object",
@@ -9461,6 +9596,9 @@
         },
         {
           "$ref": "#/$defs/ChatInputMultiSelectQuestion"
+        },
+        {
+          "$ref": "#/$defs/ChatInputFileQuestion"
         }
       ],
       "description": "One question within a chat input request."
@@ -9475,6 +9613,17 @@
         }
       ],
       "description": "Draft, submitted, or skipped answer for one question."
+    },
+    "ChatInputFile": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ChatInputEmbeddedFile"
+        },
+        {
+          "$ref": "#/$defs/ChatInputResourceFile"
+        }
+      ],
+      "description": "A file provided in answer to an input request."
     },
     "ChatInputAnswerValue": {
       "oneOf": [
@@ -9492,6 +9641,9 @@
         },
         {
           "$ref": "#/$defs/ChatInputSelectedManyAnswerValue"
+        },
+        {
+          "$ref": "#/$defs/ChatInputFilesAnswerValue"
         }
       ]
     },

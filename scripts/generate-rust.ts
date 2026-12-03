@@ -848,7 +848,7 @@ function generateStructFromInterface(
 const STATE_ENUMS = [
   'ChannelRecoveryKind',
   'PolicyState', 'PendingMessageKind', 'SessionLifecycle', 'SessionStatus',
-  'ChatOriginKind', 'ChatInteractivity', 'ChatInputAnswerState', 'ChatInputAnswerValueKind', 'ChatInputQuestionKind',
+  'ChatOriginKind', 'ChatInteractivity', 'ChatInputAnswerState', 'ChatInputAnswerValueKind', 'ChatInputQuestionKind', 'ChatInputFileType',
   'ChatInputResponseKind', 'SessionInputRequestKind',
   'TurnState', 'MessageKind', 'MessageAttachmentKind', 'ResponsePartKind', 'ToolCallStatus',
   'ToolCallConfirmationReason', 'ToolCallRiskAssessmentKind',
@@ -935,6 +935,9 @@ const STATE_STRUCTS: { name: string; omitDiscriminants?: boolean; rustName?: str
   { name: 'ChatInputBooleanAnswerValue', omitDiscriminants: true },
   { name: 'ChatInputSelectedAnswerValue', omitDiscriminants: true },
   { name: 'ChatInputSelectedManyAnswerValue', omitDiscriminants: true },
+  { name: 'ChatInputFilesAnswerValue', omitDiscriminants: true },
+  { name: 'ChatInputEmbeddedFile', omitDiscriminants: true },
+  { name: 'ChatInputResourceFile', omitDiscriminants: true },
   { name: 'ChatInputAnswered', omitDiscriminants: true },
   { name: 'ChatInputSkipped', omitDiscriminants: true },
   { name: 'ChatInputTextQuestion', omitDiscriminants: true },
@@ -942,6 +945,7 @@ const STATE_STRUCTS: { name: string; omitDiscriminants?: boolean; rustName?: str
   { name: 'ChatInputBooleanQuestion', omitDiscriminants: true },
   { name: 'ChatInputSingleSelectQuestion', omitDiscriminants: true },
   { name: 'ChatInputMultiSelectQuestion', omitDiscriminants: true },
+  { name: 'ChatInputFileQuestion', omitDiscriminants: true },
   { name: 'ChatInputRequest' },
   { name: 'TextPosition' },
   { name: 'TextRange' },
@@ -1153,6 +1157,7 @@ const CHAT_INPUT_QUESTION_UNION: UnionConfig = {
     { variantName: 'Boolean', innerType: 'ChatInputBooleanQuestion', wireValue: 'boolean' },
     { variantName: 'SingleSelect', innerType: 'ChatInputSingleSelectQuestion', wireValue: 'single-select' },
     { variantName: 'MultiSelect', innerType: 'ChatInputMultiSelectQuestion', wireValue: 'multi-select' },
+    { variantName: 'File', innerType: 'ChatInputFileQuestion', wireValue: 'file' },
   ],
   unknown: true,
 };
@@ -1167,8 +1172,19 @@ const CHAT_INPUT_ANSWER_VALUE_UNION: UnionConfig = {
     { variantName: 'Boolean', innerType: 'ChatInputBooleanAnswerValue', wireValue: 'boolean' },
     { variantName: 'Selected', innerType: 'ChatInputSelectedAnswerValue', wireValue: 'selected' },
     { variantName: 'SelectedMany', innerType: 'ChatInputSelectedManyAnswerValue', wireValue: 'selected-many' },
+    { variantName: 'Files', innerType: 'ChatInputFilesAnswerValue', wireValue: 'files' },
   ],
   unknown: true,
+};
+
+const CHAT_INPUT_FILE_UNION: UnionConfig = {
+  name: 'ChatInputFile',
+  discriminantField: 'type',
+  doc: 'A file provided in answer to an input request.',
+  variants: [
+    { variantName: 'EmbeddedResource', innerType: 'ChatInputEmbeddedFile', wireValue: 'embeddedResource' },
+    { variantName: 'Resource', innerType: 'ChatInputResourceFile', wireValue: 'resource' },
+  ],
 };
 
 const CHAT_INPUT_ANSWER_UNION: UnionConfig = {
@@ -1749,6 +1765,8 @@ where D: serde::Deserializer<'de>,
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, CHAT_INPUT_ANSWER_VALUE_UNION));
   lines.push('');
+  lines.push(generateDiscriminatedUnion(project, CHAT_INPUT_FILE_UNION));
+  lines.push('');
   lines.push(generateDiscriminatedUnion(project, CHAT_INPUT_ANSWER_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, TOOL_RESULT_CONTENT_UNION));
@@ -2108,7 +2126,7 @@ const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestina
 const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; rustName?: string }[] = [
   { name: 'CreateTcpConnectionParams' }, { name: 'CreateTcpConnectionResult' },
   { name: 'InitializeParams' }, { name: 'HostEnvironment' }, { name: 'InitializeResult' },
-  { name: 'ClientCapabilities' }, { name: 'DeferredTurnsCapability' }, { name: 'AutomationCapabilities' },
+  { name: 'ClientCapabilities' }, { name: 'DeferredTurnsCapability' }, { name: 'InputFilesCapability' }, { name: 'AutomationCapabilities' },
   { name: 'AutomationCreateCapability' },
   { name: 'AutomationScheduleCapabilities' },
   { name: 'AutomationRunCancellationCapability' },
@@ -2737,6 +2755,8 @@ function checkExhaustiveness(project: Project): void {
     'TerminalContentPart',
     'ChatInputQuestion',
     'ChatInputAnswerValue',
+    'ChatInputFile',
+   
     'ChatInputAnswer',
     'MessageAttachment',
     'MessageAttachmentBase',
