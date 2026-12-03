@@ -26,7 +26,7 @@ import type {
 } from '../src/types/common/messages.js';
 import type { SessionSummary } from '../src/types/channels-session/state.js';
 import type { AgentInfo } from '../src/types/channels-root/state.js';
-import type { InitializeResult } from '../src/types/common/commands.js';
+import type { InitializeResult, SubscribeParams } from '../src/types/common/commands.js';
 import type { ListSessionsResult } from '../src/types/channels-root/commands.js';
 import { ReconnectResultType } from '../src/types/common/commands.js';
 import type { ReconnectResult } from '../src/types/common/commands.js';
@@ -50,6 +50,7 @@ import {
   immediateForeverPolicy,
   type ClientIdStore,
   type HostConfig,
+  type HostEvent,
   type HostId,
   type HostSubscriptionEvent,
   type HostTransportFactory,
@@ -90,6 +91,10 @@ interface FakeHostState {
   sessions: SessionSummary[];
   /** Optional callback invoked once after the first request is handled (init or reconnect). */
   injectAfterInit?: (server: AhpTransport) => void | Promise<void>;
+  subscribeParams?: SubscribeParams[];
+  handshakes?: JsonRpcRequest[];
+  serverSeq?: number;
+  reconnectResult?: ReconnectResult;
 }
 
 function makeFakeState(overrides: Partial<FakeHostState> = {}): FakeHostState {
@@ -119,7 +124,7 @@ function makeSummary(resource: string, title: string, modifiedAt: number): Sessi
 function buildInitResult(state: FakeHostState): InitializeResult {
   return {
     protocolVersion: PROTOCOL_VERSION,
-    serverSeq: 0,
+    serverSeq: state.serverSeq ?? 0,
     snapshots: [
       {
         resource: ROOT,
@@ -182,13 +187,17 @@ async function driveFakeHost(server: AhpTransport, state: FakeHostState): Promis
 function handleRequest(req: JsonRpcRequest, state: FakeHostState): unknown {
   switch (req.method) {
     case 'initialize':
+      state.handshakes?.push(req);
       return buildInitResult(state);
     case 'reconnect':
+      state.handshakes?.push(req);
       // Default: reply with an empty replay so the supervisor moves on.
-      return { type: ReconnectResultType.Replay, actions: [], missing: [] } satisfies ReconnectResult;
+      return state.reconnectResult
+        ?? ({ type: ReconnectResultType.Replay, actions: [], missing: [] } satisfies ReconnectResult);
     case 'listSessions':
       return buildListResult(state);
     case 'subscribe': {
+      state.subscribeParams?.push(req.params as SubscribeParams);
       // Minimal `SubscribeResult` — snapshot omitted, as older hosts do for
       // channels with no state. The fake server doesn't enforce real subscriptions.
       return {};
@@ -1297,6 +1306,94 @@ test('subscribe on a registered-but-not-yet-connected host throws HostNotConnect
     await multi.shutdown();
   }
 });
+
+test('MultiHostClient.subscribe forwards subscribe options to each host', async () => {
+  const a = makeFakeState({ subscribeParams: [] });
+  const b = makeFakeState({ subscribeParams: [] });
+  const multi = new MultiHostClient();
+  try {
+    await multi.addHost({ id: 'a', label: 'A', transportFactory: makeBasicFactory(a) });
+    await multi.addHost({ id: 'b', label: 'B', transportFactory: makeBasicFactory(b) });
+    await waitUntil(() => multi.host('a')?.state.status === 'connected');
+    await waitUntil(() => multi.host('b')?.state.status === 'connected');
+
+    await multi.subscribe('a', 'ahp-session:/s1', { view: { turns: 20 } });
+    await multi.subscribe('b', 'ahp-session:/s1');
+    await multi.subscribe('b', 'ahp-session:/s2', {});
+
+    assert.deepEqual(a.subscribeParams, [{ channel: 'ahp-session:/s1', view: { turns: 20 } }]);
+    assert.deepEqual(b.subscribeParams, [
+      { channel: 'ahp-session:/s1' },
+      { channel: 'ahp-session:/s2' },
+    ]);
+  } finally {
+    await multi.shutdown();
+  }
+});
+
+const snapshotReconnect: ReconnectResult = {
+  type: ReconnectResultType.Snapshot,
+  snapshots: [
+    { resource: ROOT, state: { agents: [] }, fromSeq: 1 },
+    { resource: 'ahp-session:/plain', state: {}, fromSeq: 1 },
+  ],
+};
+
+for (const [name, handshake, serverSeq, reconnectResult] of [
+  ['initialize', 'initialize', 0, undefined],
+  ['reconnect snapshot', 'reconnect', 1, snapshotReconnect],
+  ['reconnect replay', 'reconnect', 1, undefined],
+] as const) {
+  test(`${name} leaves URIs subscribed with a view out and subscribes them again with their options`, async () => {
+    const state = makeFakeState({ subscribeParams: [], handshakes: [], serverSeq, reconnectResult });
+    const multi = new MultiHostClient();
+    try {
+      await multi.addHost({
+        id: 'h',
+        label: 'H',
+        reconnectPolicy: immediateForeverPolicy(),
+        transportFactory: makeBasicFactory(state),
+      });
+      await waitUntil(() => multi.host('h')?.state.status === 'connected');
+      const paged = { view: { turns: 20 }, delivery: { maxLatencyMs: 50 } };
+      await multi.subscribe('h', 'ahp-session:/paged', paged);
+      await multi.subscribe('h', 'ahp-session:/plain');
+      const generation = multi.host('h')!.generation;
+      state.handshakes!.length = 0;
+      state.subscribeParams!.length = 0;
+      const events: HostEvent[] = [];
+      const reader = multi.hostEvents();
+      void (async () => {
+        for await (const event of reader) events.push(event);
+      })();
+
+      await multi.reconnectHost('h');
+      await waitUntil(() => {
+        const h = multi.host('h');
+        return h && h.generation > generation && h.state.status === 'connected';
+      });
+
+      assert.deepEqual(state.handshakes!.map(r => r.method), [handshake]);
+      const params = state.handshakes![0]!.params as { initialSubscriptions?: string[]; subscriptions?: string[] };
+      assert.deepEqual(params.initialSubscriptions ?? params.subscriptions, [ROOT, 'ahp-session:/plain']);
+      assert.deepEqual(state.subscribeParams, [{ channel: 'ahp-session:/paged', ...paged }]);
+      assert.deepEqual(multi.host('h')!.subscriptions, [ROOT, 'ahp-session:/paged', 'ahp-session:/plain']);
+      await waitUntil(() => events.some(e => e.type === 'connected'));
+      assert.deepEqual(
+        events.filter(e => e.type === 'resubscribed'),
+        [{
+          type: 'resubscribed',
+          hostId: 'h',
+          channel: 'ahp-session:/paged',
+          generation: multi.host('h')!.generation,
+          result: {},
+        }],
+      );
+    } finally {
+      await multi.shutdown();
+    }
+  });
+}
 
 test('dispatch on a registered-but-not-yet-connected host throws HostNotConnectedError', async () => {
   const factory: HostTransportFactory = async (_id, signal) =>
