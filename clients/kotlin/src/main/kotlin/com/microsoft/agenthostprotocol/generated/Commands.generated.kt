@@ -216,6 +216,34 @@ internal object AuthenticateTargetKindSerializer : KSerializer<AuthenticateTarge
         AuthenticateTargetKind(decoder.decodeString())
 }
 
+/**
+ * Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.
+ */
+@Serializable(with = AutomationProblemSeveritySerializer::class)
+@JvmInline
+value class AutomationProblemSeverity(val rawValue: String) {
+    companion object {
+        /**
+         * The host would reject the definition on create or update.
+         */
+        val ERROR: AutomationProblemSeverity = AutomationProblemSeverity("error")
+        /**
+         * The host would accept the definition, but the user should be informed.
+         */
+        val WARNING: AutomationProblemSeverity = AutomationProblemSeverity("warning")
+    }
+}
+
+internal object AutomationProblemSeveritySerializer : KSerializer<AutomationProblemSeverity> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("AutomationProblemSeverity", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: AutomationProblemSeverity) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): AutomationProblemSeverity =
+        AutomationProblemSeverity(decoder.decodeString())
+}
+
 // ─── Command Types ──────────────────────────────────────────────────────────
 
 /**
@@ -619,11 +647,19 @@ data class AutomationCapabilities(
      * Present when definitions may set {@link AutomationDefinition.target}.
      * Absence means each run creates a session.
      */
-    val targets: AutomationTargetsCapabilities? = null
+    val targets: AutomationTargetsCapabilities? = null,
+    /**
+     * Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+     * for side-effect-free validation and normalization of prospective automation definitions.
+     */
+    val validate: AutomationValidateCapability? = null
 )
 
 @Serializable
 class AutomationCreateCapability
+
+@Serializable
+class AutomationValidateCapability
 
 @Serializable
 data class AutomationScheduleCapabilities(
@@ -2305,6 +2341,63 @@ data class FetchAutomationRunsParams(
 
 @Serializable
 class FetchAutomationRunsResult
+
+@Serializable
+data class AutomationProblem(
+    /**
+     * Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+     * for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+     * to the definition as a whole rather than a specific field.
+     */
+    val path: String? = null,
+    /**
+     * User-facing explanation of the problem.
+     */
+    val message: StringOrMarkdown,
+    /**
+     * Whether this finding blocks saving or is advisory.
+     */
+    val severity: AutomationProblemSeverity
+)
+
+@Serializable
+data class ValidateAutomationParams(
+    /**
+     * Channel URI this command targets.
+     */
+    val channel: String,
+    /**
+     * Optional JSON-serializable metadata associated with this request.
+     * Receivers MUST ignore keys they do not understand.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * Complete prospective automation definition to validate.
+     */
+    val definition: AutomationDefinition,
+    /**
+     * Existing {@link AutomationEntry.resource} being edited, if any.
+     * Omit when validating a definition for a new automation.
+     */
+    val automation: String? = null
+)
+
+@Serializable
+data class ValidateAutomationResult(
+    /**
+     * The definition as the host would store it, after applying the same
+     * normalization it applies on create or update (for example, normalizing
+     * event-trigger titles and descriptions or updating
+     * {@link AutomationChatTarget.session}).
+     */
+    val definition: AutomationDefinition,
+    /**
+     * Validation findings for {@link ValidateAutomationResult.definition}.
+     * Empty when the host would accept the definition without warnings.
+     */
+    val problems: List<AutomationProblem>
+)
 
 // ─── ChatSource Union ───────────────────────────────────────────────────────
 

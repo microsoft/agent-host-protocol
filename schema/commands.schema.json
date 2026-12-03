@@ -260,6 +260,10 @@
         "targets": {
           "$ref": "#/$defs/AutomationTargetsCapabilities",
           "description": "Present when definitions may set {@link AutomationDefinition.target}.\nAbsence means each run creates a session."
+        },
+        "validate": {
+          "$ref": "#/$defs/AutomationValidateCapability",
+          "description": "Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}\nfor side-effect-free validation and normalization of prospective automation definitions."
         }
       }
     },
@@ -300,6 +304,11 @@
     "AutomationCreateCapability": {
       "type": "object",
       "description": "Presence capability for {@link AutomationCreateRequestedAction |\n`automation/createRequested`}.\n\nThe empty object means \"supported\"; fields are reserved for future\ncreate-specific options.",
+      "properties": {}
+    },
+    "AutomationValidateCapability": {
+      "type": "object",
+      "description": "Presence capability for {@link ValidateAutomationParams | `validateAutomation`}.\n\nThe empty object means \"supported\"; fields are reserved for future\nvalidation options.",
       "properties": {}
     },
     "AutomationScheduleCapabilities": {
@@ -2023,6 +2032,79 @@
       "description": "Empty acknowledgement; the updated automation state is delivered by action.",
       "properties": {}
     },
+    "AutomationProblem": {
+      "type": "object",
+      "description": "A single validation finding reported by\n{@link ValidateAutomationParams | `validateAutomation`}.",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},\nfor example `\"/triggers/1/config/labels\"`. Omitted when the problem applies\nto the definition as a whole rather than a specific field."
+        },
+        "message": {
+          "$ref": "#/$defs/StringOrMarkdown",
+          "description": "User-facing explanation of the problem."
+        },
+        "severity": {
+          "$ref": "#/$defs/AutomationProblemSeverity",
+          "description": "Whether this finding blocks saving or is advisory."
+        }
+      },
+      "required": [
+        "message",
+        "severity"
+      ]
+    },
+    "ValidateAutomationParams": {
+      "type": "object",
+      "description": "Validate and normalize a prospective automation definition without side\neffects.\n\nClients call this command only when the host advertises\n{@link AutomationCapabilities.validate}. Validation persists nothing,\ncaptures no {@link AutomationSessionTemplate.customizations | customizations},\nand creates no runs.\n\nHosts SHOULD run the same normalization and validation checks they run for\n{@link AutomationCreateRequestedAction | `automation/createRequested`} and\n{@link AutomationUpdateRequestedAction | `automation/updateRequested`}, so a\ndefinition with no {@link AutomationProblemSeverity.Error | error} problems\nis accepted unless underlying state changes in between. When\n{@link ValidateAutomationParams.automation | `automation`} is provided and\ndoes not exist, the host MUST return `NotFound`.",
+      "properties": {
+        "channel": {
+          "type": "string",
+          "enum": [
+            "ahp-automations://"
+          ],
+          "description": "Validation is scoped to the catalogue channel."
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Optional JSON-serializable metadata associated with this request.\nReceivers MUST ignore keys they do not understand."
+        },
+        "definition": {
+          "$ref": "#/$defs/AutomationDefinition",
+          "description": "Complete prospective automation definition to validate."
+        },
+        "automation": {
+          "$ref": "#/$defs/URI",
+          "description": "Existing {@link AutomationEntry.resource} being edited, if any.\nOmit when validating a definition for a new automation."
+        }
+      },
+      "required": [
+        "channel",
+        "definition"
+      ]
+    },
+    "ValidateAutomationResult": {
+      "type": "object",
+      "description": "Normalized definition and validation findings returned by\n{@link ValidateAutomationParams | `validateAutomation`}.",
+      "properties": {
+        "definition": {
+          "$ref": "#/$defs/AutomationDefinition",
+          "description": "The definition as the host would store it, after applying the same\nnormalization it applies on create or update (for example, normalizing\nevent-trigger titles and descriptions or updating\n{@link AutomationChatTarget.session})."
+        },
+        "problems": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AutomationProblem"
+          },
+          "description": "Validation findings for {@link ValidateAutomationResult.definition}.\nEmpty when the host would accept the definition without warnings."
+        }
+      },
+      "required": [
+        "definition",
+        "problems"
+      ]
+    },
     "CreateTcpConnectionParams": {
       "type": "object",
       "description": "Opens a TCP connection from the host to a destination on the host's network.\n\nThe client chooses the channel URI. This command does not subscribe: after it\nsucceeds, the client subscribes to the channel with windowed delivery. The\nhost MUST NOT send data for the channel before that subscription, and MUST\nlimit how much destination data it buffers and how long it keeps a\nconnection that is never subscribed to.\n\nThe client MUST NOT send this command unless `InitializeResult.tcpConnections`\nis present. If the channel URI is already in use, the host returns\n`AlreadyExists` and MUST NOT replace the existing connection. If the host\ncannot open the connection, it returns `TcpConnectionOpenFailed`.\n\nStability: 1.0 - Early development.",
@@ -2808,6 +2890,18 @@
         "capabilities": {
           "$ref": "#/$defs/AgentCapabilities",
           "description": "Static capabilities the agent advertises about itself. Clients use these\nto gate features (multi-chat, fork) instead of switching on the provider\nid."
+        },
+        "icons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Icon"
+          },
+          "description": "Icons for UI display, such as in an agent picker."
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional implementation-defined metadata for this agent.\nMUST NOT contain a credential.\n\nClients MAY look for well-known keys here to provide enhanced UI."
         }
       },
       "required": [
@@ -12266,6 +12360,14 @@
         }
       ],
       "description": "A string that may optionally be rendered as Markdown.\n\n- A plain `string` is rendered as-is (no Markdown processing).\n- An object with `{ markdown: string }` is rendered with Markdown formatting."
+    },
+    "AutomationProblemSeverity": {
+      "enum": [
+        "error",
+        "warning"
+      ],
+      "type": "string",
+      "description": "Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}."
     },
     "ChannelRecoveryKind": {
       "enum": [

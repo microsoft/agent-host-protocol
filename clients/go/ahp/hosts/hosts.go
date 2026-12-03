@@ -839,6 +839,10 @@ func cloneAutomationCapabilities(capabilities *ahptypes.AutomationCapabilities) 
 		}
 		clone.Targets = &value
 	}
+	if capabilities.Validate != nil {
+		value := *capabilities.Validate
+		clone.Validate = &value
+	}
 	return &clone
 }
 

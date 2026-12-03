@@ -185,6 +185,7 @@ func TestAutomationTargetsNotSharedBetweenHandles(t *testing.T) {
 					PreviousSession: &ahptypes.AutomationPreviousSessionTargetCapability{},
 					Chat:            &ahptypes.AutomationChatTargetCapability{},
 				},
+				Validate: &ahptypes.AutomationValidateCapability{},
 			},
 		})
 		return clientSide, nil
@@ -196,9 +197,14 @@ func TestAutomationTargetsNotSharedBetweenHandles(t *testing.T) {
 	}
 	handle.Automations.Targets.PreviousSession = nil
 	handle.Automations.Targets.Chat = nil
+	handle.Automations.Validate = nil
 
-	if got := multi.Host(cfg.ID).Automations.Targets; got == nil || got.PreviousSession == nil || got.Chat == nil {
+	got := multi.Host(cfg.ID).Automations
+	if got == nil || got.Targets == nil || got.Targets.PreviousSession == nil || got.Targets.Chat == nil {
 		t.Fatalf("targets = %+v, want previousSession and chat present", got)
+	}
+	if got.Validate == nil {
+		t.Fatalf("validate = nil, want present")
 	}
 }
 

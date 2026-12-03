@@ -59,6 +59,8 @@ namespace Microsoft.AgentHostProtocol;
 [JsonSerializable(typeof(AutomationPendingRunLifecycle))]
 [JsonSerializable(typeof(AutomationPreviousSessionTarget))]
 [JsonSerializable(typeof(AutomationPreviousSessionTargetCapability))]
+[JsonSerializable(typeof(AutomationProblem))]
+[JsonSerializable(typeof(AutomationProblemSeverity))]
 [JsonSerializable(typeof(AutomationRemovedAction))]
 [JsonSerializable(typeof(AutomationRunCancellationCapability))]
 [JsonSerializable(typeof(AutomationRunCancelRequestedAction))]
@@ -89,6 +91,7 @@ namespace Microsoft.AgentHostProtocol;
 [JsonSerializable(typeof(AutomationTriggerEventDefinition))]
 [JsonSerializable(typeof(AutomationTriggerKind))]
 [JsonSerializable(typeof(AutomationUpdateRequestedAction))]
+[JsonSerializable(typeof(AutomationValidateCapability))]
 [JsonSerializable(typeof(BackgroundShellWork))]
 [JsonSerializable(typeof(BackgroundSubagentWork))]
 [JsonSerializable(typeof(BackgroundWork))]
@@ -574,6 +577,8 @@ namespace Microsoft.AgentHostProtocol;
 [JsonSerializable(typeof(UnsubscribeParams))]
 [JsonSerializable(typeof(UnsupportedProtocolVersionErrorData))]
 [JsonSerializable(typeof(UsageInfo))]
+[JsonSerializable(typeof(ValidateAutomationParams))]
+[JsonSerializable(typeof(ValidateAutomationResult))]
 [JsonSourceGenerationOptions(
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.Never,
