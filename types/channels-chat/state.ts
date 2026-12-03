@@ -537,6 +537,7 @@ export const enum ChatInputQuestionKind {
   Boolean = 'boolean',
   SingleSelect = 'single-select',
   MultiSelect = 'multi-select',
+  File = 'file',
 }
 
 /**
@@ -629,6 +630,33 @@ export interface ChatInputMultiSelectQuestion extends ChatInputQuestionBase {
 }
 
 /**
+ * File question within a chat input request, answered with a
+ * {@link ChatInputFilesAnswerValue}. Corresponds to an MCP `x-mcp-file`
+ * property.
+ *
+ * @stability 1.0
+ */
+export interface ChatInputFileQuestion extends ChatInputQuestionBase {
+  kind: ChatInputQuestionKind.File;
+  /** Accepted content types, such as `image/png` or `image/*`. Absent means any. */
+  contentTypes?: string[];
+  /**
+   * Maximum size of each file, in bytes.
+   *
+   * @integer
+   * @minimum 0
+   */
+  maxSize?: number;
+  /**
+   * Maximum number of files. Defaults to `1`.
+   *
+   * @integer
+   * @minimum 1
+   */
+  maxCount?: number;
+}
+
+/**
  * One question within a chat input request.
  *
  * @category Chat Input Types
@@ -637,7 +665,8 @@ export type ChatInputQuestion = ChatInputTextQuestion
   | ChatInputNumberQuestion
   | ChatInputBooleanQuestion
   | ChatInputSingleSelectQuestion
-  | ChatInputMultiSelectQuestion;
+  | ChatInputMultiSelectQuestion
+  | ChatInputFileQuestion;
 
 /**
  * The request payload carried by an {@link InputRequestResponsePart}.
@@ -673,6 +702,12 @@ export const enum ChatInputAnswerValueKind {
   Boolean = 'boolean',
   Selected = 'selected',
   SelectedMany = 'selected-many',
+  /**
+   * Files answering a {@link ChatInputFileQuestion}.
+   *
+   * @stability 1.0
+   */
+  Files = 'files',
 }
 
 /**
@@ -710,11 +745,73 @@ export interface ChatInputSelectedManyAnswerValue {
   freeformValues?: string[];
 }
 
+/**
+ * Files answering a {@link ChatInputFileQuestion}.
+ *
+ * @stability 1.0
+ */
+export interface ChatInputFilesAnswerValue {
+  kind: ChatInputAnswerValueKind.Files;
+  /** The files, in the order the user provided them */
+  value: ChatInputFile[];
+}
+
 export type ChatInputAnswerValue = ChatInputTextAnswerValue
   | ChatInputNumberAnswerValue
   | ChatInputBooleanAnswerValue
   | ChatInputSelectedAnswerValue
-  | ChatInputSelectedManyAnswerValue;
+  | ChatInputSelectedManyAnswerValue
+  | ChatInputFilesAnswerValue;
+
+/**
+ * Discriminant for {@link ChatInputFile} variants. Matches
+ * {@link ToolResultContentType}.
+ *
+ * @category Chat Input Types
+ * @exhaustive
+ * @stability 1.0
+ */
+export const enum ChatInputFileType {
+  EmbeddedResource = 'embeddedResource',
+  Resource = 'resource',
+}
+
+/**
+ * A file embedded inline as base64.
+ *
+ * @category Chat Input Types
+ * @stability 1.0
+ */
+export interface ChatInputEmbeddedFile {
+  type: ChatInputFileType.EmbeddedResource;
+  /** Base64-encoded data */
+  data: string;
+  /** Content type (e.g. `"image/png"`) */
+  contentType: string;
+  /** File name shown to the user */
+  name?: string;
+}
+
+/**
+ * A file referenced by {@link ContentRef}. The host fetches it from the
+ * client with `resourceRead`.
+ *
+ * @category Chat Input Types
+ * @stability 1.0
+ */
+export interface ChatInputResourceFile extends ContentRef {
+  type: ChatInputFileType.Resource;
+  /** File name shown to the user */
+  name?: string;
+}
+
+/**
+ * A file provided in answer to an input request.
+ *
+ * @category Chat Input Types
+ * @stability 1.0
+ */
+export type ChatInputFile = ChatInputEmbeddedFile | ChatInputResourceFile;
 
 export interface ChatInputAnswered {
   /** Answer state */

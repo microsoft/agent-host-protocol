@@ -1,0 +1,94 @@
+{
+  "name": "chat-input-completed-file-answers",
+  "group": "A",
+  "description": "chat/inputCompleted preserves embedded and resource files in files answer values.",
+  "type": "StateAction",
+  "input": {
+    "type": "chat/inputCompleted",
+    "requestId": "req-1",
+    "response": "accept",
+    "answers": {
+      "answer": {
+        "state": "submitted",
+        "value": {
+          "kind": "text",
+          "value": "The button overlaps"
+        }
+      },
+      "screenshot": {
+        "state": "submitted",
+        "value": {
+          "kind": "files",
+          "value": [
+            {
+              "type": "embeddedResource",
+              "name": "shot.png",
+              "contentType": "image/png",
+              "data": "iVBORw0KGgo="
+            }
+          ]
+        }
+      },
+      "log": {
+        "state": "submitted",
+        "value": {
+          "kind": "files",
+          "value": [
+            {
+              "type": "resource",
+              "name": "crash.log",
+              "uri": "file:///home/user/crash.log",
+              "contentType": "text/plain",
+              "sizeHint": 7340032
+            }
+          ]
+        }
+      }
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "type": "chat/inputCompleted",
+      "requestId": "req-1",
+      "response": "accept",
+      "answers": {
+        "answer": {
+          "state": "submitted",
+          "value": {
+            "kind": "text",
+            "value": "The button overlaps"
+          }
+        },
+        "screenshot": {
+          "state": "submitted",
+          "value": {
+            "kind": "files",
+            "value": [
+              {
+                "type": "embeddedResource",
+                "name": "shot.png",
+                "contentType": "image/png",
+                "data": "iVBORw0KGgo="
+              }
+            ]
+          }
+        },
+        "log": {
+          "state": "submitted",
+          "value": {
+            "kind": "files",
+            "value": [
+              {
+                "type": "resource",
+                "name": "crash.log",
+                "uri": "file:///home/user/crash.log",
+                "contentType": "text/plain",
+                "sizeHint": 7340032
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

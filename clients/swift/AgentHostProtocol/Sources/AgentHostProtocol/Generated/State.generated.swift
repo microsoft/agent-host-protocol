@@ -191,6 +191,8 @@ public enum ChatInputAnswerValueKind: Codable, Sendable, Equatable {
     case boolean
     case selected
     case selectedMany
+    /// Files answering a {@link ChatInputFileQuestion}.
+    case files
     /// Unknown raw value from a newer protocol version, preserved verbatim.
     case unknown(String)
 
@@ -203,6 +205,7 @@ public enum ChatInputAnswerValueKind: Codable, Sendable, Equatable {
         case "boolean": self = .boolean
         case "selected": self = .selected
         case "selected-many": self = .selectedMany
+        case "files": self = .files
         default: self = .unknown(raw)
         }
     }
@@ -215,6 +218,7 @@ public enum ChatInputAnswerValueKind: Codable, Sendable, Equatable {
         case .boolean: try container.encode("boolean")
         case .selected: try container.encode("selected")
         case .selectedMany: try container.encode("selected-many")
+        case .files: try container.encode("files")
         case .unknown(let raw): try container.encode(raw)
         }
     }
@@ -228,6 +232,7 @@ public enum ChatInputQuestionKind: Codable, Sendable, Equatable {
     case boolean
     case singleSelect
     case multiSelect
+    case file
     /// Unknown raw value from a newer protocol version, preserved verbatim.
     case unknown(String)
 
@@ -241,6 +246,7 @@ public enum ChatInputQuestionKind: Codable, Sendable, Equatable {
         case "boolean": self = .boolean
         case "single-select": self = .singleSelect
         case "multi-select": self = .multiSelect
+        case "file": self = .file
         default: self = .unknown(raw)
         }
     }
@@ -254,9 +260,19 @@ public enum ChatInputQuestionKind: Codable, Sendable, Equatable {
         case .boolean: try container.encode("boolean")
         case .singleSelect: try container.encode("single-select")
         case .multiSelect: try container.encode("multi-select")
+        case .file: try container.encode("file")
         case .unknown(let raw): try container.encode(raw)
         }
     }
+}
+
+/// Discriminant for {@link ChatInputFile} variants. Matches
+/// {@link ToolResultContentType}.
+///
+/// Stability: 1.0 - Early development.
+public enum ChatInputFileType: String, Codable, Sendable {
+    case embeddedResource = "embeddedResource"
+    case resource = "resource"
 }
 
 /// How a client completed an input request.
@@ -3641,6 +3657,23 @@ public struct ChatInputSelectedManyAnswerValue: Codable, Sendable, Equatable {
     }
 }
 
+/// Files answering a {@link ChatInputFileQuestion}.
+///
+/// Stability: 1.0 - Early development.
+public struct ChatInputFilesAnswerValue: Codable, Sendable, Equatable {
+    public var kind: ChatInputAnswerValueKind
+    /// The files, in the order the user provided them
+    public var value: [ChatInputFile]
+
+    public init(
+        kind: ChatInputAnswerValueKind,
+        value: [ChatInputFile]
+    ) {
+        self.kind = kind
+        self.value = value
+    }
+}
+
 public struct ChatInputAnswered: Codable, Sendable, Equatable {
     /// Answer state
     public var state: ChatInputAnswerState
@@ -3668,6 +3701,65 @@ public struct ChatInputSkipped: Codable, Sendable, Equatable {
     ) {
         self.state = state
         self.freeformValues = freeformValues
+    }
+}
+
+/// A file embedded inline as base64.
+///
+/// Stability: 1.0 - Early development.
+public struct ChatInputEmbeddedFile: Codable, Sendable, Equatable {
+    public var type: ChatInputFileType
+    /// Base64-encoded data
+    public var data: String
+    /// Content type (e.g. `"image/png"`)
+    public var contentType: String
+    /// File name shown to the user
+    public var name: String?
+
+    public init(
+        type: ChatInputFileType,
+        data: String,
+        contentType: String,
+        name: String? = nil
+    ) {
+        self.type = type
+        self.data = data
+        self.contentType = contentType
+        self.name = name
+    }
+}
+
+/// A file referenced by {@link ContentRef}. The host fetches it from the
+/// client with `resourceRead`.
+///
+/// Stability: 1.0 - Early development.
+public struct ChatInputResourceFile: Codable, Sendable, Equatable {
+    /// Content URI
+    public var uri: String
+    /// Approximate size in bytes
+    public var sizeHint: Int?
+    /// Content MIME type
+    public var contentType: String?
+    /// Content nonce
+    public var nonce: String?
+    public var type: ChatInputFileType
+    /// File name shown to the user
+    public var name: String?
+
+    public init(
+        uri: String,
+        sizeHint: Int? = nil,
+        contentType: String? = nil,
+        nonce: String? = nil,
+        type: ChatInputFileType,
+        name: String? = nil
+    ) {
+        self.uri = uri
+        self.sizeHint = sizeHint
+        self.contentType = contentType
+        self.nonce = nonce
+        self.type = type
+        self.name = name
     }
 }
 
@@ -3854,6 +3946,49 @@ public struct ChatInputMultiSelectQuestion: Codable, Sendable, Equatable {
         self.allowFreeformInput = allowFreeformInput
         self.min = min
         self.max = max
+    }
+}
+
+/// File question within a chat input request, answered with a
+/// {@link ChatInputFilesAnswerValue}. Corresponds to an MCP `x-mcp-file`
+/// property.
+///
+/// Stability: 1.0 - Early development.
+public struct ChatInputFileQuestion: Codable, Sendable, Equatable {
+    /// Stable question identifier used as the key in `answers`
+    public var id: String
+    /// Short display title
+    public var title: String?
+    /// Prompt shown to the user
+    public var message: String
+    /// Whether the user must answer this question to accept the request
+    public var required: Bool?
+    public var kind: ChatInputQuestionKind
+    /// Accepted content types, such as `image/png` or `image/*`. Absent means any.
+    public var contentTypes: [String]?
+    /// Maximum size of each file, in bytes.
+    public var maxSize: Int?
+    /// Maximum number of files. Defaults to `1`.
+    public var maxCount: Int?
+
+    public init(
+        id: String,
+        title: String? = nil,
+        message: String,
+        required: Bool? = nil,
+        kind: ChatInputQuestionKind,
+        contentTypes: [String]? = nil,
+        maxSize: Int? = nil,
+        maxCount: Int? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.message = message
+        self.required = required
+        self.kind = kind
+        self.contentTypes = contentTypes
+        self.maxSize = maxSize
+        self.maxCount = maxCount
     }
 }
 
@@ -10592,6 +10727,7 @@ public enum ChatInputQuestion: Codable, Sendable, Equatable {
     case boolean(ChatInputBooleanQuestion)
     case singleSelect(ChatInputSingleSelectQuestion)
     case multiSelect(ChatInputMultiSelectQuestion)
+    case file(ChatInputFileQuestion)
     /// Unknown or future discriminant; the raw payload is preserved
     /// and re-encoded verbatim for forward-compatibility.
     case unknown(AnyCodable)
@@ -10619,6 +10755,8 @@ public enum ChatInputQuestion: Codable, Sendable, Equatable {
             self = .singleSelect(try ChatInputSingleSelectQuestion(from: decoder))
         case "multi-select":
             self = .multiSelect(try ChatInputMultiSelectQuestion(from: decoder))
+        case "file":
+            self = .file(try ChatInputFileQuestion(from: decoder))
         default:
             self = .unknown(try AnyCodable(from: decoder))
         }
@@ -10632,6 +10770,7 @@ public enum ChatInputQuestion: Codable, Sendable, Equatable {
         case .boolean(let value): try value.encode(to: encoder)
         case .singleSelect(let value): try value.encode(to: encoder)
         case .multiSelect(let value): try value.encode(to: encoder)
+        case .file(let value): try value.encode(to: encoder)
         case .unknown(let value): try value.encode(to: encoder)
         }
     }
@@ -10643,6 +10782,7 @@ public enum ChatInputAnswerValue: Codable, Sendable, Equatable {
     case boolean(ChatInputBooleanAnswerValue)
     case selected(ChatInputSelectedAnswerValue)
     case selectedMany(ChatInputSelectedManyAnswerValue)
+    case files(ChatInputFilesAnswerValue)
     /// Unknown or future discriminant; the raw payload is preserved
     /// and re-encoded verbatim for forward-compatibility.
     case unknown(AnyCodable)
@@ -10668,6 +10808,8 @@ public enum ChatInputAnswerValue: Codable, Sendable, Equatable {
             self = .selected(try ChatInputSelectedAnswerValue(from: decoder))
         case "selected-many":
             self = .selectedMany(try ChatInputSelectedManyAnswerValue(from: decoder))
+        case "files":
+            self = .files(try ChatInputFilesAnswerValue(from: decoder))
         default:
             self = .unknown(try AnyCodable(from: decoder))
         }
@@ -10680,7 +10822,37 @@ public enum ChatInputAnswerValue: Codable, Sendable, Equatable {
         case .boolean(let value): try value.encode(to: encoder)
         case .selected(let value): try value.encode(to: encoder)
         case .selectedMany(let value): try value.encode(to: encoder)
+        case .files(let value): try value.encode(to: encoder)
         case .unknown(let value): try value.encode(to: encoder)
+        }
+    }
+}
+
+public enum ChatInputFile: Codable, Sendable, Equatable {
+    case embeddedResource(ChatInputEmbeddedFile)
+    case resource(ChatInputResourceFile)
+
+    private enum DiscriminantKey: String, CodingKey {
+        case discriminant = "type"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: DiscriminantKey.self)
+        let discriminant = try container.decode(String.self, forKey: .discriminant)
+        switch discriminant {
+        case "embeddedResource":
+            self = .embeddedResource(try ChatInputEmbeddedFile(from: decoder))
+        case "resource":
+            self = .resource(try ChatInputResourceFile(from: decoder))
+        default:
+            throw DecodingError.dataCorruptedError(forKey: .discriminant, in: container, debugDescription: "Unknown ChatInputFile discriminant: \(discriminant)")
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        switch self {
+        case .embeddedResource(let value): try value.encode(to: encoder)
+        case .resource(let value): try value.encode(to: encoder)
         }
     }
 }

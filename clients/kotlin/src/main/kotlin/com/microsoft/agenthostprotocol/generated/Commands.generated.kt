@@ -602,7 +602,14 @@ data class ClientCapabilities(
      *
      * Stability: 1.0 - Early development.
      */
-    val deferredTurns: DeferredTurnsCapability? = null
+    val deferredTurns: DeferredTurnsCapability? = null,
+    /**
+     * Client can answer {@link ChatInputFileQuestion}s. Hosts SHOULD only ask
+     * file questions when such a client can answer.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val inputFiles: InputFilesCapability? = null
 )
 
 /**
@@ -612,6 +619,14 @@ data class ClientCapabilities(
  */
 @Serializable
 class DeferredTurnsCapability
+
+/**
+ * Presence-only client capability for {@link ClientCapabilities.inputFiles}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class InputFilesCapability
 
 @Serializable
 data class AutomationCapabilities(

@@ -246,7 +246,22 @@ export interface ClientCapabilities {
    * @stability 1.0
    */
   deferredTurns?: DeferredTurnsCapability;
+  /**
+   * Client can answer {@link ChatInputFileQuestion}s. Hosts SHOULD only ask
+   * file questions when such a client can answer.
+   *
+   * @stability 1.0
+   */
+  inputFiles?: InputFilesCapability;
 }
+
+/**
+ * Presence-only client capability for {@link ClientCapabilities.inputFiles}.
+ *
+ * @category Commands
+ * @stability 1.0
+ */
+export interface InputFilesCapability {}
 
 /**
  * Presence-only client capability for {@link ClientCapabilities.deferredTurns}.

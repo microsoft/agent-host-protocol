@@ -302,6 +302,10 @@ value class ChatInputAnswerValueKind(val rawValue: String) {
         val BOOLEAN: ChatInputAnswerValueKind = ChatInputAnswerValueKind("boolean")
         val SELECTED: ChatInputAnswerValueKind = ChatInputAnswerValueKind("selected")
         val SELECTED_MANY: ChatInputAnswerValueKind = ChatInputAnswerValueKind("selected-many")
+        /**
+         * Files answering a {@link ChatInputFileQuestion}.
+         */
+        val FILES: ChatInputAnswerValueKind = ChatInputAnswerValueKind("files")
     }
 }
 
@@ -328,6 +332,7 @@ value class ChatInputQuestionKind(val rawValue: String) {
         val BOOLEAN: ChatInputQuestionKind = ChatInputQuestionKind("boolean")
         val SINGLE_SELECT: ChatInputQuestionKind = ChatInputQuestionKind("single-select")
         val MULTI_SELECT: ChatInputQuestionKind = ChatInputQuestionKind("multi-select")
+        val FILE: ChatInputQuestionKind = ChatInputQuestionKind("file")
     }
 }
 
@@ -339,6 +344,20 @@ internal object ChatInputQuestionKindSerializer : KSerializer<ChatInputQuestionK
     }
     override fun deserialize(decoder: Decoder): ChatInputQuestionKind =
         ChatInputQuestionKind(decoder.decodeString())
+}
+
+/**
+ * Discriminant for {@link ChatInputFile} variants. Matches
+ * {@link ToolResultContentType}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+enum class ChatInputFileType {
+    @SerialName("embeddedResource")
+    EMBEDDED_RESOURCE,
+    @SerialName("resource")
+    RESOURCE
 }
 
 /**
@@ -3413,6 +3432,20 @@ data class ChatInputSelectedManyAnswerValue(
     val freeformValues: List<String>? = null
 )
 
+/**
+ * Files answering a {@link ChatInputFileQuestion}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ChatInputFilesAnswerValue(
+    val kind: ChatInputAnswerValueKind,
+    /**
+     * The files, in the order the user provided them
+     */
+    val value: List<ChatInputFile>
+)
+
 @Serializable
 data class ChatInputAnswered(
     /**
@@ -3435,6 +3468,59 @@ data class ChatInputSkipped(
      * Free-form reason or value captured while skipping, if any
      */
     val freeformValues: List<String>? = null
+)
+
+/**
+ * A file embedded inline as base64.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ChatInputEmbeddedFile(
+    val type: ChatInputFileType,
+    /**
+     * Base64-encoded data
+     */
+    val data: String,
+    /**
+     * Content type (e.g. `"image/png"`)
+     */
+    val contentType: String,
+    /**
+     * File name shown to the user
+     */
+    val name: String? = null
+)
+
+/**
+ * A file referenced by {@link ContentRef}. The host fetches it from the
+ * client with `resourceRead`.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ChatInputResourceFile(
+    /**
+     * Content URI
+     */
+    val uri: String,
+    /**
+     * Approximate size in bytes
+     */
+    val sizeHint: Long? = null,
+    /**
+     * Content MIME type
+     */
+    val contentType: String? = null,
+    /**
+     * Content nonce
+     */
+    val nonce: String? = null,
+    val type: ChatInputFileType,
+    /**
+     * File name shown to the user
+     */
+    val name: String? = null
 )
 
 @Serializable
@@ -3596,6 +3682,46 @@ data class ChatInputMultiSelectQuestion(
      * Maximum selected item count
      */
     val max: Long? = null
+)
+
+/**
+ * File question within a chat input request, answered with a
+ * {@link ChatInputFilesAnswerValue}. Corresponds to an MCP `x-mcp-file`
+ * property.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ChatInputFileQuestion(
+    /**
+     * Stable question identifier used as the key in `answers`
+     */
+    val id: String,
+    /**
+     * Short display title
+     */
+    val title: String? = null,
+    /**
+     * Prompt shown to the user
+     */
+    val message: String,
+    /**
+     * Whether the user must answer this question to accept the request
+     */
+    val required: Boolean? = null,
+    val kind: ChatInputQuestionKind,
+    /**
+     * Accepted content types, such as `image/png` or `image/​*`. Absent means any.
+     */
+    val contentTypes: List<String>? = null,
+    /**
+     * Maximum size of each file, in bytes.
+     */
+    val maxSize: Long? = null,
+    /**
+     * Maximum number of files. Defaults to `1`.
+     */
+    val maxCount: Long? = null
 )
 
 @Serializable
@@ -8306,6 +8432,8 @@ value class ChatInputQuestionBoolean(val value: ChatInputBooleanQuestion) : Chat
 value class ChatInputQuestionSingleSelect(val value: ChatInputSingleSelectQuestion) : ChatInputQuestion
 @JvmInline
 value class ChatInputQuestionMultiSelect(val value: ChatInputMultiSelectQuestion) : ChatInputQuestion
+@JvmInline
+value class ChatInputQuestionFile(val value: ChatInputFileQuestion) : ChatInputQuestion
 /**
  * Forward-compat catch-all for unknown ChatInputQuestion discriminators.
  *
@@ -8336,6 +8464,7 @@ internal object ChatInputQuestionSerializer : KSerializer<ChatInputQuestion> {
             "boolean" -> ChatInputQuestionBoolean(input.json.decodeFromJsonElement(ChatInputBooleanQuestion.serializer(), element))
             "single-select" -> ChatInputQuestionSingleSelect(input.json.decodeFromJsonElement(ChatInputSingleSelectQuestion.serializer(), element))
             "multi-select" -> ChatInputQuestionMultiSelect(input.json.decodeFromJsonElement(ChatInputMultiSelectQuestion.serializer(), element))
+            "file" -> ChatInputQuestionFile(input.json.decodeFromJsonElement(ChatInputFileQuestion.serializer(), element))
             else -> ChatInputQuestionUnknown(obj)
         }
     }
@@ -8349,6 +8478,7 @@ internal object ChatInputQuestionSerializer : KSerializer<ChatInputQuestion> {
             is ChatInputQuestionBoolean -> output.json.encodeToJsonElement(ChatInputBooleanQuestion.serializer(), value.value)
             is ChatInputQuestionSingleSelect -> output.json.encodeToJsonElement(ChatInputSingleSelectQuestion.serializer(), value.value)
             is ChatInputQuestionMultiSelect -> output.json.encodeToJsonElement(ChatInputMultiSelectQuestion.serializer(), value.value)
+            is ChatInputQuestionFile -> output.json.encodeToJsonElement(ChatInputFileQuestion.serializer(), value.value)
             is ChatInputQuestionUnknown -> value.raw
         }
         output.encodeJsonElement(element)
@@ -8368,6 +8498,8 @@ value class ChatInputAnswerValueBoolean(val value: ChatInputBooleanAnswerValue) 
 value class ChatInputAnswerValueSelected(val value: ChatInputSelectedAnswerValue) : ChatInputAnswerValue
 @JvmInline
 value class ChatInputAnswerValueSelectedMany(val value: ChatInputSelectedManyAnswerValue) : ChatInputAnswerValue
+@JvmInline
+value class ChatInputAnswerValueFiles(val value: ChatInputFilesAnswerValue) : ChatInputAnswerValue
 /**
  * Forward-compat catch-all for unknown ChatInputAnswerValue discriminators.
  *
@@ -8397,6 +8529,7 @@ internal object ChatInputAnswerValueSerializer : KSerializer<ChatInputAnswerValu
             "boolean" -> ChatInputAnswerValueBoolean(input.json.decodeFromJsonElement(ChatInputBooleanAnswerValue.serializer(), element))
             "selected" -> ChatInputAnswerValueSelected(input.json.decodeFromJsonElement(ChatInputSelectedAnswerValue.serializer(), element))
             "selected-many" -> ChatInputAnswerValueSelectedMany(input.json.decodeFromJsonElement(ChatInputSelectedManyAnswerValue.serializer(), element))
+            "files" -> ChatInputAnswerValueFiles(input.json.decodeFromJsonElement(ChatInputFilesAnswerValue.serializer(), element))
             else -> ChatInputAnswerValueUnknown(obj)
         }
     }
@@ -8410,7 +8543,46 @@ internal object ChatInputAnswerValueSerializer : KSerializer<ChatInputAnswerValu
             is ChatInputAnswerValueBoolean -> output.json.encodeToJsonElement(ChatInputBooleanAnswerValue.serializer(), value.value)
             is ChatInputAnswerValueSelected -> output.json.encodeToJsonElement(ChatInputSelectedAnswerValue.serializer(), value.value)
             is ChatInputAnswerValueSelectedMany -> output.json.encodeToJsonElement(ChatInputSelectedManyAnswerValue.serializer(), value.value)
+            is ChatInputAnswerValueFiles -> output.json.encodeToJsonElement(ChatInputFilesAnswerValue.serializer(), value.value)
             is ChatInputAnswerValueUnknown -> value.raw
+        }
+        output.encodeJsonElement(element)
+    }
+}
+
+@Serializable(with = ChatInputFileSerializer::class)
+sealed interface ChatInputFile
+
+@JvmInline
+value class ChatInputFileEmbeddedResource(val value: ChatInputEmbeddedFile) : ChatInputFile
+@JvmInline
+value class ChatInputFileResource(val value: ChatInputResourceFile) : ChatInputFile
+
+internal object ChatInputFileSerializer : KSerializer<ChatInputFile> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("ChatInputFile")
+
+    override fun deserialize(decoder: Decoder): ChatInputFile {
+        val input = decoder as? JsonDecoder
+            ?: error("ChatInputFile can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for ChatInputFile")
+        val discriminant = (obj["type"] as? JsonPrimitive)?.content
+            ?: error("Missing type discriminator on ChatInputFile")
+        return when (discriminant) {
+            "embeddedResource" -> ChatInputFileEmbeddedResource(input.json.decodeFromJsonElement(ChatInputEmbeddedFile.serializer(), element))
+            "resource" -> ChatInputFileResource(input.json.decodeFromJsonElement(ChatInputResourceFile.serializer(), element))
+            else -> error("Unknown ChatInputFile discriminator: $discriminant")
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: ChatInputFile) {
+        val output = encoder as? JsonEncoder
+            ?: error("ChatInputFile can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is ChatInputFileEmbeddedResource -> output.json.encodeToJsonElement(ChatInputEmbeddedFile.serializer(), value.value)
+            is ChatInputFileResource -> output.json.encodeToJsonElement(ChatInputResourceFile.serializer(), value.value)
         }
         output.encodeJsonElement(element)
     }

@@ -139,6 +139,8 @@ const (
 	ChatInputAnswerValueKindBoolean      ChatInputAnswerValueKind = "boolean"
 	ChatInputAnswerValueKindSelected     ChatInputAnswerValueKind = "selected"
 	ChatInputAnswerValueKindSelectedMany ChatInputAnswerValueKind = "selected-many"
+	// Files answering a {@link ChatInputFileQuestion}.
+	ChatInputAnswerValueKindFiles ChatInputAnswerValueKind = "files"
 )
 
 // Question/input control kind.
@@ -151,6 +153,18 @@ const (
 	ChatInputQuestionKindBoolean      ChatInputQuestionKind = "boolean"
 	ChatInputQuestionKindSingleSelect ChatInputQuestionKind = "single-select"
 	ChatInputQuestionKindMultiSelect  ChatInputQuestionKind = "multi-select"
+	ChatInputQuestionKindFile         ChatInputQuestionKind = "file"
+)
+
+// Discriminant for {@link ChatInputFile} variants. Matches
+// {@link ToolResultContentType}.
+//
+// Stability: 1.0 - Early development.
+type ChatInputFileType string
+
+const (
+	ChatInputFileTypeEmbeddedResource ChatInputFileType = "embeddedResource"
+	ChatInputFileTypeResource         ChatInputFileType = "resource"
 )
 
 // How a client completed an input request.
@@ -2263,6 +2277,46 @@ type ChatInputSelectedManyAnswerValue struct {
 	FreeformValues []string `json:"freeformValues,omitempty"`
 }
 
+// Files answering a {@link ChatInputFileQuestion}.
+//
+// Stability: 1.0 - Early development.
+type ChatInputFilesAnswerValue struct {
+	Kind ChatInputAnswerValueKind `json:"kind"`
+	// The files, in the order the user provided them
+	Value []ChatInputFile `json:"value"`
+}
+
+// A file embedded inline as base64.
+//
+// Stability: 1.0 - Early development.
+type ChatInputEmbeddedFile struct {
+	Type ChatInputFileType `json:"type"`
+	// Base64-encoded data
+	Data string `json:"data"`
+	// Content type (e.g. `"image/png"`)
+	ContentType string `json:"contentType"`
+	// File name shown to the user
+	Name *string `json:"name,omitempty"`
+}
+
+// A file referenced by {@link ContentRef}. The host fetches it from the
+// client with `resourceRead`.
+//
+// Stability: 1.0 - Early development.
+type ChatInputResourceFile struct {
+	// Content URI
+	Uri URI `json:"uri"`
+	// Approximate size in bytes
+	SizeHint *int64 `json:"sizeHint,omitempty"`
+	// Content MIME type
+	ContentType *string `json:"contentType,omitempty"`
+	// Content nonce
+	Nonce *string           `json:"nonce,omitempty"`
+	Type  ChatInputFileType `json:"type"`
+	// File name shown to the user
+	Name *string `json:"name,omitempty"`
+}
+
 type ChatInputAnswered struct {
 	// Answer state
 	State ChatInputAnswerState `json:"state"`
@@ -2368,6 +2422,29 @@ type ChatInputMultiSelectQuestion struct {
 	Min *int64 `json:"min,omitempty"`
 	// Maximum selected item count
 	Max *int64 `json:"max,omitempty"`
+}
+
+// File question within a chat input request, answered with a
+// {@link ChatInputFilesAnswerValue}. Corresponds to an MCP `x-mcp-file`
+// property.
+//
+// Stability: 1.0 - Early development.
+type ChatInputFileQuestion struct {
+	// Stable question identifier used as the key in `answers`
+	Id string `json:"id"`
+	// Short display title
+	Title *string `json:"title,omitempty"`
+	// Prompt shown to the user
+	Message string `json:"message"`
+	// Whether the user must answer this question to accept the request
+	Required *bool                 `json:"required,omitempty"`
+	Kind     ChatInputQuestionKind `json:"kind"`
+	// Accepted content types, such as `image/png` or `image/*`. Absent means any.
+	ContentTypes []string `json:"contentTypes,omitempty"`
+	// Maximum size of each file, in bytes.
+	MaxSize *int64 `json:"maxSize,omitempty"`
+	// Maximum number of files. Defaults to `1`.
+	MaxCount *int64 `json:"maxCount,omitempty"`
 }
 
 // The request payload carried by an {@link InputRequestResponsePart}.
@@ -6466,6 +6543,7 @@ func (*ChatInputNumberQuestion) isChatInputQuestion()       {}
 func (*ChatInputBooleanQuestion) isChatInputQuestion()      {}
 func (*ChatInputSingleSelectQuestion) isChatInputQuestion() {}
 func (*ChatInputMultiSelectQuestion) isChatInputQuestion()  {}
+func (*ChatInputFileQuestion) isChatInputQuestion()         {}
 
 // ChatInputQuestionUnknown carries an unrecognized ChatInputQuestion variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
 type ChatInputQuestionUnknown struct {
@@ -6517,6 +6595,12 @@ func (u *ChatInputQuestion) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		u.Value = &value
+	case "file":
+		var value ChatInputFileQuestion
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
 	default:
 		raw := make(json.RawMessage, len(data))
 		copy(raw, data)
@@ -6553,6 +6637,7 @@ func (*ChatInputNumberAnswerValue) isChatInputAnswerValue()       {}
 func (*ChatInputBooleanAnswerValue) isChatInputAnswerValue()      {}
 func (*ChatInputSelectedAnswerValue) isChatInputAnswerValue()     {}
 func (*ChatInputSelectedManyAnswerValue) isChatInputAnswerValue() {}
+func (*ChatInputFilesAnswerValue) isChatInputAnswerValue()        {}
 
 // ChatInputAnswerValueUnknown carries an unrecognized ChatInputAnswerValue variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
 type ChatInputAnswerValueUnknown struct {
@@ -6598,6 +6683,12 @@ func (u *ChatInputAnswerValue) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		u.Value = &value
+	case "files":
+		var value ChatInputFilesAnswerValue
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
 	default:
 		raw := make(json.RawMessage, len(data))
 		copy(raw, data)
@@ -6614,6 +6705,54 @@ func (u ChatInputAnswerValue) MarshalJSON() ([]byte, error) {
 		}
 		return unk.Raw, nil
 	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal(u.Value)
+}
+
+// ChatInputFile is a file provided in answer to an input request.
+type ChatInputFile struct {
+	Value isChatInputFile
+}
+
+// isChatInputFile is the marker interface implemented by every
+// concrete variant of ChatInputFile.
+type isChatInputFile interface{ isChatInputFile() }
+
+func (*ChatInputEmbeddedFile) isChatInputFile() {}
+func (*ChatInputResourceFile) isChatInputFile() {}
+
+// UnmarshalJSON decodes the variant indicated by the "type" discriminator.
+func (u *ChatInputFile) UnmarshalJSON(data []byte) error {
+	disc, ok, err := readDiscriminator(data, "type")
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return missingDiscriminatorError("ChatInputFile", "type")
+	}
+	switch disc {
+	case "embeddedResource":
+		var value ChatInputEmbeddedFile
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "resource":
+		var value ChatInputResourceFile
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		return unknownDiscriminatorError("ChatInputFile", "type", disc)
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u ChatInputFile) MarshalJSON() ([]byte, error) {
 	if u.Value == nil {
 		return []byte("null"), nil
 	}

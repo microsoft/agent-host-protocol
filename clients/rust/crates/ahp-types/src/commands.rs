@@ -535,6 +535,12 @@ pub struct ClientCapabilities {
     /// Stability: 1.0 - Early development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deferred_turns: Option<DeferredTurnsCapability>,
+    /// Client can answer {@link ChatInputFileQuestion}s. Hosts SHOULD only ask
+    /// file questions when such a client can answer.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_files: Option<InputFilesCapability>,
 }
 
 /// Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
@@ -543,6 +549,13 @@ pub struct ClientCapabilities {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeferredTurnsCapability {}
+
+/// Presence-only client capability for {@link ClientCapabilities.inputFiles}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InputFilesCapability {}
 
 /// Automation features supported by this host authority.
 ///

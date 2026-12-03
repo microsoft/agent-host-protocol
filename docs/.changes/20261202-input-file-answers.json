@@ -1,0 +1,16 @@
+{
+  "type": "added",
+  "message": "Add experimental file questions to input requests (`ChatInputFileQuestion` and `ClientCapabilities.inputFiles`). Files are inline `embeddedResource` data or a `resource` `ContentRef`.",
+  "details": [
+    "```ts",
+    "// Host: ask for screenshots",
+    "{ id: 'screenshot', kind: 'file', message: 'Attach a screenshot',",
+    "  contentTypes: ['image/*'], maxSize: 5242880, maxCount: 3 }",
+    "",
+    "// Client: answer with an embedded image",
+    "{ state: 'submitted', value: { kind: 'files', value: [",
+    "  { type: 'embeddedResource', name: 'shot.png', contentType: 'image/png', data: 'iVBORw0KGgo...' }] } }",
+    "```",
+    "Read more in [Elicitation \u2014 File Answers](https://microsoft.github.io/agent-host-protocol/guide/elicitation#file-answers)."
+  ]
+}
