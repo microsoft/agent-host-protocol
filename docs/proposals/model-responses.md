@@ -379,9 +379,12 @@ A new response starts with no parts and a `running` lifecycle. The host streams 
 Some providers need state from a response to continue the conversation, such as signed or encrypted reasoning, or signatures on tool calls. The host returns it as `continuation`, an opaque string, when the response completes. The client sends it back as `continuation` on the assistant message it builds from the response's parts.
 
 - It's opaque to clients. Clients treat it like the conversation's content, because it can encode the model's reasoning.
-- It's valid only for the same provider, model, and principal, and only while the assistant message's parts are unchanged. A host SHOULD bind it to those parts so it can tell, and ignores a continuation it can't use.
+- It's valid only for the same provider, model, principal, and `requester`, and only while the assistant message's parts are unchanged. A host SHOULD bind it to those, so it can tell, and ignores a continuation it can't use.
 - Without a valid continuation, the host uses portable history ([§4.2](#_4-2-messages-and-parts)).
-- A client whose own API can't carry it, such as `vscode.lm`, keeps it itself, keyed by the assistant message's content, and adds it back when that message returns in history.
+- A client whose own API can't carry it, such as `vscode.lm`, may keep it itself and add it back when the assistant message returns in history. Two independent calls can return the same parts with different continuations, and a continuation can carry hidden reasoning from the conversation that produced it. So the client:
+  - keeps each continuation scoped to the provider, model, and requester of the response it came from, and never adds it to a call for another requester, model, or provider;
+  - adds it back only when exactly one kept response, within that scope, has the assistant message's parts, and otherwise omits it;
+  - limits how many continuations it keeps, and drops them with the conversation's other content.
 
 ### 4.6 Host rules
 
@@ -503,7 +506,7 @@ How each consumer maps onto a model response. None of this is normative.
 | `stopSequences` | Dropped. `ModelSelection.config` holds only JSON primitives, so a list can't be passed. |
 | `includeContext` other than `none` | Rejected |
 
-The completed lifecycle's `reason` maps to MCP's `stopReason` (`endTurn`, `maxTokens`, `toolUse`), and the parts map back to MCP content blocks. An MCP server sends history back without the continuation, so the client keeps it, keyed by the assistant message's content, or relies on portable history. `requester` is `{ kind: "mcpServer", id: "<server name>" }`. MCP's human-in-the-loop review stays in the client.
+The completed lifecycle's `reason` maps to MCP's `stopReason` (`endTurn`, `maxTokens`, `toolUse`), and the parts map back to MCP content blocks. An MCP server sends history back without the continuation, so the client keeps it, scoped to that server as the requester ([§4.5](#_4-5-continuation)), or relies on portable history. `requester` is `{ kind: "mcpServer", id: "<server name>" }`. MCP's human-in-the-loop review stays in the client.
 
 **A host-backed language model API.** For VS Code's `vscode.lm`:
 
@@ -519,7 +522,7 @@ The completed lifecycle's `reason` maps to MCP's `stopReason` (`endTurn`, `maxTo
 | The requesting extension | `requester: { kind: "extension", id: "<extension ID>" }`. VS Code's own provider knows it from the proposed `requestInitiator`. The stable provider API doesn't expose it. |
 | Streamed response parts | `modelResponse/part` and `modelResponse/delta` |
 | The cancellation token | `unsubscribe` |
-| `continuation` | `vscode.lm` messages have no place for it, so VS Code keeps it, keyed by the assistant message's content, and adds it back when the message returns in history. |
+| `continuation` | `vscode.lm` messages have no place for it, so VS Code keeps it, scoped to the requesting extension, provider, and model, and adds it back only when exactly one kept response matches the message ([§4.5](#_4-5-continuation)). |
 
 The editor asks for the user's consent before an extension uses a model, as it does today. `provideTokenCount` has no AHP counterpart; see [§9](#_9-open-questions).
 
