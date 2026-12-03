@@ -1,4 +1,5 @@
 ---
+name: channels-migration
 description: >-
   Migrate code that talks to or implements the Agent Host Protocol from the
   pre-channels model to the current channel-based model. Use when asked to
