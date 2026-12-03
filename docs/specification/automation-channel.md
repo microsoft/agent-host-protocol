@@ -58,14 +58,21 @@ the host returns a fresh catalogue snapshot.
 
 ## Commands
 
-Run and run-history commands use `channel: "ahp-automations://"` and carry the
-target entry's identifier as `automation`.
+Catalogue commands use `channel: "ahp-automations://"`. Run and run-history
+commands carry the target entry's identifier as `automation`;
+`validateAutomation` carries `automation` optionally when editing an existing
+entry.
 
 - `runAutomation` idempotently creates a run by `requestId` and returns its
   `resource`.
 - `fetchAutomationRuns` loads older summaries and publishes the updated full
   entry through `automation/set`.
-- `listAutomationTriggerDefinitions` returns host trigger schemas.
+- `validateAutomation` validates and normalizes a prospective
+  `AutomationDefinition` without side effects when
+  `InitializeResult.automations.validate` is present, returning the normalized
+  `definition` and any field- or definition-level `problems`.
+- `listAutomationTriggerDefinitions` returns host trigger schemas (scoped to
+  `ahp-root://`).
 
 ## Actions
 

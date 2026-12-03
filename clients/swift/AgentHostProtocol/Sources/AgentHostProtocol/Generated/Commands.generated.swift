@@ -190,6 +190,35 @@ public enum AuthenticateTargetKind: Codable, Sendable, Equatable {
     }
 }
 
+/// Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.
+public enum AutomationProblemSeverity: Codable, Sendable, Equatable {
+    /// The host would reject the definition on create or update.
+    case error
+    /// The host would accept the definition, but the user should be informed.
+    case warning
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    case unknown(String)
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "error": self = .error
+        case "warning": self = .warning
+        default: self = .unknown(raw)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .error: try container.encode("error")
+        case .warning: try container.encode("warning")
+        case .unknown(let raw): try container.encode(raw)
+        }
+    }
+}
+
 // MARK: - Command Types
 
 /// Copies source history through a completed turn into the new chat.
@@ -624,6 +653,9 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
     /// Present when definitions may set {@link AutomationDefinition.target}.
     /// Absence means each run creates a session.
     public var targets: AutomationTargetsCapabilities?
+    /// Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+    /// for side-effect-free validation and normalization of prospective automation definitions.
+    public var validate: AutomationValidateCapability?
 
     public init(
         create: AutomationCreateCapability? = nil,
@@ -632,7 +664,8 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
         runCancellation: AutomationRunCancellationCapability? = nil,
         runHistoryLimit: Int? = nil,
         customizations: AutomationCustomizationsCapability? = nil,
-        targets: AutomationTargetsCapabilities? = nil
+        targets: AutomationTargetsCapabilities? = nil,
+        validate: AutomationValidateCapability? = nil
     ) {
         self.create = create
         self.schedules = schedules
@@ -641,10 +674,19 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
         self.runHistoryLimit = runHistoryLimit
         self.customizations = customizations
         self.targets = targets
+        self.validate = validate
     }
 }
 
 public struct AutomationCreateCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+public struct AutomationValidateCapability: Codable, Sendable, Equatable {
 
     public init(
 
@@ -2850,6 +2892,78 @@ public struct FetchAutomationRunsResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct AutomationProblem: Codable, Sendable, Equatable {
+    /// Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+    /// for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+    /// to the definition as a whole rather than a specific field.
+    public var path: String?
+    /// User-facing explanation of the problem.
+    public var message: StringOrMarkdown
+    /// Whether this finding blocks saving or is advisory.
+    public var severity: AutomationProblemSeverity
+
+    public init(
+        path: String? = nil,
+        message: StringOrMarkdown,
+        severity: AutomationProblemSeverity
+    ) {
+        self.path = path
+        self.message = message
+        self.severity = severity
+    }
+}
+
+public struct ValidateAutomationParams: Codable, Sendable, Equatable {
+    /// Channel URI this command targets.
+    public var channel: String
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    public var meta: [String: AnyCodable]?
+    /// Complete prospective automation definition to validate.
+    public var definition: AutomationDefinition
+    /// Existing {@link AutomationEntry.resource} being edited, if any.
+    /// Omit when validating a definition for a new automation.
+    public var automation: String?
+
+    enum CodingKeys: String, CodingKey {
+        case channel
+        case meta = "_meta"
+        case definition
+        case automation
+    }
+
+    public init(
+        channel: String,
+        meta: [String: AnyCodable]? = nil,
+        definition: AutomationDefinition,
+        automation: String? = nil
+    ) {
+        self.channel = channel
+        self.meta = meta
+        self.definition = definition
+        self.automation = automation
+    }
+}
+
+public struct ValidateAutomationResult: Codable, Sendable, Equatable {
+    /// The definition as the host would store it, after applying the same
+    /// normalization it applies on create or update (for example, normalizing
+    /// event-trigger titles and descriptions or updating
+    /// {@link AutomationChatTarget.session}).
+    public var definition: AutomationDefinition
+    /// Validation findings for {@link ValidateAutomationResult.definition}.
+    /// Empty when the host would accept the definition without warnings.
+    public var problems: [AutomationProblem]
+
+    public init(
+        definition: AutomationDefinition,
+        problems: [AutomationProblem]
+    ) {
+        self.definition = definition
+        self.problems = problems
+    }
+}
+
 // MARK: - Command Unions
 
 public enum ChatSource: Codable, Sendable, Equatable {
@@ -3283,4 +3397,9 @@ extension RunAutomationParams: AHPCommand {
 extension FetchAutomationRunsParams: AHPCommand {
     public typealias Result = FetchAutomationRunsResult
     public static let method = "fetchAutomationRuns"
+}
+
+extension ValidateAutomationParams: AHPCommand {
+    public typealias Result = ValidateAutomationResult
+    public static let method = "validateAutomation"
 }

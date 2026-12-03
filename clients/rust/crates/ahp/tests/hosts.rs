@@ -245,6 +245,8 @@ async fn single_constructor_yields_connected_handle() {
         protected_resources: None,
         customizations: None,
         capabilities: None,
+        icons: None,
+        meta: None,
     };
     let state = FakeHostState::new().with_agents(vec![agent.clone()]);
     let factory = make_basic_factory(state);
@@ -452,6 +454,7 @@ async fn automation_capabilities_are_exposed_and_survive_reconnect() {
         run_history_limit: Some(25),
         customizations: None,
         targets: None,
+        validate: None,
     };
     let drop_after_init = Arc::new(AtomicBool::new(false));
     let return_replay = Arc::new(Mutex::new(true));

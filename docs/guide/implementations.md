@@ -17,6 +17,7 @@ for install snippets and per-language entry points.
 - **[VS Code](https://github.com/microsoft/vscode)** — VS Code includes Agent Sessions client code for working with AHP hosts.
 - **[ahpc](https://github.com/softov/ahpc)** — A terminal client for AHP: commands, an interactive chat TUI, and a tool server that lets an agent elsewhere drive the sessions on a host.
 - **[WeChat AHP](https://github.com/formulahendry/vscode-wechat-ahp)** — A VS Code extension for continuing an existing local Agent Host conversation from WeChat and receiving completed text replies.
+- **[Hostline](https://github.com/GreenJeans/ahp-android-client)** — A native Android and iOS client for watching sessions, approving tool calls, and steering agents from your phone.
 
 ## Servers
 

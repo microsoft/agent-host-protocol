@@ -269,6 +269,44 @@ impl<'de> serde::Deserialize<'de> for AuthenticateTargetKind {
     }
 }
 
+/// Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AutomationProblemSeverity {
+    /// The host would reject the definition on create or update.
+    Error,
+    /// The host would accept the definition, but the user should be informed.
+    Warning,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for AutomationProblemSeverity {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Error => serializer.serialize_str("error"),
+            Self::Warning => serializer.serialize_str("warning"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for AutomationProblemSeverity {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "error" => Self::Error,
+            "warning" => Self::Warning,
+            _ => Self::Unknown(raw),
+        })
+    }
+}
+
 // ─── Command Payloads ─────────────────────────────────────────────────
 
 /// Opens a TCP connection from the host to a destination on the host's network.
@@ -544,6 +582,10 @@ pub struct AutomationCapabilities {
     /// Absence means each run creates a session.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub targets: Option<AutomationTargetsCapabilities>,
+    /// Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+    /// for side-effect-free validation and normalization of prospective automation definitions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validate: Option<AutomationValidateCapability>,
 }
 
 /// Presence capability for {@link AutomationCreateRequestedAction |
@@ -554,6 +596,14 @@ pub struct AutomationCapabilities {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationCreateCapability {}
+
+/// Presence capability for {@link ValidateAutomationParams | `validateAutomation`}.
+///
+/// The empty object means "supported"; fields are reserved for future
+/// validation options.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationValidateCapability {}
 
 /// Host restrictions on portable {@link AutomationSchedule} triggers.
 ///
@@ -2328,6 +2378,69 @@ pub struct FetchAutomationRunsParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchAutomationRunsResult {}
+
+/// A single validation finding reported by
+/// {@link ValidateAutomationParams | `validateAutomation`}.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationProblem {
+    /// Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+    /// for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+    /// to the definition as a whole rather than a specific field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// User-facing explanation of the problem.
+    pub message: StringOrMarkdown,
+    /// Whether this finding blocks saving or is advisory.
+    pub severity: AutomationProblemSeverity,
+}
+
+/// Validate and normalize a prospective automation definition without side
+/// effects.
+///
+/// Clients call this command only when the host advertises
+/// {@link AutomationCapabilities.validate}. Validation persists nothing,
+/// captures no {@link AutomationSessionTemplate.customizations | customizations},
+/// and creates no runs.
+///
+/// Hosts SHOULD run the same normalization and validation checks they run for
+/// {@link AutomationCreateRequestedAction | `automation/createRequested`} and
+/// {@link AutomationUpdateRequestedAction | `automation/updateRequested`}, so a
+/// definition with no {@link AutomationProblemSeverity.Error | error} problems
+/// is accepted unless underlying state changes in between. When
+/// {@link ValidateAutomationParams.automation | `automation`} is provided and
+/// does not exist, the host MUST return `NotFound`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateAutomationParams {
+    /// Channel URI this command targets.
+    pub channel: Uri,
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+    /// Complete prospective automation definition to validate.
+    pub definition: AutomationDefinition,
+    /// Existing {@link AutomationEntry.resource} being edited, if any.
+    /// Omit when validating a definition for a new automation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation: Option<Uri>,
+}
+
+/// Normalized definition and validation findings returned by
+/// {@link ValidateAutomationParams | `validateAutomation`}.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateAutomationResult {
+    /// The definition as the host would store it, after applying the same
+    /// normalization it applies on create or update (for example, normalizing
+    /// event-trigger titles and descriptions or updating
+    /// {@link AutomationChatTarget.session}).
+    pub definition: AutomationDefinition,
+    /// Validation findings for {@link ValidateAutomationResult.definition}.
+    /// Empty when the host would accept the definition without warnings.
+    pub problems: Vec<AutomationProblem>,
+}
 
 // ─── ChatSource Union ─────────────────────────────────────────────────
 
