@@ -207,7 +207,9 @@ The host dispatches every action on the channel. Clients dispatch none.
 | `modelResponse/lifecycleChanged` | `lifecycle` | Replaces `lifecycle`. |
 
 The payloads are chat's without `turnId`, because a model response has one
-output.
+output, and without `_meta`, because no consumer needs per-event metadata. A
+host's diagnostics for a response fit in `UsageInfo._meta` and
+`ErrorInfo._meta`. A client can share chat's reducer logic for parts.
 
 The host adds each part with `modelResponse/part` before it streams into it,
 and part IDs are unique within the response. Deltas target a part by ID, so a
@@ -269,7 +271,9 @@ the response's parts.
 Problems with the call itself fail `createModelResponse`. Once it succeeds,
 failures are reported in state: the lifecycle becomes `failed`, with an
 `ErrorInfo`. Its `errorCode` is set when an AHP code applies, and its
-`errorType` is one of these well-known values when one fits:
+`errorType` is one of these well-known values when one fits. They're
+well-known for every `ErrorInfo`, not only for model responses, so a turn's
+error can use them too:
 
 | `errorType` | Meaning | What a client does |
 |---|---|---|

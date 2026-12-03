@@ -2723,13 +2723,6 @@ public sealed record ModelResponsePartAction
 
     /// <summary>The part to append.</summary>
     public required ModelAssistantPart Part { get; init; }
-
-    /// <summary>Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.</summary>
-    [JsonPropertyName("_meta")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, JsonElement>? Meta { get; init; }
 }
 
 /// <summary>Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
@@ -2749,13 +2742,6 @@ public sealed record ModelResponseDeltaAction
 
     /// <summary>Text chunk.</summary>
     public required string Content { get; init; }
-
-    /// <summary>Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.</summary>
-    [JsonPropertyName("_meta")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, JsonElement>? Meta { get; init; }
 }
 
 /// <summary>Appends text to the reasoning part whose `id` is `partId`, and records its
@@ -2784,13 +2770,6 @@ public sealed record ModelResponseReasoningAction
     /// <summary>Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Duration { get; init; }
-
-    /// <summary>Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.</summary>
-    [JsonPropertyName("_meta")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, JsonElement>? Meta { get; init; }
 }
 
 /// <summary>Replaces {@link ModelResponseState.lifecycle}.

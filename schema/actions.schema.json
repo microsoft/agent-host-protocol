@@ -2767,11 +2767,6 @@
         "part": {
           "$ref": "#/$defs/ModelAssistantPart",
           "description": "The part to append."
-        },
-        "_meta": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Additional provider-specific metadata for this action.\n\nClients MAY look for well-known keys here to provide enhanced UI."
         }
       },
       "required": [
@@ -2793,11 +2788,6 @@
         "content": {
           "type": "string",
           "description": "Text chunk."
-        },
-        "_meta": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Additional provider-specific metadata for this action.\n\nClients MAY look for well-known keys here to provide enhanced UI."
         }
       },
       "required": [
@@ -2829,11 +2819,6 @@
           "type": "integer",
           "description": "Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.",
           "minimum": 0
-        },
-        "_meta": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Additional provider-specific metadata for this action.\n\nClients MAY look for well-known keys here to provide enhanced UI."
         }
       },
       "required": [
@@ -3441,7 +3426,7 @@
       "properties": {
         "errorType": {
           "type": "string",
-          "description": "Error type identifier. Hosts MAY send any value; clients treat one they\ndon't recognize as a generic failure. Well-known values:\n\n- `rateLimited`: the host or the provider is over a rate or capacity\n  limit. Retry later, with backoff.\n- `quotaExceeded`: the account's quota is used up. Don't retry until the\n  user acts.\n- `timeout`: the host's time limit passed. May retry.\n- `invalidToolCall`: a model called a tool that wasn't offered, or with\n  arguments that aren't a JSON object. May retry."
+          "description": "Error type identifier. Hosts MAY send any value; clients treat one they\ndon't recognize as a generic failure. These values are well-known\nwherever an `ErrorInfo` appears, including turn errors and model\nresponses:\n\n- `rateLimited`: the host or the provider is over a rate or capacity\n  limit. Retry later, with backoff.\n- `quotaExceeded`: the account's quota is used up. Don't retry until the\n  user acts.\n- `timeout`: the host's time limit passed. May retry.\n- `invalidToolCall`: a model called a tool that wasn't offered, or with\n  arguments that aren't a JSON object. May retry."
         },
         "errorCode": {
           "$ref": "#/$defs/AhpErrorCode",

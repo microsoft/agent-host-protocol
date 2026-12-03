@@ -30,12 +30,6 @@ export interface ModelResponsePartAction {
   type: ActionType.ModelResponsePart;
   /** The part to append. */
   part: ModelAssistantPart;
-  /**
-   * Additional provider-specific metadata for this action.
-   *
-   * Clients MAY look for well-known keys here to provide enhanced UI.
-   */
-  _meta?: Record<string, unknown>;
 }
 
 /**
@@ -56,12 +50,6 @@ export interface ModelResponseDeltaAction {
   partId: string;
   /** Text chunk. */
   content: string;
-  /**
-   * Additional provider-specific metadata for this action.
-   *
-   * Clients MAY look for well-known keys here to provide enhanced UI.
-   */
-  _meta?: Record<string, unknown>;
 }
 
 /**
@@ -91,12 +79,6 @@ export interface ModelResponseReasoningAction {
    * @minimum 0
    */
   duration?: number;
-  /**
-   * Additional provider-specific metadata for this action.
-   *
-   * Clients MAY look for well-known keys here to provide enhanced UI.
-   */
-  _meta?: Record<string, unknown>;
 }
 
 /**

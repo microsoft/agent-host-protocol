@@ -1892,10 +1892,6 @@ type ModelResponsePartAction struct {
 	Type ActionType `json:"type"`
 	// The part to append.
 	Part ModelAssistantPart `json:"part"`
-	// Additional provider-specific metadata for this action.
-	//
-	// Clients MAY look for well-known keys here to provide enhanced UI.
-	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
@@ -1912,10 +1908,6 @@ type ModelResponseDeltaAction struct {
 	PartId string `json:"partId"`
 	// Text chunk.
 	Content string `json:"content"`
-	// Additional provider-specific metadata for this action.
-	//
-	// Clients MAY look for well-known keys here to provide enhanced UI.
-	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // Appends text to the reasoning part whose `id` is `partId`, and records its
@@ -1937,10 +1929,6 @@ type ModelResponseReasoningAction struct {
 	StartedAt *string `json:"startedAt,omitempty"`
 	// Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
 	Duration *int64 `json:"duration,omitempty"`
-	// Additional provider-specific metadata for this action.
-	//
-	// Clients MAY look for well-known keys here to provide enhanced UI.
-	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // Replaces {@link ModelResponseState.lifecycle}.

@@ -2736,25 +2736,13 @@ public struct ModelResponsePartAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// The part to append.
     public var part: ModelAssistantPart
-    /// Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.
-    public var meta: [String: AnyCodable]?
-
-    enum CodingKeys: String, CodingKey {
-        case type
-        case part
-        case meta = "_meta"
-    }
 
     public init(
         type: ActionType,
-        part: ModelAssistantPart,
-        meta: [String: AnyCodable]? = nil
+        part: ModelAssistantPart
     ) {
         self.type = type
         self.part = part
-        self.meta = meta
     }
 }
 
@@ -2772,28 +2760,15 @@ public struct ModelResponseDeltaAction: Codable, Sendable, Equatable {
     public var partId: String
     /// Text chunk.
     public var content: String
-    /// Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.
-    public var meta: [String: AnyCodable]?
-
-    enum CodingKeys: String, CodingKey {
-        case type
-        case partId
-        case content
-        case meta = "_meta"
-    }
 
     public init(
         type: ActionType,
         partId: String,
-        content: String,
-        meta: [String: AnyCodable]? = nil
+        content: String
     ) {
         self.type = type
         self.partId = partId
         self.content = content
-        self.meta = meta
     }
 }
 
@@ -2816,34 +2791,19 @@ public struct ModelResponseReasoningAction: Codable, Sendable, Equatable {
     public var startedAt: String?
     /// Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
     public var duration: Int?
-    /// Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.
-    public var meta: [String: AnyCodable]?
-
-    enum CodingKeys: String, CodingKey {
-        case type
-        case partId
-        case content
-        case startedAt
-        case duration
-        case meta = "_meta"
-    }
 
     public init(
         type: ActionType,
         partId: String,
         content: String,
         startedAt: String? = nil,
-        duration: Int? = nil,
-        meta: [String: AnyCodable]? = nil
+        duration: Int? = nil
     ) {
         self.type = type
         self.partId = partId
         self.content = content
         self.startedAt = startedAt
         self.duration = duration
-        self.meta = meta
     }
 }
 

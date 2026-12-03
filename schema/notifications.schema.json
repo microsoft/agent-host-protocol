@@ -843,7 +843,7 @@
       "properties": {
         "errorType": {
           "type": "string",
-          "description": "Error type identifier. Hosts MAY send any value; clients treat one they\ndon't recognize as a generic failure. Well-known values:\n\n- `rateLimited`: the host or the provider is over a rate or capacity\n  limit. Retry later, with backoff.\n- `quotaExceeded`: the account's quota is used up. Don't retry until the\n  user acts.\n- `timeout`: the host's time limit passed. May retry.\n- `invalidToolCall`: a model called a tool that wasn't offered, or with\n  arguments that aren't a JSON object. May retry."
+          "description": "Error type identifier. Hosts MAY send any value; clients treat one they\ndon't recognize as a generic failure. These values are well-known\nwherever an `ErrorInfo` appears, including turn errors and model\nresponses:\n\n- `rateLimited`: the host or the provider is over a rate or capacity\n  limit. Retry later, with backoff.\n- `quotaExceeded`: the account's quota is used up. Don't retry until the\n  user acts.\n- `timeout`: the host's time limit passed. May retry.\n- `invalidToolCall`: a model called a tool that wasn't offered, or with\n  arguments that aren't a JSON object. May retry."
         },
         "errorCode": {
           "$ref": "#/$defs/AhpErrorCode",

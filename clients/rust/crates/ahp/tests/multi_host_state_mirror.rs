@@ -314,7 +314,6 @@ fn model_responses_are_reduced_and_reset_per_host() {
             action: StateAction::ModelResponseDelta(ModelResponseDeltaAction {
                 part_id: "p1".into(),
                 content: "lo".into(),
-                meta: None,
             }),
             server_seq: 2,
             origin: None,

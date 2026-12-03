@@ -442,7 +442,9 @@ export interface UsageInfo {
 export interface ErrorInfo {
   /**
    * Error type identifier. Hosts MAY send any value; clients treat one they
-   * don't recognize as a generic failure. Well-known values:
+   * don't recognize as a generic failure. These values are well-known
+   * wherever an `ErrorInfo` appears, including turn errors and model
+   * responses:
    *
    * - `rateLimited`: the host or the provider is over a rate or capacity
    *   limit. Retry later, with backoff.

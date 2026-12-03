@@ -2467,11 +2467,6 @@ pub struct SearchLifecycleChangedAction {
 pub struct ModelResponsePartAction {
     /// The part to append.
     pub part: ModelAssistantPart,
-    /// Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.
-    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<JsonObject>,
 }
 
 /// Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
@@ -2489,11 +2484,6 @@ pub struct ModelResponseDeltaAction {
     pub part_id: String,
     /// Text chunk.
     pub content: String,
-    /// Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.
-    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<JsonObject>,
 }
 
 /// Appends text to the reasoning part whose `id` is `partId`, and records its
@@ -2518,11 +2508,6 @@ pub struct ModelResponseReasoningAction {
     /// Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub duration: Option<i64>,
-    /// Additional provider-specific metadata for this action.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI.
-    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
-    pub meta: Option<JsonObject>,
 }
 
 /// Replaces {@link ModelResponseState.lifecycle}.

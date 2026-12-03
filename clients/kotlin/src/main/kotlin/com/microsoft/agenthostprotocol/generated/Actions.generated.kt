@@ -1830,14 +1830,7 @@ data class ModelResponsePartAction(
     /**
      * The part to append.
      */
-    val part: ModelAssistantPart,
-    /**
-     * Additional provider-specific metadata for this action.
-     *
-     * Clients MAY look for well-known keys here to provide enhanced UI.
-     */
-    @SerialName("_meta")
-    val meta: Map<String, JsonElement>? = null
+    val part: ModelAssistantPart
 )
 
 /**
@@ -1860,14 +1853,7 @@ data class ModelResponseDeltaAction(
     /**
      * Text chunk.
      */
-    val content: String,
-    /**
-     * Additional provider-specific metadata for this action.
-     *
-     * Clients MAY look for well-known keys here to provide enhanced UI.
-     */
-    @SerialName("_meta")
-    val meta: Map<String, JsonElement>? = null
+    val content: String
 )
 
 /**
@@ -1899,14 +1885,7 @@ data class ModelResponseReasoningAction(
     /**
      * Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
      */
-    val duration: Long? = null,
-    /**
-     * Additional provider-specific metadata for this action.
-     *
-     * Clients MAY look for well-known keys here to provide enhanced UI.
-     */
-    @SerialName("_meta")
-    val meta: Map<String, JsonElement>? = null
+    val duration: Long? = null
 )
 
 /**
