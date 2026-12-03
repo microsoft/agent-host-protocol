@@ -1,0 +1,26 @@
+{
+  "description": "session/providerChanged is a no-op for a session that is not a draft",
+  "reducer": "session",
+  "initial": {
+    "provider": "copilot",
+    "title": "Test",
+    "activeClients": [],
+    "chats": [],
+    "status": 1,
+    "lifecycle": "ready"
+  },
+  "actions": [
+    {
+      "type": "session/providerChanged",
+      "provider": "claude"
+    }
+  ],
+  "expected": {
+    "provider": "copilot",
+    "title": "Test",
+    "activeClients": [],
+    "chats": [],
+    "status": 1,
+    "lifecycle": "ready"
+  }
+}

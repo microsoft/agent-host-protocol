@@ -34,6 +34,10 @@ export interface SessionReadyAction {
 /**
  * Session backend failed to initialize.
  *
+ * The reducer records `error` in {@link SessionState.creationError} and moves
+ * {@link SessionState.lifecycle} to {@link SessionLifecycle.Failed}, or back to
+ * {@link SessionLifecycle.Draft} when `returnToDraft` is set.
+ *
  * @category Session Actions
  * @version 1
  */
@@ -41,6 +45,16 @@ export interface SessionCreationFailedAction {
   type: ActionType.SessionCreationFailed;
   /** Error details */
   error: ErrorInfo;
+  /**
+   * Return a submitted draft to {@link SessionLifecycle.Draft} instead of
+   * failing it, so the user can change its inputs and submit it again. The
+   * reducer also sets {@link SessionStatus.IsDraft}. Hosts MUST undo any
+   * partial preparation before dispatching this (see
+   * {@link /specification/session-channel#failed-submission | Failed submission}).
+   *
+   * @stability 1.0
+   */
+  returnToDraft?: boolean;
 }
 
 /**
@@ -61,6 +75,28 @@ export interface SessionCreationFailedAction {
  */
 export interface SessionDraftSubmittedAction {
   type: ActionType.SessionDraftSubmitted;
+}
+
+/**
+ * The agent provider of a draft session changed. The reducer sets
+ * {@link SessionMetadata.provider}; it is a no-op for a session that is not a
+ * {@link SessionLifecycle.Draft | draft}, and hosts MUST reject it for one.
+ *
+ * The host re-resolves everything derived from the provider: it publishes the
+ * new config with `session/configSchemaChanged`, updates customizations and
+ * server tools, and clears model or agent selections in the default chat's
+ * draft message that the new provider does not offer (see
+ * {@link /specification/session-channel#editing-a-draft | Editing a draft}).
+ *
+ * @category Session Actions
+ * @version 1
+ * @clientDispatchable
+ * @stability 1.0
+ */
+export interface SessionProviderChangedAction {
+  type: ActionType.SessionProviderChanged;
+  /** The new agent provider ID. */
+  provider: string;
 }
 
 /**

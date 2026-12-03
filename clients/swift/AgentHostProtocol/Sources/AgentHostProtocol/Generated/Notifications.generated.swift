@@ -246,7 +246,9 @@ public struct SessionSummaryChangedParams: Codable, Sendable, Equatable {
     /// Mutable summary fields that changed; omitted fields are unchanged.
     ///
     /// Identity fields (`resource`, `provider`, `createdAt`) never change and
-    /// MUST be omitted by senders; receivers SHOULD ignore them if present.
+    /// MUST be omitted by senders; receivers SHOULD ignore them if present. The
+    /// exception is a {@link SessionLifecycle.Draft | draft}'s `provider`, which
+    /// changes with `session/providerChanged` and is sent here when it does.
     /// When `chats` is present, it replaces the complete compact chat catalog.
     public var changes: PartialSessionSummary
 
@@ -367,9 +369,9 @@ public struct OtlpExportMetricsParams: Codable, Sendable, Equatable {
 // MARK: - Partial Summary Types
 
 public struct PartialSessionSummary: Codable, Sendable, Equatable {
-    /// Agent provider ID
+    /// Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
     public var provider: String?
-    /// Session title
     public var title: String?
     /// Current session status
     public var status: SessionStatus?

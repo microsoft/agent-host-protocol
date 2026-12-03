@@ -41,6 +41,7 @@ stateDiagram-v2
   draft --> creating: session/draftSubmitted
   creating --> ready: session/ready
   creating --> failed: session/creationFailed
+  creating --> draft: session/creationFailed (returnToDraft)
 ```
 
 ### Creation
@@ -86,11 +87,20 @@ All of a draft's inputs remain editable:
 |---|---|
 | Config values | `session/configChanged`. Every schema property is mutable while drafting; `sessionMutable` applies after submission. |
 | Working directories | `session/workingDirectorySet`, `session/workingDirectoryRemoved`, and `session/workingDirectoryReplaced`. Primary-slot restrictions do not apply, and the only directory may be replaced even without `multipleWorkingDirectories`. |
+| Agent provider | [`session/providerChanged`](/reference/session#sessionproviderchangedaction). |
 | Unsent message | `chat/draftChanged` on the default chat. |
 | Title | `session/titleChanged`. |
 
-The agent provider cannot change. To switch provider, create a new draft and
-carry the message over.
+Changing the agent provider keeps the session URI, so clients keep their
+bindings to the draft and its default chat. After accepting
+`session/providerChanged`, the host re-resolves everything derived from the
+provider: it publishes the new config with `session/configSchemaChanged`,
+updates customizations and server tools, announces the new `provider` in
+`root/sessionSummaryChanged`, and clears any model or agent selection in the
+default chat's `draft` that the new provider does not offer, with
+`chat/draftChanged`. The host leaves the default chat's
+[`provider`](/reference/chat#chatstate) unset while the session is a draft, so
+the chat follows the session's provider.
 
 The host keeps the draft's config resolved. When an accepted change alters the
 schema or its defaults (for example, choosing an isolated checkout adds a
@@ -122,8 +132,27 @@ then echoes the turn. The host prepares the session from its final inputs
 (creating any isolated checkout the config selects, which it publishes by
 replacing the working directory) and dispatches `session/ready` or
 `session/creationFailed`, as for any other creation. The turn waits while the
-session is `creating` and begins once it is `ready`. If creation fails, the host
-ends the turn with an error.
+session is `creating` and begins once it is `ready`.
+
+#### Failed submission
+
+If preparing a submitted draft fails, the host SHOULD return the session to a
+draft rather than leave it `failed`, so the user can change its inputs, or pick
+another agent provider, and submit it again. To do so, the host:
+
+1. undoes any partial preparation, such as a partially created worktree, and
+   restores the working directories the draft requested;
+2. dispatches [`session/creationFailed`](/reference/session#sessioncreationfailedaction)
+   with `returnToDraft: true`, which moves the session back to `draft`, sets
+   `IsDraft`, and records the error in
+   [`creationError`](/reference/session#sessionstate); and
+3. on the default chat, removes the waiting turn with `chat/truncated` and puts
+   its message back in the chat's `draft` with `chat/draftChanged`.
+
+Clients SHOULD show `creationError` alongside the draft. Submitting the draft
+again clears it. A host that cannot return the session to a draft dispatches
+`session/creationFailed` without `returnToDraft` and ends the turn with an
+error, as for any failed creation.
 
 #### Visibility and cleanup
 
@@ -137,8 +166,10 @@ announcing a draft to other clients until it has content, such as a non-empty
 message draft or a changed input.
 
 Clients SHOULD dispose drafts the user abandons, such as a composer closed
-without typing, with [`disposeSession`](#disposal). Hosts MAY dispose drafts that
-have no content after an idle period of their choosing.
+without typing, with [`disposeSession`](#disposal). The host MUST NOT dispose a
+draft that has active subscribers, scheduled or queued messages, or other
+references to it, but MAY dispose a draft at any other time. Disposal is
+announced with `root/sessionRemoved` as for any session.
 
 ### Active session
 

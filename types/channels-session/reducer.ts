@@ -184,21 +184,38 @@ export function sessionReducer(state: SessionState, action: SessionAction, log?:
       return { ...state, lifecycle: SessionLifecycle.Ready };
 
     case ActionType.SessionCreationFailed:
+      if (action.returnToDraft) {
+        return {
+          ...state,
+          lifecycle: SessionLifecycle.Draft,
+          status: withStatusFlag(state.status, SessionStatus.IsDraft, true),
+          creationError: action.error,
+        };
+      }
       return {
         ...state,
         lifecycle: SessionLifecycle.Failed,
         creationError: action.error,
       };
 
-    case ActionType.SessionDraftSubmitted:
+    case ActionType.SessionDraftSubmitted: {
       if (state.lifecycle !== SessionLifecycle.Draft) {
         return state;
       }
+      // Drop the error from a previous failed submission.
+      const { creationError: _, ...rest } = state;
       return {
-        ...state,
+        ...rest,
         lifecycle: SessionLifecycle.Creating,
         status: withStatusFlag(state.status, SessionStatus.IsDraft, false),
       };
+    }
+
+    case ActionType.SessionProviderChanged:
+      if (state.lifecycle !== SessionLifecycle.Draft) {
+        return state;
+      }
+      return { ...state, provider: action.provider };
 
     case ActionType.SessionChatAdded: {
       const list = state.chats;

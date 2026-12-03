@@ -795,8 +795,27 @@ public func sessionReducer(state: SessionState, action: StateAction) -> SessionS
 
     case .sessionCreationFailed(let a):
         var next = state
-        next.lifecycle = .failed
         next.creationError = a.error
+        if a.returnToDraft == true {
+            next.lifecycle = .draft
+            next.status = withStatusFlag(next.status, .isDraft, true)
+        } else {
+            next.lifecycle = .failed
+        }
+        return next
+
+    case .sessionDraftSubmitted:
+        guard state.lifecycle == .draft else { return state }
+        var next = state
+        next.lifecycle = .creating
+        next.status = withStatusFlag(next.status, .isDraft, false)
+        next.creationError = nil
+        return next
+
+    case .sessionProviderChanged(let a):
+        guard state.lifecycle == .draft else { return state }
+        var next = state
+        next.provider = a.provider
         return next
 
     case .sessionChatAdded(let a):
@@ -871,6 +890,14 @@ public func sessionReducer(state: SessionState, action: StateAction) -> SessionS
     case .sessionChangesetsChanged(let a):
         var next = state
         next.changesets = a.changesets
+        return next
+
+    case .sessionConfigSchemaChanged(let a):
+        var next = state
+        next.config = SessionConfigState(
+            schema: a.schema,
+            values: a.values ?? state.config?.values ?? [:]
+        )
         return next
 
     case .sessionConfigChanged(let a):

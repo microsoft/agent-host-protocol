@@ -1,0 +1,34 @@
+{
+  "description": "session/creationFailed with returnToDraft moves the session back to draft, sets IsDraft, and records the error",
+  "reducer": "session",
+  "initial": {
+    "provider": "copilot",
+    "title": "Test",
+    "activeClients": [],
+    "chats": [],
+    "status": 1,
+    "lifecycle": "creating"
+  },
+  "actions": [
+    {
+      "type": "session/creationFailed",
+      "error": {
+        "errorType": "init",
+        "message": "Failed to create worktree"
+      },
+      "returnToDraft": true
+    }
+  ],
+  "expected": {
+    "provider": "copilot",
+    "title": "Test",
+    "activeClients": [],
+    "chats": [],
+    "status": 129,
+    "lifecycle": "draft",
+    "creationError": {
+      "errorType": "init",
+      "message": "Failed to create worktree"
+    }
+  }
+}

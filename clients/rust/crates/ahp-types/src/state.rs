@@ -53,8 +53,18 @@ pub enum PendingMessageKind {
 }
 
 /// Session initialization state.
+///
+/// A session created with {@link CreateSessionParams.draft} starts in `draft`,
+/// moves to `creating` when it is submitted, and then to `ready` or `failed`.
+/// A submission whose preparation fails may instead return it to `draft`.
+/// Other sessions start in `creating`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SessionLifecycle {
+    /// The session has been described but not submitted. The host has not
+    /// prepared any working directories, worktrees, or repositories for it, and
+    /// its inputs remain editable. See
+    /// {@link /specification/session-channel#draft-sessions | Draft sessions}.
+    Draft,
     Creating,
     Ready,
     Failed,
@@ -68,6 +78,7 @@ impl serde::Serialize for SessionLifecycle {
         S: serde::Serializer,
     {
         match self {
+            Self::Draft => serializer.serialize_str("draft"),
             Self::Creating => serializer.serialize_str("creating"),
             Self::Ready => serializer.serialize_str("ready"),
             Self::Failed => serializer.serialize_str("failed"),
@@ -83,6 +94,7 @@ impl<'de> serde::Deserialize<'de> for SessionLifecycle {
     {
         let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
         Ok(match raw.as_str() {
+            "draft" => Self::Draft,
             "creating" => Self::Creating,
             "ready" => Self::Ready,
             "failed" => Self::Failed,
@@ -117,6 +129,10 @@ impl SessionStatus {
     pub const IsRead: SessionStatus = SessionStatus(32);
     /// The session has been archived by the client.
     pub const IsArchived: SessionStatus = SessionStatus(64);
+    /// The session is a draft that has not been submitted. Set exactly while
+    /// {@link SessionState.lifecycle} is {@link SessionLifecycle.Draft}, so that
+    /// catalogue consumers can tell drafts apart without subscribing.
+    pub const IsDraft: SessionStatus = SessionStatus(128);
 
     /// The raw `u32` bitset value (every set bit, known or not).
     #[inline]
@@ -2730,7 +2746,9 @@ pub struct ChatState {
     /// differs. The chat's agent provider never changes, but `provider` is
     /// reported relative to its session, so `chat/moved` may set or clear it.
     /// `session/chatUpdated` does not carry it. Forks and side chats use the
-    /// source chat's agent provider.
+    /// source chat's agent provider. The default chat of a
+    /// {@link SessionLifecycle.Draft | draft} leaves it unset, so it follows the
+    /// session when `session/providerChanged` changes the draft's provider.
     ///
     /// Stability: 1.0 - Early development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3014,9 +3032,9 @@ pub struct SideChatSelection {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionState {
-    /// Agent provider ID
+    /// Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
     pub provider: String,
-    /// Session title
     pub title: String,
     /// Current session status
     pub status: u32,
@@ -3354,9 +3372,9 @@ pub struct SessionToolAuthenticationRequest {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionSummary {
-    /// Agent provider ID
+    /// Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
     pub provider: String,
-    /// Session title
     pub title: String,
     /// Current session status
     pub status: u32,
@@ -3537,7 +3555,10 @@ pub struct SessionConfigPropertySchema {
     /// seed/recent values for initial display.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub enum_dynamic: Option<bool>,
-    /// When `true`, the user may change this property after session creation
+    /// When `true`, the user may change this property after the session is
+    /// created. While a session is a {@link SessionLifecycle.Draft | draft},
+    /// every property may change regardless of this flag; it applies once the
+    /// draft is submitted.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session_mutable: Option<bool>,
     /// When `true`, the property may be changed per chat with

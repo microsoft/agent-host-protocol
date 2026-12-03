@@ -89,7 +89,9 @@ export interface ChatState {
    * differs. The chat's agent provider never changes, but `provider` is
    * reported relative to its session, so `chat/moved` may set or clear it.
    * `session/chatUpdated` does not carry it. Forks and side chats use the
-   * source chat's agent provider.
+   * source chat's agent provider. The default chat of a
+   * {@link SessionLifecycle.Draft | draft} leaves it unset, so it follows the
+   * session when `session/providerChanged` changes the draft's provider.
    * @stability 1.0
    */
   provider?: string;

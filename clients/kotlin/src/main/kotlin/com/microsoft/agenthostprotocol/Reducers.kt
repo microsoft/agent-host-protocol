@@ -615,10 +615,27 @@ public fun rootReducer(state: RootState, action: StateAction): RootState = when 
 public fun sessionReducer(state: SessionState, action: StateAction): SessionState = when (action) {
     is StateActionSessionReady -> state.copy(lifecycle = SessionLifecycle.READY)
 
-    is StateActionSessionCreationFailed -> state.copy(
-        lifecycle = SessionLifecycle.FAILED,
-        creationError = action.value.error,
+    is StateActionSessionCreationFailed -> if (action.value.returnToDraft == true) {
+        state.copy(
+            lifecycle = SessionLifecycle.DRAFT,
+            status = withStatusFlag(state.status, SessionStatus.IS_DRAFT, true),
+            creationError = action.value.error,
+        )
+    } else {
+        state.copy(
+            lifecycle = SessionLifecycle.FAILED,
+            creationError = action.value.error,
+        )
+    }
+
+    is StateActionSessionDraftSubmitted -> if (state.lifecycle != SessionLifecycle.DRAFT) state else state.copy(
+        lifecycle = SessionLifecycle.CREATING,
+        status = withStatusFlag(state.status, SessionStatus.IS_DRAFT, false),
+        creationError = null,
     )
+
+    is StateActionSessionProviderChanged ->
+        if (state.lifecycle != SessionLifecycle.DRAFT) state else state.copy(provider = action.value.provider)
 
     is StateActionSessionChatAdded -> {
         val summary = action.value.summary
@@ -696,6 +713,13 @@ public fun sessionReducer(state: SessionState, action: StateAction): SessionStat
     is StateActionSessionActivityChanged -> state.copy(activity = action.value.activity)
 
     is StateActionSessionChangesetsChanged -> state.copy(changesets = action.value.changesets)
+
+    is StateActionSessionConfigSchemaChanged -> state.copy(
+        config = SessionConfigState(
+            schema = action.value.schema,
+            values = action.value.values ?: state.config?.values ?: emptyMap(),
+        ),
+    )
 
     is StateActionSessionConfigChanged -> {
         val a = action.value

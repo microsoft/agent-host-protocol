@@ -260,7 +260,9 @@ pub struct SessionSummaryChangedParams {
     /// Mutable summary fields that changed; omitted fields are unchanged.
     ///
     /// Identity fields (`resource`, `provider`, `createdAt`) never change and
-    /// MUST be omitted by senders; receivers SHOULD ignore them if present.
+    /// MUST be omitted by senders; receivers SHOULD ignore them if present. The
+    /// exception is a {@link SessionLifecycle.Draft | draft}'s `provider`, which
+    /// changes with `session/providerChanged` and is sent here when it does.
     /// When `chats` is present, it replaces the complete compact chat catalog.
     pub changes: PartialSessionSummary,
 }
@@ -403,10 +405,10 @@ pub struct OtlpExportMetricsParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct PartialSessionSummary {
-    /// Agent provider ID
+    /// Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
-    /// Session title
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
     /// Current session status

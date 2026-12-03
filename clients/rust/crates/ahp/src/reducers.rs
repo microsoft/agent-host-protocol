@@ -64,14 +64,14 @@ use ahp_types::state::{
     ErrorResponsePart, InputRequestResponsePart, MaterializedTurn, McpServerCustomization,
     McpServerStartingState, McpServerState, McpServerStoppedState, PendingMessage,
     PendingMessageKind, ResourceWatchState, ResponsePart, RootState, SearchLifecycleState,
-    SearchPendingLifecycleState, SearchRunningLifecycleState, SearchState, SessionInputRequest,
-    SessionLifecycle, SessionState, SessionStatus, TerminalCommandPart, TerminalContentPart,
-    TerminalExitedLifecycleState, TerminalLifecycleState, TerminalState, TerminalUnclassifiedPart,
-    ToolCallAuthRequiredState, ToolCallCancellationReason, ToolCallCancelledState,
-    ToolCallCompletedState, ToolCallConfirmationReason, ToolCallContributor,
-    ToolCallPendingConfirmationState, ToolCallPendingResultConfirmationState, ToolCallResponsePart,
-    ToolCallRunningState, ToolCallState, ToolCallStatus, ToolCallStreamingState, ToolInput, Turn,
-    TurnState,
+    SearchPendingLifecycleState, SearchRunningLifecycleState, SearchState, SessionConfigState,
+    SessionInputRequest, SessionLifecycle, SessionState, SessionStatus, TerminalCommandPart,
+    TerminalContentPart, TerminalExitedLifecycleState, TerminalLifecycleState, TerminalState,
+    TerminalUnclassifiedPart, ToolCallAuthRequiredState, ToolCallCancellationReason,
+    ToolCallCancelledState, ToolCallCompletedState, ToolCallConfirmationReason,
+    ToolCallContributor, ToolCallPendingConfirmationState, ToolCallPendingResultConfirmationState,
+    ToolCallResponsePart, ToolCallRunningState, ToolCallState, ToolCallStatus,
+    ToolCallStreamingState, ToolInput, Turn, TurnState,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -756,8 +756,29 @@ pub fn apply_action_to_session(state: &mut SessionState, action: &StateAction) -
             ReduceOutcome::Applied
         }
         StateAction::SessionCreationFailed(a) => {
-            state.lifecycle = SessionLifecycle::Failed;
             state.creation_error = Some(a.error.clone());
+            if a.return_to_draft.unwrap_or(false) {
+                state.lifecycle = SessionLifecycle::Draft;
+                state.status = with_status_flag(state.status, SessionStatus::IsDraft, true);
+            } else {
+                state.lifecycle = SessionLifecycle::Failed;
+            }
+            ReduceOutcome::Applied
+        }
+        StateAction::SessionDraftSubmitted(_) => {
+            if state.lifecycle != SessionLifecycle::Draft {
+                return ReduceOutcome::NoOp;
+            }
+            state.lifecycle = SessionLifecycle::Creating;
+            state.status = with_status_flag(state.status, SessionStatus::IsDraft, false);
+            state.creation_error = None;
+            ReduceOutcome::Applied
+        }
+        StateAction::SessionProviderChanged(a) => {
+            if state.lifecycle != SessionLifecycle::Draft {
+                return ReduceOutcome::NoOp;
+            }
+            state.provider = a.provider.clone();
             ReduceOutcome::Applied
         }
         StateAction::SessionChatAdded(a) => {
@@ -855,6 +876,18 @@ pub fn apply_action_to_session(state: &mut SessionState, action: &StateAction) -
         }
         StateAction::SessionChangesetsChanged(a) => {
             state.changesets = a.changesets.clone();
+            ReduceOutcome::Applied
+        }
+        StateAction::SessionConfigSchemaChanged(a) => {
+            let values = match (&a.values, &state.config) {
+                (Some(values), _) => values.clone(),
+                (None, Some(config)) => config.values.clone(),
+                (None, None) => Default::default(),
+            };
+            state.config = Some(SessionConfigState {
+                schema: a.schema.clone(),
+                values,
+            });
             ReduceOutcome::Applied
         }
         StateAction::SessionConfigChanged(a) => {

@@ -135,11 +135,23 @@ enum class PendingMessageKind {
 
 /**
  * Session initialization state.
+ *
+ * A session created with {@link CreateSessionParams.draft} starts in `draft`,
+ * moves to `creating` when it is submitted, and then to `ready` or `failed`.
+ * A submission whose preparation fails may instead return it to `draft`.
+ * Other sessions start in `creating`.
  */
 @Serializable(with = SessionLifecycleSerializer::class)
 @JvmInline
 value class SessionLifecycle(val rawValue: String) {
     companion object {
+        /**
+         * The session has been described but not submitted. The host has not
+         * prepared any working directories, worktrees, or repositories for it, and
+         * its inputs remain editable. See
+         * {@link /specification/session-channel#draft-sessions | Draft sessions}.
+         */
+        val DRAFT: SessionLifecycle = SessionLifecycle("draft")
         val CREATING: SessionLifecycle = SessionLifecycle("creating")
         val READY: SessionLifecycle = SessionLifecycle("ready")
         val FAILED: SessionLifecycle = SessionLifecycle("failed")
@@ -197,6 +209,12 @@ value class SessionStatus(val rawValue: UInt) {
          * The session has been archived by the client.
          */
         val IS_ARCHIVED: SessionStatus = SessionStatus(64u)
+        /**
+         * The session is a draft that has not been submitted. Set exactly while
+         * {@link SessionState.lifecycle} is {@link SessionLifecycle.Draft}, so that
+         * catalogue consumers can tell drafts apart without subscribing.
+         */
+        val IS_DRAFT: SessionStatus = SessionStatus(128u)
     }
 }
 
@@ -2405,7 +2423,9 @@ data class ChatState(
      * differs. The chat's agent provider never changes, but `provider` is
      * reported relative to its session, so `chat/moved` may set or clear it.
      * `session/chatUpdated` does not carry it. Forks and side chats use the
-     * source chat's agent provider.
+     * source chat's agent provider. The default chat of a
+     * {@link SessionLifecycle.Draft | draft} leaves it unset, so it follows the
+     * session when `session/providerChanged` changes the draft's provider.
      *
      * Stability: 1.0 - Early development.
      */
@@ -2600,12 +2620,10 @@ data class SideChatSelection(
 @Serializable
 data class SessionState(
     /**
-     * Agent provider ID
+     * Agent provider ID. Changes only while the session is a
+     * {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
      */
     val provider: String,
-    /**
-     * Session title
-     */
     val title: String,
     /**
      * Current session status
@@ -3005,12 +3023,10 @@ data class SessionToolAuthenticationRequest(
 @Serializable
 data class SessionSummary(
     /**
-     * Agent provider ID
+     * Agent provider ID. Changes only while the session is a
+     * {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.
      */
     val provider: String,
-    /**
-     * Session title
-     */
     val title: String,
     /**
      * Current session status

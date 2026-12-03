@@ -22,6 +22,7 @@ import type {
   SessionReadyAction,
   SessionCreationFailedAction,
   SessionDraftSubmittedAction,
+  SessionProviderChangedAction,
   SessionChatAddedAction,
   SessionChatRemovedAction,
   SessionChatUpdatedAction,
@@ -169,6 +170,7 @@ export const enum ActionType {
   SessionReady = 'session/ready',
   SessionCreationFailed = 'session/creationFailed',
   SessionDraftSubmitted = 'session/draftSubmitted',
+  SessionProviderChanged = 'session/providerChanged',
   SessionChatAdded = 'session/chatAdded',
   SessionChatRemoved = 'session/chatRemoved',
   SessionChatUpdated = 'session/chatUpdated',
@@ -327,6 +329,7 @@ export type StateAction =
   | SessionReadyAction
   | SessionCreationFailedAction
   | SessionDraftSubmittedAction
+  | SessionProviderChangedAction
   | SessionChatAddedAction
   | SessionChatRemovedAction
   | SessionChatUpdatedAction

@@ -166,7 +166,9 @@ Every chat is backed by one agent provider. `SessionState.provider` is the
 session's agent provider, and [`ChatSummary.provider`](/reference/chat#chatsummary)
 names a chat's agent provider when it differs; absence means the session's
 agent provider. A chat's agent provider never changes, but `provider` is
-relative to its session, so `chat/moved` may set or clear it. This is distinct
+relative to its session, so `chat/moved` may set or clear it. The exception is
+the default chat of a [draft session](./session-channel#draft-sessions), which
+follows the draft when its provider changes. This is distinct
 from a message's custom [`agent`](/reference/chat#message) selection, which
 picks a custom agent within the chat's agent provider.
 
