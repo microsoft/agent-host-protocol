@@ -149,7 +149,16 @@ export interface ModelAssistantMessage {
   continuation?: string;
 }
 
-/** One message in the conversation a client sends. */
+/**
+ * One message in the conversation a client sends.
+ *
+ * These describe the exchange between a client's own logic and a model, not
+ * display data, so they aren't the chat channel's `Message` and turns. The
+ * client owns the history and resends all of it on each call, a system role
+ * is needed, and a tool call is a request for the caller to run rather than a
+ * run the host tracks. Assistant output reuses chat's response parts where
+ * they match.
+ */
 export type ModelMessage = ModelSystemMessage | ModelUserMessage | ModelAssistantMessage;
 
 // ─── Assistant parts: the chat channel's response parts ─────────────────────
@@ -231,6 +240,7 @@ Rules:
 - **Tool calls are answered.** `toolCallId`s are unique within a call. Every tool call part in an assistant message is answered by exactly one `toolResult` with the same `toolCallId`, in the message that immediately follows, which is a user message. That message lists its `toolResult` parts before any other parts. A `toolResult` answers only a call from the assistant message just before it.
 - **Tools.** `toolMode` `required` needs at least one tool. A host passes each tool's `inputSchema` to the model as given. Generated clients carry it as raw JSON, so keywords beyond `properties` and `required` survive.
 - **Images.** `data` parts, and `embeddedResource` tool result content, carry images, and need a model whose `supportsVision` is `true`. A host MAY reject a content type it can't pass to the model with `InvalidParams`. The catalog doesn't list image types, so a client learns that one isn't supported from the rejection.
+- **Part boundaries.** Each part is one piece of a message as the model produced it or the caller wrote it, and its boundaries are part of the conversation. Clients and hosts never merge or split parts, for example by joining two adjacent markdown parts for display, and a client sends a response's parts back in history as it received them. That keeps the history exact, so the provider's prompt cache and a continuation still match.
 - **Part IDs.** Markdown and reasoning part `id`s are unique within a message. In history they're opaque: a client that builds an assistant message from its own API, such as `vscode.lm`, assigns any IDs, and a host doesn't depend on them, including when it checks a continuation.
 - **Portable history.** A host MUST accept any history that follows these rules, including messages it didn't produce, assistant messages from another model, and assistant messages without a `continuation`. It adapts the call as its provider requires, for example by leaving out reasoning it can't send back without the provider's state.
 
@@ -254,7 +264,10 @@ Rules:
 export interface CreateModelResponseParams extends BaseParams {
   /** The client-chosen URI for the new channel, for example `ahp-model-response:/<uuid>`. */
   channel: URI;
-  /** The agent provider whose model runs the call. */
+  /**
+   * The agent provider whose model runs the call. A model response isn't tied
+   * to a session, so this is any agent in `RootState.agents`.
+   */
   provider: string;
   /** A model from the agent's `models`, and values for its `configSchema`. */
   model: ModelSelection;
@@ -270,10 +283,8 @@ export interface CreateModelResponseParams extends BaseParams {
    * @minimum 1
    */
   maxOutputTokens?: number;
-  /** Who in the client asked. Informational. */
+  /** Who in the client asked. See [§4.6](#_4-6-host-rules) for what the host does with it. */
   requester?: ModelRequester;
-  /** The session the call is for, if any. Informational. */
-  session?: URI;
 }
 
 /** An empty object on success. */
@@ -420,10 +431,15 @@ Some providers need state from a response to continue the conversation, such as 
   - An `unsubscribe` before the subscription releases the reservation, and the model call never starts. `createModelResponse` still returns its own result.
 - **Cancellation.** After an `unsubscribe`, the host stops the model call, discards any output that arrives later, and never restarts it. Stopping the upstream call is best effort, and tokens already generated may still be billed.
 - **Private channel.** Only the creating connection can subscribe to its model response, and only that connection's `unsubscribe` cancels it. A host MUST reject a `subscribe` from any other connection. Knowing the URI or the `clientId` gives no access.
-- **Nothing kept.** A model response creates no session or chat, and doesn't appear in `listSessions`, root state, or any other list. It changes no other channel's state, except that the host may update a model source's status when a call finds it unavailable, as a turn would. Once the host releases the channel, it keeps none of the call's messages, parts, or continuation, including in replay buffers. It MAY keep records without that content, such as the model, `requester`, `session`, usage, and timing, for attribution. Logs and telemetry treat the content as the host treats chat content. What the model's provider keeps is outside AHP.
+- **Nothing kept.** A model response creates no session or chat, and doesn't appear in `listSessions`, root state, or any other list. It changes no other channel's state, except that the host may update a model source's status when a call finds it unavailable, as a turn would. Once the host releases the channel, it keeps none of the call's messages, parts, or continuation, including in replay buffers. It MAY keep records without that content, such as the model, `requester`, usage, and timing, for attribution. Logs and telemetry treat the content as the host treats chat content. What the model's provider keeps is outside AHP.
 - **Same credentials as a turn.** The host uses the credentials it would use for a turn by the same client on the same model. When it restricts model sources by principal, it applies the same restriction. A relay that carries each client's own sign-in uses the requesting client's.
 - **Authorized separately.** The host decides which connections or principals may run model responses, on which models and sources. Permission to start turns doesn't imply it, because a model response runs any prompt with the model's credentials, outside any session. A host that limits a client to particular sessions, for example, SHOULD NOT let it run model responses unless its policy says so. It refuses with `PermissionDenied`.
-- **Hints grant nothing.** The client asserts `requester` and `session`, and the host can't verify them, like `clientInfo`. A host MAY use them to attribute usage, in logs and telemetry, and for policy such as rate limits, but they don't grant access, and they don't identify who pays. Consent stays with the client: it asks the user before an extension or MCP server uses a model, as it would for any model access.
+- **What `requester` does.** The client asserts it, and the host can't verify it, like `clientInfo`. It never changes what the model receives. A host uses it only to:
+  - scope a continuation to the requester it was issued for ([§4.5](#_4-5-continuation));
+  - apply per-requester policy, such as rate limits, or refuse a requester with `PermissionDenied`;
+  - attribute usage in its records, logs, and telemetry.
+
+  It grants no access and doesn't identify who pays, and clients don't have to show it. Consent stays with the client: it asks the user before an extension or MCP server uses a model, as it would for any model access.
 - **Limits.** A host SHOULD limit the size of a call and of its output, the number of running and of retained model responses for each client, how long one runs, and how long it waits for a subscription.
 - **Execution is the host's choice.** A host MAY call the provider directly, or run the call inside its agent runtime, for example in a short-lived harness session, as long as the rules above hold. Billing is the host's concern.
 
@@ -512,7 +528,7 @@ sequenceDiagram
 
 How each consumer maps onto a model response. None of this is normative.
 
-**Utility requests.** A system message and a user message, with text parts. The client names a model it considers suitable from the agent's `models`, sets a small `maxOutputTokens`, sets `requester` to `{ kind: "client", id: "<feature>" }`, and sets `session` when the request is about one. It waits for the lifecycle to complete and unsubscribes at its deadline. Once the client has the root state, a short call costs about one round trip plus the model's time. AHP doesn't promise a time. If the connection drops, the client reports the failure rather than resending the call on its own.
+**Utility requests.** A system message and a user message, with text parts. The client names a model it considers suitable from the agent's `models`, sets a small `maxOutputTokens`, and sets `requester` to `{ kind: "client", id: "<feature>" }`. It waits for the lifecycle to complete and unsubscribes at its deadline. Once the client has the root state, a short call costs about one round trip plus the model's time. AHP doesn't promise a time. If the connection drops, the client reports the failure rather than resending the call on its own.
 
 **MCP sampling.** The client is the MCP client for its own MCP servers, so it answers their `sampling/createMessage` with a model response. MCP has deprecated sampling ([§2](#_2-does-this-belong-in-ahp)), so this mapping serves existing servers, and the design doesn't follow MCP's shapes. It covers a subset of MCP sampling, listed below. The client rejects what it can't map, with the error MCP specifies for invalid params.
 
@@ -572,7 +588,7 @@ The editor asks for the user's consent before an extension uses a model, as it d
 - **Token counting.** `vscode.lm` asks providers to count tokens. A client can estimate, but only the host knows the model's tokenizer. Should a host offer a token count, for example in a command, or is an estimate enough?
 - **Streaming tool calls.** The host adds tool calls whole. Is streaming a tool call's arguments, as `chat/toolCallDelta` does, worth an extra action?
 - **Resuming.** A long response is lost when its connection drops. Is resuming worth a way to prove the new connection belongs to the same client?
-- **`session`.** Is the session hint worth its field, or should attribution beyond `requester` go in `_meta`?
+- **Follow-ups and chat context.** Two additions could come later, without breaking anything, once a consumer needs them. A client could send follow-ups in the same channel while the host keeps the conversation, each follow-up carrying its own options such as `toolMode` and `maxOutputTokens`, as chat's `Message` carries its model. And a `chat` input part, like `MessageChatAttachment`, could have the host add a chat's transcript, for a side question about a chat.
 
 ---
 
@@ -592,6 +608,8 @@ The editor asks for the user's consent before an extension uses a model, as it d
 - **One request with streaming notifications.** `createModelResponse` could return the final response, stream partial output in notifications keyed by a client-chosen ID, as `root/progress` does, and cancel with a new notification. That needs no new state or reducer, but it adds a cancellation mechanism and puts streamed output outside state. The channel reuses subscription and cancellation by `unsubscribe` from the search and TCP channels, at the cost of a reducer in each client.
 - **Chat types for all of the conversation.** History could be chat turns: a `Message` per user message and `ResponsePart`s per answer. Text and reasoning do reuse chat's parts ([§4.2](#_4-2-messages-and-parts)). The rest doesn't fit: chat's `ToolCallResponsePart` carries a `ToolCallState`, a run that the host confirms and executes, with presentation fields such as `displayName`, `invocationMessage`, and `confirmed` that a request returned to the caller doesn't have. A user `Message` has no system role, and carries images as attachments with labels and tool results inside tool calls. Tool call arguments are an object, as MCP and `vscode.lm` have them, rather than chat's JSON text in `toolInput`.
 - **A detached chat.** `createModelResponse` could create a one-off chat channel that belongs to no session, so model responses reuse `ChatState` and its actions. Chat's reducer cancels unfinished tool calls when a turn ends, so it would need a new tool call status for calls returned to the caller, and turns would need a stop reason and a continuation, in every client's chat reducer. Chat would also gain chats without a session that are private to one connection and released on disconnect, a way to seed a chat with history, and a system role, and hosts would reject the chat actions clients can usually dispatch. That changes a stable channel for about the client work a new channel costs. A host may still run a model response in a short-lived session of its own runtime ([§4.6](#_4-6-host-rules)). That session stays below the host, and AHP sees only the model response.
+- **The client's `SessionActiveClient` instead of `tools`.** Its `tools` are already `ToolDefinition[]`, the same as `tools` here. Its `customizations`, such as MCP servers, would have the host add tools or context to the call, or run tools itself, which makes it a turn rather than a model response.
+- **A `session` field.** The request could name the session it's for. Neither `vscode.lm` nor MCP sampling has one, so it's left out. A later optional field could let a host that limits a client to particular sessions allow model responses for one of them.
 - **A chat with a flag.** A chat created for utility work would still run the agent, persist, and run tools itself.
 - **A model endpoint on the host.** The host could serve a provider-format HTTP endpoint that clients reach through an `ahp-tcp:` channel. AHP would stay thinner, but every client would need an HTTP stack over a forwarded connection and a provider format, discovery and authorization would live outside AHP, and there'd be no place for the requester.
 - **Letting the host choose the model.** A request without `model` could let the host pick one suited to small calls, or the catalog could mark such models. Either would spare clients a choice, but it adds model routing to AHP. The client always names the model.
