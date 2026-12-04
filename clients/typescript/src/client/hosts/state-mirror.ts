@@ -36,6 +36,7 @@ import type {
   AutomationRunAction,
   ChangesetAction,
   ChatAction,
+  ModelResponseAction,
   ResourceWatchAction,
   RootAction,
   SearchAction,
@@ -53,6 +54,7 @@ import type { TerminalState } from '../../types/channels-terminal/state.js';
 import type { AutomationEntry, AutomationState } from '../../types/channels-automation/state.js';
 import type { AutomationRunState } from '../../types/channels-automation-run/state.js';
 import type { SearchState } from '../../types/channels-search/state.js';
+import type { ModelResponseState } from '../../types/channels-model-response/state.js';
 import { annotationsReducer } from '../../types/channels-annotations/reducer.js';
 import { changesetReducer } from '../../types/channels-changeset/reducer.js';
 import { chatReducer } from '../../types/channels-chat/reducer.js';
@@ -64,6 +66,7 @@ import { terminalReducer } from '../../types/channels-terminal/reducer.js';
 import { automationReducer } from '../../types/channels-automation/reducer.js';
 import { automationRunReducer } from '../../types/channels-automation-run/reducer.js';
 import { searchReducer } from '../../types/channels-search/reducer.js';
+import { modelResponseReducer } from '../../types/channels-model-response/reducer.js';
 import { ROOT_RESOURCE_URI, type HostId, type HostSubscriptionEvent } from './types.js';
 import { isCanvasState } from '../canvas-state.js';
 
@@ -128,6 +131,7 @@ export class MultiHostStateMirror {
   private readonly automationsMap = new Map<string, AutomationEntry>();
   private readonly automationRunsMap = new Map<string, AutomationRunState>();
   private readonly searchesMap = new Map<string, SearchState>();
+  private readonly modelResponsesMap = new Map<string, ModelResponseState>();
 
   /** All known root states keyed by host. */
   get rootStates(): ReadonlyMap<HostId, RootState> {
@@ -188,6 +192,11 @@ export class MultiHostStateMirror {
     return this.searchesMap;
   }
 
+  /** Model responses keyed by `hostedResourceKey(hostId, uri)`. */
+  get modelResponses(): ReadonlyMap<string, ModelResponseState> {
+    return this.modelResponsesMap;
+  }
+
 
   /** Look up the root state for `hostId`. */
   getRoot(hostId: HostId): RootState | undefined {
@@ -236,6 +245,11 @@ export class MultiHostStateMirror {
   /** Look up a search by `(hostId, uri)`. */
   getSearch(hostId: HostId, uri: URI): SearchState | undefined {
     return this.searchesMap.get(hostedResourceKey(hostId, uri));
+  }
+
+  /** Look up a model response by `(hostId, uri)`. */
+  getModelResponse(hostId: HostId, uri: URI): ModelResponseState | undefined {
+    return this.modelResponsesMap.get(hostedResourceKey(hostId, uri));
   }
 
   /**
@@ -334,6 +348,13 @@ export class MultiHostStateMirror {
       this.searchesMap.set(key, searchReducer(current, action as SearchAction));
       return;
     }
+    if (channel.startsWith('ahp-model-response:')) {
+      const key = hostedResourceKey(hostId, channel);
+      const current = this.modelResponsesMap.get(key);
+      if (!current) return;
+      this.modelResponsesMap.set(key, modelResponseReducer(current, action as ModelResponseAction));
+      return;
+    }
   }
 
   /**
@@ -391,6 +412,10 @@ export class MultiHostStateMirror {
       this.searchesMap.set(key, snapshot.state as SearchState);
       return;
     }
+    if (resource.startsWith('ahp-model-response:')) {
+      this.modelResponsesMap.set(key, snapshot.state as ModelResponseState);
+      return;
+    }
   }
 
   /** Drop every slot keyed under `hostId` — root, sessions, terminals, changesets. */
@@ -428,6 +453,9 @@ export class MultiHostStateMirror {
     for (const key of this.searchesMap.keys()) {
       if (key.startsWith(prefix)) this.searchesMap.delete(key);
     }
+    for (const key of this.modelResponsesMap.keys()) {
+      if (key.startsWith(prefix)) this.modelResponsesMap.delete(key);
+    }
   }
 
   /** Drop every host's state. */
@@ -444,6 +472,7 @@ export class MultiHostStateMirror {
     this.automationsMap.clear();
     this.automationRunsMap.clear();
     this.searchesMap.clear();
+    this.modelResponsesMap.clear();
   }
 
   private setAutomationCatalog(hostId: HostId, state: AutomationState): void {

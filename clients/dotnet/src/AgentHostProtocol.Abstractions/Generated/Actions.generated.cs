@@ -237,6 +237,14 @@ public readonly struct ActionType : IEquatable<ActionType>
 
     public static readonly ActionType SearchLifecycleChanged = new ActionType("search/lifecycleChanged");
 
+    public static readonly ActionType ModelResponsePart = new ActionType("modelResponse/part");
+
+    public static readonly ActionType ModelResponseDelta = new ActionType("modelResponse/delta");
+
+    public static readonly ActionType ModelResponseReasoning = new ActionType("modelResponse/reasoning");
+
+    public static readonly ActionType ModelResponseLifecycleChanged = new ActionType("modelResponse/lifecycleChanged");
+
     public static readonly ActionType AutomationCreateRequested = new ActionType("automation/createRequested");
 
     public static readonly ActionType AutomationUpdateRequested = new ActionType("automation/updateRequested");
@@ -2695,6 +2703,91 @@ public sealed record SearchLifecycleChangedAction
     public required SearchLifecycleState Lifecycle { get; init; }
 }
 
+/// <summary>Appends a part to {@link ModelResponseState.parts}, as `chat/responsePart`
+/// does for a turn.
+///
+/// The host adds each markdown and reasoning part before it streams into it
+/// with {@link ModelResponseDeltaAction | `modelResponse/delta`} or
+/// {@link ModelResponseReasoningAction | `modelResponse/reasoning`}. Part IDs
+/// are unique within the response. A tool call is added whole, once its
+/// `input` is complete.
+///
+/// The reducer ignores this action once the lifecycle is
+/// {@link ModelResponseLifecycleStatus.Completed | completed} or
+/// {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelResponsePartAction
+{
+    public ActionType Type { get; init; } = ActionType.ModelResponsePart;
+
+    /// <summary>The part to append.</summary>
+    public required ModelAssistantPart Part { get; init; }
+}
+
+/// <summary>Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
+/// does for a turn.
+///
+/// The reducer ignores this action when no markdown part has that ID, and once
+/// the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+/// or {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelResponseDeltaAction
+{
+    public ActionType Type { get; init; } = ActionType.ModelResponseDelta;
+
+    /// <summary>Identifier of the markdown part to append to.</summary>
+    public required string PartId { get; init; }
+
+    /// <summary>Text chunk.</summary>
+    public required string Content { get; init; }
+}
+
+/// <summary>Appends text to the reasoning part whose `id` is `partId`, and records its
+/// timing when given, as `chat/reasoning` does for a turn. An empty `content`
+/// updates only the supplied timing fields.
+///
+/// The reducer ignores this action when no reasoning part has that ID, and once
+/// the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+/// or {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelResponseReasoningAction
+{
+    public ActionType Type { get; init; } = ActionType.ModelResponseReasoning;
+
+    /// <summary>Identifier of the reasoning part to append to.</summary>
+    public required string PartId { get; init; }
+
+    /// <summary>Reasoning text chunk.</summary>
+    public required string Content { get; init; }
+
+    /// <summary>Producer-recorded ISO 8601 start of the reasoning interval; omitted to preserve the existing value.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StartedAt { get; init; }
+
+    /// <summary>Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Duration { get; init; }
+}
+
+/// <summary>Replaces {@link ModelResponseState.lifecycle}.
+///
+/// The host dispatches this to complete or fail the response.
+/// {@link ModelResponseLifecycleStatus.Completed | Completed} and
+/// {@link ModelResponseLifecycleStatus.Failed | failed} are final: after either,
+/// the host dispatches nothing more on the channel.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelResponseLifecycleChangedAction
+{
+    public ActionType Type { get; init; } = ActionType.ModelResponseLifecycleChanged;
+
+    /// <summary>The new lifecycle.</summary>
+    public required ModelResponseLifecycleState Lifecycle { get; init; }
+}
+
 /// <summary>Upsert an {@link Annotation} in the annotations channel — adds a new
 /// annotation, or replaces an existing one identified by
 /// {@link Annotation.id}.
@@ -3149,6 +3242,10 @@ internal sealed class StateActionConverter : UnionConverter<StateAction>
         ["search/queryChanged"] = typeof(SearchQueryChangedAction),
         ["search/resultsChanged"] = typeof(SearchResultsChangedAction),
         ["search/lifecycleChanged"] = typeof(SearchLifecycleChangedAction),
+        ["modelResponse/part"] = typeof(ModelResponsePartAction),
+        ["modelResponse/delta"] = typeof(ModelResponseDeltaAction),
+        ["modelResponse/reasoning"] = typeof(ModelResponseReasoningAction),
+        ["modelResponse/lifecycleChanged"] = typeof(ModelResponseLifecycleChangedAction),
         ["annotations/set"] = typeof(AnnotationsSetAction),
         ["annotations/removed"] = typeof(AnnotationsRemovedAction),
         ["annotations/entrySet"] = typeof(AnnotationsEntrySetAction),

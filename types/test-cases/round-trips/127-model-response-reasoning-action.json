@@ -1,0 +1,22 @@
+{
+  "name": "model-response-reasoning-action",
+  "group": "A",
+  "description": "modelResponse/reasoning appends reasoning text and records its timing.",
+  "type": "StateAction",
+  "input": {
+    "type": "modelResponse/reasoning",
+    "partId": "r1",
+    "content": "",
+    "startedAt": "2026-12-03T10:00:00.000Z",
+    "duration": 0
+  },
+  "acceptableOutputs": [
+    {
+      "type": "modelResponse/reasoning",
+      "partId": "r1",
+      "content": "",
+      "startedAt": "2026-12-03T10:00:00.000Z",
+      "duration": 0
+    }
+  ]
+}

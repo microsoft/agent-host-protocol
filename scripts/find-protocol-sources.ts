@@ -29,6 +29,7 @@ export const PROTOCOL_SOURCE_DIRS: readonly string[] = [
   'channels-automation-run',
   'channels-tcp',
   'channels-search',
+  'channels-model-response',
 ];
 
 /**

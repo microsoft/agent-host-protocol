@@ -54,6 +54,7 @@ public actor MultiHostStateMirror {
     public private(set) var automations: [HostedResourceKey: AutomationEntry] = [:]
     public private(set) var automationRuns: [HostedResourceKey: AutomationRunState] = [:]
     public private(set) var searches: [HostedResourceKey: SearchState] = [:]
+    public private(set) var modelResponses: [HostedResourceKey: ModelResponseState] = [:]
 
     public init() {}
 
@@ -98,6 +99,10 @@ public actor MultiHostStateMirror {
         }
         if channel.hasPrefix("ahp-search:"), let search = searches[key] {
             searches[key] = searchReducer(state: search, action: action)
+            return
+        }
+        if channel.hasPrefix("ahp-model-response:"), let response = modelResponses[key] {
+            modelResponses[key] = modelResponseReducer(state: response, action: action)
             return
         }
         if channel.hasPrefix("ahp-terminal:"), var terminal = terminals[key] {
@@ -161,6 +166,8 @@ public actor MultiHostStateMirror {
             automationRuns[key] = state
         case .search(let state):
             searches[key] = state
+        case .modelResponse(let state):
+            modelResponses[key] = state
         }
     }
 
@@ -178,6 +185,7 @@ public actor MultiHostStateMirror {
         automations = automations.filter { $0.key.hostId != host }
         automationRuns = automationRuns.filter { $0.key.hostId != host }
         searches = searches.filter { $0.key.hostId != host }
+        modelResponses = modelResponses.filter { $0.key.hostId != host }
     }
 
     /// Reset every host's state.
@@ -194,6 +202,7 @@ public actor MultiHostStateMirror {
         automations.removeAll()
         automationRuns.removeAll()
         searches.removeAll()
+        modelResponses.removeAll()
     }
 
     private func setAutomationCatalog(host: HostId, catalog: AutomationState) {

@@ -88,6 +88,7 @@ The specification is organised around the **channels** that AHP exposes — each
 - **[Terminal Channel](/specification/terminal-channel)** — per-terminal pty state, data flow, claims, command detection.
 - **[TCP Channel](/specification/tcp-channel)** — `ahp-tcp:` — experimental forwarding of a TCP connection that the host opens on its network.
 - **[Search Channel](/specification/search-channel)** — `ahp-search:` — experimental search over files, sessions, and chats, with streamed results.
+- **[Model Response Channel](/specification/model-response-channel)** — `ahp-model-response:` — experimental one-off model calls outside any chat, with streamed output.
 - **[Telemetry Channel](/specification/telemetry-channel)** — `ahp-otlp:` — OpenTelemetry logs, traces, and metrics emitted by the agent host.
 - **[Versioning](/specification/versioning)** — Protocol version negotiation and compatibility.
 - **[Common Types](/reference/common)** — Cross-cutting types, base command/notification shapes, and JSON-RPC wire types.
@@ -97,6 +98,7 @@ The specification is organised around the **channels** that AHP exposes — each
 - **[Terminal Channel Reference](/reference/terminal)** — `TerminalState`, terminal actions, and terminal commands.
 - **[TCP Channel Reference](/reference/tcp)** — `createTcpConnection` and TCP notifications.
 - **[Search Channel Reference](/reference/search)** — `SearchState`, search actions, and `createSearch`.
+- **[Model Response Channel Reference](/reference/model-response)** — `ModelResponseState`, model messages, model response actions, and `createModelResponse`.
 - **[Changeset Channel Reference](/reference/changeset)** — `ChangesetState`, changeset actions, and changeset commands.
 - **[Annotations Channel Reference](/reference/annotations)** — `AnnotationsState` and annotations actions.
 - **[Automation Catalogue Channel Reference](/reference/automation)** — `AutomationState`, automation actions, and automation commands.

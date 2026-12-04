@@ -1,0 +1,30 @@
+{
+  "name": "model-response-lifecyclechanged-action",
+  "group": "A",
+  "description": "modelResponse/lifecycleChanged completes a response that stopped to call tools.",
+  "type": "StateAction",
+  "input": {
+    "type": "modelResponse/lifecycleChanged",
+    "lifecycle": {
+      "status": "completed",
+      "reason": "toolCalls",
+      "usage": {
+        "inputTokens": 512,
+        "outputTokens": 40
+      }
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "type": "modelResponse/lifecycleChanged",
+      "lifecycle": {
+        "status": "completed",
+        "reason": "toolCalls",
+        "usage": {
+          "inputTokens": 512,
+          "outputTokens": 40
+        }
+      }
+    }
+  ]
+}

@@ -344,7 +344,7 @@ function extractProps(iface: InterfaceDeclaration, project: Project): CsProp[] {
     }
 
     const tsPropLower = tsName.toLowerCase();
-    if (['type', 'kind', 'status', 'state'].includes(tsPropLower)) {
+    if (['type', 'kind', 'status', 'state', 'role'].includes(tsPropLower)) {
       if (enumMember) {
         const enumName = enumMember[1];
         const memberName = enumMember[2];
@@ -795,6 +795,8 @@ const STATE_ENUMS = [
   'AutomationRunStatus', 'AutomationRunOriginKind',
   'SearchTargetKind', 'SearchResultKind',
   'SearchLifecycleStatus', 'SearchCompletionReason',
+  'ModelMessageRole', 'ModelInputPartKind',
+  'ModelResponseLifecycleStatus', 'ModelStopReason',
 ];
 
 // `mutable: true` marks the STATE types the reducers mutate in place — these
@@ -821,6 +823,7 @@ const STATE_STRUCTS: { name: string; omitDiscriminants?: boolean; csName?: strin
   { name: 'ModelSourceAuthRequiredState' },
   { name: 'ModelSourceErrorState' },
   { name: 'SessionModelInfo' },
+  { name: 'ModelResponsesCapability' },
   { name: 'ModelSelection' },
   { name: 'AgentSelection' },
   { name: 'ConfigPropertySchema' },
@@ -1001,6 +1004,18 @@ const STATE_STRUCTS: { name: string; omitDiscriminants?: boolean; csName?: strin
   { name: 'SearchCompletedLifecycleState' },
   { name: 'SearchFailedLifecycleState' },
   { name: 'SearchState', mutable: true },
+  { name: 'ModelSystemMessage' },
+  { name: 'ModelUserMessage' },
+  { name: 'ModelAssistantMessage' },
+  { name: 'ModelToolCall' },
+  { name: 'ModelToolCallResponsePart' },
+  { name: 'ModelTextPart' },
+  { name: 'ModelDataPart' },
+  { name: 'ModelToolResultPart' },
+  { name: 'ModelResponseRunningLifecycleState' },
+  { name: 'ModelResponseCompletedLifecycleState' },
+  { name: 'ModelResponseFailedLifecycleState' },
+  { name: 'ModelResponseState', mutable: true },
 ];
 
 const RESPONSE_PART_UNION: UnionConfig = {
@@ -1566,6 +1581,68 @@ const SEARCH_LIFECYCLE_UNION: UnionConfig = {
   unknown: true,
 };
 
+const MODEL_MESSAGE_UNION: UnionConfig = {
+  name: 'ModelMessage',
+  discriminantField: 'role',
+  doc: 'ModelMessage is one message in the conversation a client sends in createModelResponse.',
+  variants: [
+    { variantName: 'System', innerType: 'ModelSystemMessage', wireValue: 'system' },
+    { variantName: 'User', innerType: 'ModelUserMessage', wireValue: 'user' },
+    { variantName: 'Assistant', innerType: 'ModelAssistantMessage', wireValue: 'assistant' },
+  ],
+  unknown: true,
+};
+
+// A second union over chat's ResponsePartKind: it reuses chat's markdown and
+// reasoning parts, with its own tool call variant.
+const MODEL_ASSISTANT_PART_UNION: UnionConfig = {
+  name: 'ModelAssistantPart',
+  discriminantField: 'kind',
+  doc: "ModelAssistantPart is one part of a model's output: markdown, reasoning, or a tool call for the caller to run.",
+  variants: [
+    { variantName: 'Markdown', innerType: 'MarkdownResponsePart', wireValue: 'markdown' },
+    { variantName: 'Reasoning', innerType: 'ReasoningResponsePart', wireValue: 'reasoning' },
+    { variantName: 'ToolCall', innerType: 'ModelToolCallResponsePart', wireValue: 'toolCall' },
+  ],
+  unknown: true,
+};
+
+const MODEL_USER_PART_UNION: UnionConfig = {
+  name: 'ModelUserPart',
+  discriminantField: 'kind',
+  doc: 'ModelUserPart is one part of a user message: text, inline data, or a tool result.',
+  variants: [
+    { variantName: 'Text', innerType: 'ModelTextPart', wireValue: 'text' },
+    { variantName: 'Data', innerType: 'ModelDataPart', wireValue: 'data' },
+    { variantName: 'ToolResult', innerType: 'ModelToolResultPart', wireValue: 'toolResult' },
+  ],
+  unknown: true,
+};
+
+// A subset of ToolResultContent over the same `type` discriminant.
+const MODEL_TOOL_RESULT_CONTENT_UNION: UnionConfig = {
+  name: 'ModelToolResultContent',
+  discriminantField: 'type',
+  doc: 'ModelToolResultContent is the tool result content a model takes: text or an embedded resource.',
+  variants: [
+    { variantName: 'Text', innerType: 'ToolResultTextContent', wireValue: 'text' },
+    { variantName: 'EmbeddedResource', innerType: 'ToolResultEmbeddedResourceContent', wireValue: 'embeddedResource' },
+  ],
+  unknown: true,
+};
+
+const MODEL_RESPONSE_LIFECYCLE_UNION: UnionConfig = {
+  name: 'ModelResponseLifecycleState',
+  discriminantField: 'status',
+  doc: 'ModelResponseLifecycleState is the lifecycle of a model response.',
+  variants: [
+    { variantName: 'Running', innerType: 'ModelResponseRunningLifecycleState', wireValue: 'running' },
+    { variantName: 'Completed', innerType: 'ModelResponseCompletedLifecycleState', wireValue: 'completed' },
+    { variantName: 'Failed', innerType: 'ModelResponseFailedLifecycleState', wireValue: 'failed' },
+  ],
+  unknown: true,
+};
+
 function generateCustomizationEnablementUnionCs(project: Project): string {
   const extra = aliasPreservesUnknownMembers(project, 'CustomizationEnablement')
     ? '    [JsonExtensionData]\n    public Dictionary<string, JsonElement>? Extra { get; set; }\n'
@@ -1627,9 +1704,9 @@ function generateSnapshotState(): string {
   return `/// <summary>
 /// SnapshotState is the state payload of a snapshot — root, session,
   /// chat, canvas, terminal, changeset, resource-watch, annotations, automation catalogue,
-  /// automation-run, search, or empty state. Read
+  /// automation-run, search, model response, or empty state. Read
 /// probes for distinctive fields in an order where no probe shadows another
-/// (empty → chat → search → session → canvas → terminal → changeset → resource-watch → annotations → root).
+/// (empty → chat → search → model response → session → canvas → terminal → changeset → resource-watch → annotations → root).
 /// An object with no members is an empty state, used by channels whose state has no fields.
 /// </summary>
 [JsonConverter(typeof(SnapshotStateConverter))]
@@ -1671,6 +1748,9 @@ public sealed class SnapshotState
     /// <summary>Search state variant, when populated.</summary>
     public SearchState? Search { get; set; }
 
+    /// <summary>Model response state variant, when populated.</summary>
+    public ModelResponseState? ModelResponse { get; set; }
+
     /// <summary>
     /// A state that this version does not recognize, such as the state of a channel
     /// added in a later protocol version. Kept as raw JSON so it re-encodes unchanged.
@@ -1709,6 +1789,11 @@ internal sealed class SnapshotStateConverter : JsonConverter<SnapshotState>
         else if (root.TryGetProperty("query", out _) && root.TryGetProperty("results", out _))
         {
             result.Search = root.Deserialize(AhpJsonTypeInfo.Get<SearchState>(options));
+        }
+        // ModelResponseState also has a required \`lifecycle\`, so probe it before SessionState.
+        else if (root.TryGetProperty("parts", out _) && root.TryGetProperty("lifecycle", out _))
+        {
+            result.ModelResponse = root.Deserialize(AhpJsonTypeInfo.Get<ModelResponseState>(options));
         }
         else if (root.TryGetProperty("lifecycle", out _))
         {
@@ -1759,6 +1844,7 @@ internal sealed class SnapshotStateConverter : JsonConverter<SnapshotState>
         if (value.Chat is not null) { JsonSerializer.Serialize(writer, value.Chat, AhpJsonTypeInfo.Get<ChatState>(options)); return; }
         if (value.Canvas is not null) { JsonSerializer.Serialize(writer, value.Canvas, AhpJsonTypeInfo.Get<CanvasState>(options)); return; }
         if (value.Search is not null) { JsonSerializer.Serialize(writer, value.Search, AhpJsonTypeInfo.Get<SearchState>(options)); return; }
+        if (value.ModelResponse is not null) { JsonSerializer.Serialize(writer, value.ModelResponse, AhpJsonTypeInfo.Get<ModelResponseState>(options)); return; }
         if (value.Session is not null) { JsonSerializer.Serialize(writer, value.Session, AhpJsonTypeInfo.Get<SessionState>(options)); return; }
         if (value.Terminal is not null) { JsonSerializer.Serialize(writer, value.Terminal, AhpJsonTypeInfo.Get<TerminalState>(options)); return; }
         if (value.Changeset is not null) { JsonSerializer.Serialize(writer, value.Changeset, AhpJsonTypeInfo.Get<ChangesetState>(options)); return; }
@@ -1816,6 +1902,8 @@ function generateStateFile(project: Project): string {
     AUTOMATION_DISABLE_CONDITION_UNION, AUTOMATION_TARGET_UNION,
     AUTOMATION_RUN_ORIGIN_UNION, AUTOMATION_RUN_LIFECYCLE_UNION,
     SEARCH_TARGET_UNION, SEARCH_RESULT_UNION, SEARCH_LIFECYCLE_UNION,
+    MODEL_MESSAGE_UNION, MODEL_ASSISTANT_PART_UNION, MODEL_USER_PART_UNION,
+    MODEL_TOOL_RESULT_CONTENT_UNION, MODEL_RESPONSE_LIFECYCLE_UNION,
   ]) {
     lines.push(generateDiscriminatedUnion(project, u));
     lines.push('');
@@ -1959,6 +2047,10 @@ const ACTION_VARIANTS: { type: string; variantName: string; tsInterface: string 
   { type: 'search/queryChanged', variantName: 'SearchQueryChanged', tsInterface: 'SearchQueryChangedAction' },
   { type: 'search/resultsChanged', variantName: 'SearchResultsChanged', tsInterface: 'SearchResultsChangedAction' },
   { type: 'search/lifecycleChanged', variantName: 'SearchLifecycleChanged', tsInterface: 'SearchLifecycleChangedAction' },
+  { type: 'modelResponse/part', variantName: 'ModelResponsePart', tsInterface: 'ModelResponsePartAction' },
+  { type: 'modelResponse/delta', variantName: 'ModelResponseDelta', tsInterface: 'ModelResponseDeltaAction' },
+  { type: 'modelResponse/reasoning', variantName: 'ModelResponseReasoning', tsInterface: 'ModelResponseReasoningAction' },
+  { type: 'modelResponse/lifecycleChanged', variantName: 'ModelResponseLifecycleChanged', tsInterface: 'ModelResponseLifecycleChangedAction' },
   { type: 'annotations/set', variantName: 'AnnotationsSet', tsInterface: 'AnnotationsSetAction' },
   { type: 'annotations/removed', variantName: 'AnnotationsRemoved', tsInterface: 'AnnotationsRemovedAction' },
   { type: 'annotations/entrySet', variantName: 'AnnotationsEntrySet', tsInterface: 'AnnotationsEntrySetAction' },
@@ -2518,7 +2610,7 @@ function generateActionsFile(project: Project): string {
 
 // ─── Commands File Generator ─────────────────────────────────────────────────
 
-const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity'];
+const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity', 'ModelToolMode', 'ModelRequesterKind'];
 
 const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; csName?: string }[] = [
   { name: 'CreateTcpConnectionParams' }, { name: 'CreateTcpConnectionResult' },
@@ -2573,6 +2665,7 @@ const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; csName?: str
   { name: 'ResourceRequestParams' }, { name: 'ResourceRequestResult' },
   { name: 'CreateResourceWatchParams' }, { name: 'CreateResourceWatchResult' },
   { name: 'CreateSearchParams' }, { name: 'CreateSearchResult' },
+  { name: 'ModelRequester' }, { name: 'CreateModelResponseParams' }, { name: 'CreateModelResponseResult' },
   { name: 'FetchTurnsParams' }, { name: 'FetchTurnsResult' },
   { name: 'UnsubscribeParams' }, { name: 'DispatchActionParams' },
   { name: 'McpServerAuthenticateTarget' },
@@ -3150,6 +3243,7 @@ function checkExhaustiveness(project: Project): void {
     'AutomationRunOrigin', 'AutomationRunLifecycle',
     'SessionInputRequest', 'BackgroundWork', 'ToolCallConfirmationState', 'ToolCallRiskAssessment',
     'SearchTarget', 'SearchResult', 'SearchLifecycleState',
+    'ModelMessage', 'ModelAssistantPart', 'ModelUserPart', 'ModelToolResultContent', 'ModelResponseLifecycleState',
     // FileSearchTargetBase / SearchResultBase are base interfaces flattened into
     // their variant records via `extends`.
     'FileSearchTargetBase', 'SearchResultBase',

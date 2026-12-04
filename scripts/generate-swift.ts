@@ -131,6 +131,7 @@ function mapType(tsType: string, propName?: string, containerName?: string): str
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState'
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | EmptyState'
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | SearchState | EmptyState'
+    || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | SearchState | ModelResponseState | EmptyState'
     || tsType === 'RootState | SessionState | ChatState'
     || tsType === 'RootState | SessionState | ChatState | TerminalState'
     || tsType === 'RootState | SessionState | ChatState | TerminalState | ChangesetState'
@@ -746,6 +747,8 @@ const STATE_ENUMS = [
   'AutomationRunStatus', 'AutomationRunOriginKind',
   'SearchTargetKind', 'SearchResultKind',
   'SearchLifecycleStatus', 'SearchCompletionReason',
+  'ModelMessageRole', 'ModelInputPartKind',
+  'ModelResponseLifecycleStatus', 'ModelStopReason',
 ];
 
 const STATE_STRUCTS = [
@@ -759,7 +762,7 @@ const STATE_STRUCTS = [
   'ModelSourceRegistrationCapability', 'ModelSourceFormatInfo', 'ModelSource', 'ModelSourceRegistration', 'ModelSourceStartingState',
   'ModelSourceReadyState', 'ModelSourceAuthRequirement', 'ModelSourceAuthRequiredState',
   'ModelSourceErrorState',
-  'SessionModelInfo', 'ModelSelection', 'AgentSelection', 'ConfigPropertySchema', 'ConfigSchema',
+  'SessionModelInfo', 'ModelResponsesCapability', 'ModelSelection', 'AgentSelection', 'ConfigPropertySchema', 'ConfigSchema',
   'PendingMessage', 'ChatState', 'ChatSummary', 'SideChatSelection', 'SessionState', 'SessionActiveClient',
   'BackgroundShellWork', 'BackgroundSubagentWork',
   'SessionChatInputRequest', 'SessionToolConfirmationRequest', 'SessionToolClientExecutionRequest',
@@ -832,6 +835,11 @@ const STATE_STRUCTS = [
   'FileNameSearchResult', 'FileTextSearchResult', 'SessionSearchResult', 'ChatMessageSearchResult',
   'SearchPendingLifecycleState', 'SearchRunningLifecycleState', 'SearchCompletedLifecycleState', 'SearchFailedLifecycleState',
   'SearchState',
+  'ModelSystemMessage', 'ModelUserMessage', 'ModelAssistantMessage',
+  'ModelToolCall', 'ModelToolCallResponsePart',
+  'ModelTextPart', 'ModelDataPart', 'ModelToolResultPart',
+  'ModelResponseRunningLifecycleState', 'ModelResponseCompletedLifecycleState', 'ModelResponseFailedLifecycleState',
+  'ModelResponseState',
 ];
 
 const RESPONSE_PART_UNION: UnionConfig = {
@@ -1117,6 +1125,63 @@ const SEARCH_LIFECYCLE_UNION: UnionConfig = {
   injectDiscriminantOnEncode: true,
 };
 
+const MODEL_MESSAGE_UNION: UnionConfig = {
+  name: 'ModelMessage',
+  discriminantField: 'role',
+  variants: [
+    { caseName: 'system', structName: 'ModelSystemMessage', discriminantValue: 'system' },
+    { caseName: 'user', structName: 'ModelUserMessage', discriminantValue: 'user' },
+    { caseName: 'assistant', structName: 'ModelAssistantMessage', discriminantValue: 'assistant' },
+  ],
+  injectDiscriminantOnEncode: true,
+};
+
+// A second union over chat's `ResponsePartKind`: it reuses chat's markdown and
+// reasoning parts, with its own tool call variant.
+const MODEL_ASSISTANT_PART_UNION: UnionConfig = {
+  name: 'ModelAssistantPart',
+  discriminantField: 'kind',
+  variants: [
+    { caseName: 'markdown', structName: 'MarkdownResponsePart', discriminantValue: 'markdown' },
+    { caseName: 'reasoning', structName: 'ReasoningResponsePart', discriminantValue: 'reasoning' },
+    { caseName: 'toolCall', structName: 'ModelToolCallResponsePart', discriminantValue: 'toolCall' },
+  ],
+  injectDiscriminantOnEncode: true,
+};
+
+const MODEL_USER_PART_UNION: UnionConfig = {
+  name: 'ModelUserPart',
+  discriminantField: 'kind',
+  variants: [
+    { caseName: 'text', structName: 'ModelTextPart', discriminantValue: 'text' },
+    { caseName: 'data', structName: 'ModelDataPart', discriminantValue: 'data' },
+    { caseName: 'toolResult', structName: 'ModelToolResultPart', discriminantValue: 'toolResult' },
+  ],
+  injectDiscriminantOnEncode: true,
+};
+
+// A subset of `ToolResultContent` over the same `type` discriminant.
+const MODEL_TOOL_RESULT_CONTENT_UNION: UnionConfig = {
+  name: 'ModelToolResultContent',
+  discriminantField: 'type',
+  variants: [
+    { caseName: 'text', structName: 'ToolResultTextContent', discriminantValue: 'text' },
+    { caseName: 'embeddedResource', structName: 'ToolResultEmbeddedResourceContent', discriminantValue: 'embeddedResource' },
+  ],
+  injectDiscriminantOnEncode: true,
+};
+
+const MODEL_RESPONSE_LIFECYCLE_UNION: UnionConfig = {
+  name: 'ModelResponseLifecycleState',
+  discriminantField: 'status',
+  variants: [
+    { caseName: 'running', structName: 'ModelResponseRunningLifecycleState', discriminantValue: 'running' },
+    { caseName: 'completed', structName: 'ModelResponseCompletedLifecycleState', discriminantValue: 'completed' },
+    { caseName: 'failed', structName: 'ModelResponseFailedLifecycleState', discriminantValue: 'failed' },
+  ],
+  injectDiscriminantOnEncode: true,
+};
+
 function generateToolResultContentUnion(): string {
   return `public enum ToolResultContent: Codable, Sendable, Equatable {
     case text(ToolResultTextContent)
@@ -1251,6 +1316,7 @@ public enum SnapshotState: Codable, Sendable, Equatable {
     case automations(AutomationState)
     case automationRun(AutomationRunState)
     case search(SearchState)
+    case modelResponse(ModelResponseState)
     /// A state that this version does not recognize, kept as raw JSON so it
     /// re-encodes unchanged.
     case unknown(AnyCodable)
@@ -1282,6 +1348,7 @@ ${branches}
         case .automations(let state): try state.encode(to: encoder)
         case .automationRun(let state): try state.encode(to: encoder)
         case .search(let state): try state.encode(to: encoder)
+        case .modelResponse(let state): try state.encode(to: encoder)
         case .unknown(let raw): try raw.encode(to: encoder)
         }
     }
@@ -1647,6 +1714,16 @@ function generateStateFile(project: Project): string {
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, SEARCH_LIFECYCLE_UNION));
   lines.push('');
+  lines.push(generateDiscriminatedUnion(project, MODEL_MESSAGE_UNION));
+  lines.push('');
+  lines.push(generateDiscriminatedUnion(project, MODEL_ASSISTANT_PART_UNION));
+  lines.push('');
+  lines.push(generateDiscriminatedUnion(project, MODEL_USER_PART_UNION));
+  lines.push('');
+  lines.push(generateDiscriminatedUnion(project, MODEL_TOOL_RESULT_CONTENT_UNION));
+  lines.push('');
+  lines.push(generateDiscriminatedUnion(project, MODEL_RESPONSE_LIFECYCLE_UNION));
+  lines.push('');
   lines.push(generateToolResultContentUnion());
   lines.push('');
   lines.push(generateSnapshotState());
@@ -1765,6 +1842,10 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'search/queryChanged', caseName: 'searchQueryChanged', tsInterface: 'SearchQueryChangedAction' },
   { type: 'search/resultsChanged', caseName: 'searchResultsChanged', tsInterface: 'SearchResultsChangedAction' },
   { type: 'search/lifecycleChanged', caseName: 'searchLifecycleChanged', tsInterface: 'SearchLifecycleChangedAction' },
+  { type: 'modelResponse/part', caseName: 'modelResponsePart', tsInterface: 'ModelResponsePartAction' },
+  { type: 'modelResponse/delta', caseName: 'modelResponseDelta', tsInterface: 'ModelResponseDeltaAction' },
+  { type: 'modelResponse/reasoning', caseName: 'modelResponseReasoning', tsInterface: 'ModelResponseReasoningAction' },
+  { type: 'modelResponse/lifecycleChanged', caseName: 'modelResponseLifecycleChanged', tsInterface: 'ModelResponseLifecycleChangedAction' },
   { type: 'automation/createRequested', caseName: 'automationCreateRequested', tsInterface: 'AutomationCreateRequestedAction' },
   { type: 'automation/updateRequested', caseName: 'automationUpdateRequested', tsInterface: 'AutomationUpdateRequestedAction' },
   { type: 'automation/set', caseName: 'automationSet', tsInterface: 'AutomationSetAction' },
@@ -1967,7 +2048,7 @@ public func isClientDispatchable(_ action: StateAction) -> Bool {
 
 // ─── Commands File Generator ─────────────────────────────────────────────────
 
-const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity'];
+const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity', 'ModelToolMode', 'ModelRequesterKind'];
 
 const COMMAND_STRUCTS = [
   'CreateTcpConnectionParams', 'CreateTcpConnectionResult',
@@ -2004,6 +2085,7 @@ const COMMAND_STRUCTS = [
   'ResourceRequestParams', 'ResourceRequestResult',
   'CreateResourceWatchParams', 'CreateResourceWatchResult',
   'CreateSearchParams', 'CreateSearchResult',
+  'ModelRequester', 'CreateModelResponseParams', 'CreateModelResponseResult',
   'FetchTurnsParams', 'FetchTurnsResult',
   'UnsubscribeParams', 'DispatchActionParams',
   'McpServerAuthenticateTarget', 'ModelSourceAuthenticateTarget',
@@ -2854,6 +2936,11 @@ function checkExhaustiveness(project: Project): void {
     'SearchTarget',                 // SEARCH_TARGET_UNION discriminated union
     'SearchResult',                 // SEARCH_RESULT_UNION discriminated union
     'SearchLifecycleState',              // SEARCH_LIFECYCLE_UNION discriminated union
+    'ModelMessage',                 // MODEL_MESSAGE_UNION discriminated union
+    'ModelAssistantPart',           // MODEL_ASSISTANT_PART_UNION discriminated union
+    'ModelUserPart',                // MODEL_USER_PART_UNION discriminated union
+    'ModelToolResultContent',       // MODEL_TOOL_RESULT_CONTENT_UNION discriminated union
+    'ModelResponseLifecycleState',  // MODEL_RESPONSE_LIFECYCLE_UNION discriminated union
     'FileSearchTargetBase',         // base interface, flattened into the file search target structs via `extends`
     'SearchResultBase',             // base interface, flattened into the search result structs via `extends`
     'ToolCallConfirmationState',    // TOOL_CALL_CONFIRMATION_STATE_UNION discriminated union

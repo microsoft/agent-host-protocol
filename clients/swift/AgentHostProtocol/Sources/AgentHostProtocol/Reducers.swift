@@ -1346,6 +1346,72 @@ public func searchReducer(state: SearchState, action: StateAction) -> SearchStat
     return next
 }
 
+// MARK: - Model Response Reducer
+
+/// Pure reducer for model response state. Handles the `modelResponse/*`
+/// actions. Once the lifecycle is completed or failed, streaming actions
+/// (`part`, `delta`, `reasoning`) are ignored.
+public func modelResponseReducer(state: ModelResponseState, action: StateAction) -> ModelResponseState {
+    switch action {
+    case .modelResponsePart(let a):
+        guard !isFinalModelResponse(state) else { return state }
+        var next = state
+        next.parts.append(a.part)
+        return next
+
+    case .modelResponseDelta(let a):
+        return updateFirstModelResponsePart(state: state) { part in
+            guard case .markdown(var md) = part, md.id == a.partId else { return nil }
+            md.content += a.content
+            return .markdown(md)
+        }
+
+    case .modelResponseReasoning(let a):
+        return updateFirstModelResponsePart(state: state) { part in
+            guard case .reasoning(var r) = part, r.id == a.partId else { return nil }
+            r.content += a.content
+            r.startedAt = a.startedAt ?? r.startedAt
+            r.duration = a.duration ?? r.duration
+            return .reasoning(r)
+        }
+
+    case .modelResponseLifecycleChanged(let a):
+        var next = state
+        next.lifecycle = a.lifecycle
+        return next
+
+    default:
+        return state
+    }
+}
+
+/// An unknown lifecycle is not final: only `completed` and `failed` are.
+private func isFinalModelResponse(_ state: ModelResponseState) -> Bool {
+    switch state.lifecycle {
+    case .completed, .failed:
+        return true
+    case .running, .unknown:
+        return false
+    }
+}
+
+/// Replaces the first part for which `update` returns a value. Returns `state`
+/// unchanged when the response is final or no part matches.
+private func updateFirstModelResponsePart(
+    state: ModelResponseState,
+    update: (ModelAssistantPart) -> ModelAssistantPart?
+) -> ModelResponseState {
+    guard !isFinalModelResponse(state) else { return state }
+    for (index, part) in state.parts.enumerated() {
+        if let updated = update(part) {
+            var next = state
+            next.parts[index] = updated
+            return next
+        }
+    }
+    return state
+}
+
 // MARK: - Terminal Reducer
 
 /// Pure reducer for terminal state. Handles all terminal-scoped actions.

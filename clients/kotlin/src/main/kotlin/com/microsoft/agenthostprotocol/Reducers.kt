@@ -21,11 +21,12 @@ import kotlinx.serialization.json.JsonPrimitive
  *
  * The companion top-level functions ([rootReducer], [sessionReducer], [chatReducer], [canvasReducer],
  * [terminalReducer], [changesetReducer], [annotationsReducer], [resourceWatchReducer],
- * [searchReducer], [automationReducer], and [automationRunReducer]) are the canonical implementations.
+ * [searchReducer], [modelResponseReducer], [automationReducer], and [automationRunReducer]) are the
+ * canonical implementations.
  * The object instances on this interface ([RootReducer], [SessionReducer], [ChatReducer], [CanvasReducer],
  * [TerminalReducer], [ChangesetReducer], [AnnotationsReducer], [ResourceWatchReducer],
- * [SearchReducer], [AutomationReducer], and [AutomationRunReducer]) wrap them for use as values where an
- * instance is needed.
+ * [SearchReducer], [ModelResponseReducer], [AutomationReducer], and [AutomationRunReducer]) wrap them
+ * for use as values where an instance is needed.
  */
 public fun interface Reducer<S, A> {
     public fun reduce(state: S, action: A): S
@@ -83,6 +84,12 @@ public object ResourceWatchReducer : Reducer<ResourceWatchState, StateAction> {
 public object SearchReducer : Reducer<SearchState, StateAction> {
     override fun reduce(state: SearchState, action: StateAction): SearchState =
         searchReducer(state, action)
+}
+
+/** Pure model-response reducer as a [Reducer] instance. Delegates to [modelResponseReducer]. */
+public object ModelResponseReducer : Reducer<ModelResponseState, StateAction> {
+    override fun reduce(state: ModelResponseState, action: StateAction): ModelResponseState =
+        modelResponseReducer(state, action)
 }
 
 /** Pure automation reducer as a [Reducer] instance. Delegates to [automationReducer]. */
@@ -2072,6 +2079,70 @@ public fun searchReducer(state: SearchState, action: StateAction): SearchState =
         )
     }
     is StateActionSearchLifecycleChanged -> state.copy(lifecycle = action.value.lifecycle)
+    else -> state
+}
+
+// ─── Model Response Reducer ─────────────────────────────────────────────────
+
+/** Whether [state] is completed or failed. An unknown lifecycle is not final. */
+private fun isFinalModelResponse(state: ModelResponseState): Boolean =
+    state.lifecycle is ModelResponseLifecycleStateCompleted ||
+        state.lifecycle is ModelResponseLifecycleStateFailed
+
+/**
+ * Replaces the first part that [transform] maps to a non-null value. Returns
+ * [state] unchanged when the response is final or no part is selected.
+ */
+private fun updateModelResponsePart(
+    state: ModelResponseState,
+    transform: (ModelAssistantPart) -> ModelAssistantPart?,
+): ModelResponseState {
+    if (isFinalModelResponse(state)) return state
+    for ((index, part) in state.parts.withIndex()) {
+        val updated = transform(part) ?: continue
+        val parts = state.parts.toMutableList()
+        parts[index] = updated
+        return state.copy(parts = parts)
+    }
+    return state
+}
+
+/**
+ * Pure reducer for [ModelResponseState]. Handles the model-response-channel
+ * action variants; actions belonging to other channels (or unknown variants)
+ * return [state] unchanged.
+ */
+public fun modelResponseReducer(state: ModelResponseState, action: StateAction): ModelResponseState = when (action) {
+    is StateActionModelResponsePart ->
+        if (isFinalModelResponse(state)) state else state.copy(parts = state.parts + action.value.part)
+
+    is StateActionModelResponseDelta -> {
+        val a = action.value
+        updateModelResponsePart(state) { part ->
+            if (part is ModelAssistantPartMarkdown && part.value.id == a.partId) {
+                ModelAssistantPartMarkdown(part.value.copy(content = part.value.content + a.content))
+            } else {
+                null
+            }
+        }
+    }
+
+    is StateActionModelResponseReasoning -> {
+        val a = action.value
+        updateModelResponsePart(state) { part ->
+            if (part is ModelAssistantPartReasoning && part.value.id == a.partId) {
+                ModelAssistantPartReasoning(part.value.copy(
+                    content = part.value.content + a.content,
+                    startedAt = a.startedAt ?: part.value.startedAt,
+                    duration = a.duration ?: part.value.duration,
+                ))
+            } else {
+                null
+            }
+        }
+    }
+
+    is StateActionModelResponseLifecycleChanged -> state.copy(lifecycle = action.value.lifecycle)
     else -> state
 }
 

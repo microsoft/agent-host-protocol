@@ -112,6 +112,10 @@ public enum ActionType: Codable, Sendable, Equatable {
     case searchQueryChanged
     case searchResultsChanged
     case searchLifecycleChanged
+    case modelResponsePart
+    case modelResponseDelta
+    case modelResponseReasoning
+    case modelResponseLifecycleChanged
     case automationCreateRequested
     case automationUpdateRequested
     case automationSet
@@ -234,6 +238,10 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "search/queryChanged": self = .searchQueryChanged
         case "search/resultsChanged": self = .searchResultsChanged
         case "search/lifecycleChanged": self = .searchLifecycleChanged
+        case "modelResponse/part": self = .modelResponsePart
+        case "modelResponse/delta": self = .modelResponseDelta
+        case "modelResponse/reasoning": self = .modelResponseReasoning
+        case "modelResponse/lifecycleChanged": self = .modelResponseLifecycleChanged
         case "automation/createRequested": self = .automationCreateRequested
         case "automation/updateRequested": self = .automationUpdateRequested
         case "automation/set": self = .automationSet
@@ -356,6 +364,10 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .searchQueryChanged: try container.encode("search/queryChanged")
         case .searchResultsChanged: try container.encode("search/resultsChanged")
         case .searchLifecycleChanged: try container.encode("search/lifecycleChanged")
+        case .modelResponsePart: try container.encode("modelResponse/part")
+        case .modelResponseDelta: try container.encode("modelResponse/delta")
+        case .modelResponseReasoning: try container.encode("modelResponse/reasoning")
+        case .modelResponseLifecycleChanged: try container.encode("modelResponse/lifecycleChanged")
         case .automationCreateRequested: try container.encode("automation/createRequested")
         case .automationUpdateRequested: try container.encode("automation/updateRequested")
         case .automationSet: try container.encode("automation/set")
@@ -2706,6 +2718,117 @@ public struct SearchLifecycleChangedAction: Codable, Sendable, Equatable {
     }
 }
 
+/// Appends a part to {@link ModelResponseState.parts}, as `chat/responsePart`
+/// does for a turn.
+///
+/// The host adds each markdown and reasoning part before it streams into it
+/// with {@link ModelResponseDeltaAction | `modelResponse/delta`} or
+/// {@link ModelResponseReasoningAction | `modelResponse/reasoning`}. Part IDs
+/// are unique within the response. A tool call is added whole, once its
+/// `input` is complete.
+///
+/// The reducer ignores this action once the lifecycle is
+/// {@link ModelResponseLifecycleStatus.Completed | completed} or
+/// {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.
+public struct ModelResponsePartAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The part to append.
+    public var part: ModelAssistantPart
+
+    public init(
+        type: ActionType,
+        part: ModelAssistantPart
+    ) {
+        self.type = type
+        self.part = part
+    }
+}
+
+/// Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
+/// does for a turn.
+///
+/// The reducer ignores this action when no markdown part has that ID, and once
+/// the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+/// or {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.
+public struct ModelResponseDeltaAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// Identifier of the markdown part to append to.
+    public var partId: String
+    /// Text chunk.
+    public var content: String
+
+    public init(
+        type: ActionType,
+        partId: String,
+        content: String
+    ) {
+        self.type = type
+        self.partId = partId
+        self.content = content
+    }
+}
+
+/// Appends text to the reasoning part whose `id` is `partId`, and records its
+/// timing when given, as `chat/reasoning` does for a turn. An empty `content`
+/// updates only the supplied timing fields.
+///
+/// The reducer ignores this action when no reasoning part has that ID, and once
+/// the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+/// or {@link ModelResponseLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.
+public struct ModelResponseReasoningAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// Identifier of the reasoning part to append to.
+    public var partId: String
+    /// Reasoning text chunk.
+    public var content: String
+    /// Producer-recorded ISO 8601 start of the reasoning interval; omitted to preserve the existing value.
+    public var startedAt: String?
+    /// Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
+    public var duration: Int?
+
+    public init(
+        type: ActionType,
+        partId: String,
+        content: String,
+        startedAt: String? = nil,
+        duration: Int? = nil
+    ) {
+        self.type = type
+        self.partId = partId
+        self.content = content
+        self.startedAt = startedAt
+        self.duration = duration
+    }
+}
+
+/// Replaces {@link ModelResponseState.lifecycle}.
+///
+/// The host dispatches this to complete or fail the response.
+/// {@link ModelResponseLifecycleStatus.Completed | Completed} and
+/// {@link ModelResponseLifecycleStatus.Failed | failed} are final: after either,
+/// the host dispatches nothing more on the channel.
+///
+/// Stability: 1.0 - Early development.
+public struct ModelResponseLifecycleChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The new lifecycle.
+    public var lifecycle: ModelResponseLifecycleState
+
+    public init(
+        type: ActionType,
+        lifecycle: ModelResponseLifecycleState
+    ) {
+        self.type = type
+        self.lifecycle = lifecycle
+    }
+}
+
 public struct AutomationCreateRequestedAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// Client-chosen `ahp-automation:` URI that becomes {@link AutomationEntry.resource}.
@@ -3011,6 +3134,10 @@ public enum StateAction: Codable, Sendable, Equatable {
     case searchQueryChanged(SearchQueryChangedAction)
     case searchResultsChanged(SearchResultsChangedAction)
     case searchLifecycleChanged(SearchLifecycleChangedAction)
+    case modelResponsePart(ModelResponsePartAction)
+    case modelResponseDelta(ModelResponseDeltaAction)
+    case modelResponseReasoning(ModelResponseReasoningAction)
+    case modelResponseLifecycleChanged(ModelResponseLifecycleChangedAction)
     case automationCreateRequested(AutomationCreateRequestedAction)
     case automationUpdateRequested(AutomationUpdateRequestedAction)
     case automationSet(AutomationSetAction)
@@ -3244,6 +3371,14 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .searchResultsChanged(try SearchResultsChangedAction(from: decoder))
         case "search/lifecycleChanged":
             self = .searchLifecycleChanged(try SearchLifecycleChangedAction(from: decoder))
+        case "modelResponse/part":
+            self = .modelResponsePart(try ModelResponsePartAction(from: decoder))
+        case "modelResponse/delta":
+            self = .modelResponseDelta(try ModelResponseDeltaAction(from: decoder))
+        case "modelResponse/reasoning":
+            self = .modelResponseReasoning(try ModelResponseReasoningAction(from: decoder))
+        case "modelResponse/lifecycleChanged":
+            self = .modelResponseLifecycleChanged(try ModelResponseLifecycleChangedAction(from: decoder))
         case "automation/createRequested":
             self = .automationCreateRequested(try AutomationCreateRequestedAction(from: decoder))
         case "automation/updateRequested":
@@ -3375,6 +3510,10 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .searchQueryChanged(let v): try v.encode(to: encoder)
         case .searchResultsChanged(let v): try v.encode(to: encoder)
         case .searchLifecycleChanged(let v): try v.encode(to: encoder)
+        case .modelResponsePart(let v): try v.encode(to: encoder)
+        case .modelResponseDelta(let v): try v.encode(to: encoder)
+        case .modelResponseReasoning(let v): try v.encode(to: encoder)
+        case .modelResponseLifecycleChanged(let v): try v.encode(to: encoder)
         case .automationCreateRequested(let v): try v.encode(to: encoder)
         case .automationUpdateRequested(let v): try v.encode(to: encoder)
         case .automationSet(let v): try v.encode(to: encoder)

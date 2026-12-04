@@ -59,10 +59,11 @@ import { HostClientHandle, type HostClientHandleSource } from '../src/client/hos
 import { PROTOCOL_VERSION } from '../src/types/version/registry.js';
 import { SessionLifecycle, SessionStatus } from '../src/types/channels-session/state.js';
 import type { AnnotationsState } from '../src/types/channels-annotations/state.js';
-import { MessageKind, type ChatState } from '../src/types/channels-chat/state.js';
+import { MessageKind, ResponsePartKind, type ChatState } from '../src/types/channels-chat/state.js';
 import { ResourceChangeType, type ResourceWatchState } from '../src/types/channels-resource-watch/state.js';
 import type { CanvasState } from '../src/types/channels-canvas/state.js';
 import { SearchCompletionReason, SearchLifecycleStatus, SearchTargetKind, type SearchState } from '../src/types/channels-search/state.js';
+import { ModelResponseLifecycleStatus, ModelStopReason, type ModelResponseState } from '../src/types/channels-model-response/state.js';
 import { ActionType, type ActionEnvelope } from '../src/types/common/actions.js';
 
 const ROOT = 'ahp-root://' as const;
@@ -551,6 +552,35 @@ test('MultiHostStateMirror isolates search updates and clears search state on re
   mirror.reset();
   assert.deepEqual({ updated, afterHostReset, remaining: mirror.searches.size }, {
     updated: { status: SearchLifecycleStatus.Completed, reason: SearchCompletionReason.LimitReached },
+    afterHostReset: { removed: undefined, retained: initial },
+    remaining: 0,
+  });
+});
+
+test('MultiHostStateMirror isolates model response updates and clears model response state on reset', () => {
+  const mirror = new MultiHostStateMirror();
+  const resource = 'ahp-model-response:/r1';
+  const initial: ModelResponseState = {
+    parts: [],
+    lifecycle: { status: ModelResponseLifecycleStatus.Running },
+  };
+  mirror.applySnapshot('host-a', { resource, state: initial, fromSeq: 1 });
+  mirror.applySnapshot('host-b', { resource, state: initial, fromSeq: 1 });
+  mirror.applyEnvelope('host-a', {
+    channel: resource,
+    serverSeq: 2,
+    origin: undefined,
+    action: { type: ActionType.ModelResponsePart, part: { kind: ResponsePartKind.Markdown, id: 'p1', content: 'Hi' } },
+  });
+  const updated = mirror.getModelResponse('host-a', resource)?.parts;
+  mirror.resetHost('host-a');
+  const afterHostReset = {
+    removed: mirror.getModelResponse('host-a', resource),
+    retained: mirror.getModelResponse('host-b', resource),
+  };
+  mirror.reset();
+  assert.deepEqual({ updated, afterHostReset, remaining: mirror.modelResponses.size }, {
+    updated: [{ kind: ResponsePartKind.Markdown, id: 'p1', content: 'Hi' }],
     afterHostReset: { removed: undefined, retained: initial },
     remaining: 0,
   });

@@ -125,6 +125,10 @@ const (
 	ActionTypeSearchQueryChanged                  ActionType = "search/queryChanged"
 	ActionTypeSearchResultsChanged                ActionType = "search/resultsChanged"
 	ActionTypeSearchLifecycleChanged              ActionType = "search/lifecycleChanged"
+	ActionTypeModelResponsePart                   ActionType = "modelResponse/part"
+	ActionTypeModelResponseDelta                  ActionType = "modelResponse/delta"
+	ActionTypeModelResponseReasoning              ActionType = "modelResponse/reasoning"
+	ActionTypeModelResponseLifecycleChanged       ActionType = "modelResponse/lifecycleChanged"
 	ActionTypeAutomationCreateRequested           ActionType = "automation/createRequested"
 	ActionTypeAutomationUpdateRequested           ActionType = "automation/updateRequested"
 	ActionTypeAutomationSet                       ActionType = "automation/set"
@@ -1870,6 +1874,77 @@ type SearchLifecycleChangedAction struct {
 	Lifecycle SearchLifecycleState `json:"lifecycle"`
 }
 
+// Appends a part to {@link ModelResponseState.parts}, as `chat/responsePart`
+// does for a turn.
+//
+// The host adds each markdown and reasoning part before it streams into it
+// with {@link ModelResponseDeltaAction | `modelResponse/delta`} or
+// {@link ModelResponseReasoningAction | `modelResponse/reasoning`}. Part IDs
+// are unique within the response. A tool call is added whole, once its
+// `input` is complete.
+//
+// The reducer ignores this action once the lifecycle is
+// {@link ModelResponseLifecycleStatus.Completed | completed} or
+// {@link ModelResponseLifecycleStatus.Failed | failed}.
+//
+// Stability: 1.0 - Early development.
+type ModelResponsePartAction struct {
+	Type ActionType `json:"type"`
+	// The part to append.
+	Part ModelAssistantPart `json:"part"`
+}
+
+// Appends text to the markdown part whose `id` is `partId`, as `chat/delta`
+// does for a turn.
+//
+// The reducer ignores this action when no markdown part has that ID, and once
+// the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+// or {@link ModelResponseLifecycleStatus.Failed | failed}.
+//
+// Stability: 1.0 - Early development.
+type ModelResponseDeltaAction struct {
+	Type ActionType `json:"type"`
+	// Identifier of the markdown part to append to.
+	PartId string `json:"partId"`
+	// Text chunk.
+	Content string `json:"content"`
+}
+
+// Appends text to the reasoning part whose `id` is `partId`, and records its
+// timing when given, as `chat/reasoning` does for a turn. An empty `content`
+// updates only the supplied timing fields.
+//
+// The reducer ignores this action when no reasoning part has that ID, and once
+// the lifecycle is {@link ModelResponseLifecycleStatus.Completed | completed}
+// or {@link ModelResponseLifecycleStatus.Failed | failed}.
+//
+// Stability: 1.0 - Early development.
+type ModelResponseReasoningAction struct {
+	Type ActionType `json:"type"`
+	// Identifier of the reasoning part to append to.
+	PartId string `json:"partId"`
+	// Reasoning text chunk.
+	Content string `json:"content"`
+	// Producer-recorded ISO 8601 start of the reasoning interval; omitted to preserve the existing value.
+	StartedAt *string `json:"startedAt,omitempty"`
+	// Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
+	Duration *int64 `json:"duration,omitempty"`
+}
+
+// Replaces {@link ModelResponseState.lifecycle}.
+//
+// The host dispatches this to complete or fail the response.
+// {@link ModelResponseLifecycleStatus.Completed | Completed} and
+// {@link ModelResponseLifecycleStatus.Failed | failed} are final: after either,
+// the host dispatches nothing more on the channel.
+//
+// Stability: 1.0 - Early development.
+type ModelResponseLifecycleChangedAction struct {
+	Type ActionType `json:"type"`
+	// The new lifecycle.
+	Lifecycle ModelResponseLifecycleState `json:"lifecycle"`
+}
+
 // Ask the host to create a durable automation at a client-chosen resource.
 //
 // Clients may dispatch this action only when the host advertises its `create`
@@ -2105,6 +2180,10 @@ func (*ResourceWatchChangedAction) isStateAction()                {}
 func (*SearchQueryChangedAction) isStateAction()                  {}
 func (*SearchResultsChangedAction) isStateAction()                {}
 func (*SearchLifecycleChangedAction) isStateAction()              {}
+func (*ModelResponsePartAction) isStateAction()                   {}
+func (*ModelResponseDeltaAction) isStateAction()                  {}
+func (*ModelResponseReasoningAction) isStateAction()              {}
+func (*ModelResponseLifecycleChangedAction) isStateAction()       {}
 func (*AutomationCreateRequestedAction) isStateAction()           {}
 func (*AutomationUpdateRequestedAction) isStateAction()           {}
 func (*AutomationSetAction) isStateAction()                       {}
@@ -2761,6 +2840,30 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 		u.Value = &value
 	case "search/lifecycleChanged":
 		var value SearchLifecycleChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "modelResponse/part":
+		var value ModelResponsePartAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "modelResponse/delta":
+		var value ModelResponseDeltaAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "modelResponse/reasoning":
+		var value ModelResponseReasoningAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "modelResponse/lifecycleChanged":
+		var value ModelResponseLifecycleChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
 			return err
 		}

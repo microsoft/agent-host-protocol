@@ -2533,6 +2533,88 @@ public static class Reducers
         }
     }
 
+    // ─── Model Response Reducer ────────────────────────────────────────────
+
+    /// <summary>
+    /// Applies <paramref name="action"/> to the <see cref="ModelResponseState"/>
+    /// in place. Faithful port of the canonical TypeScript
+    /// <c>modelResponseReducer</c>: once the lifecycle is completed or failed,
+    /// <c>modelResponse/part</c>, <c>modelResponse/delta</c>, and
+    /// <c>modelResponse/reasoning</c> are no-ops, and a delta or reasoning chunk
+    /// whose <c>partId</c> names no part of the matching kind is a no-op.
+    /// <c>modelResponse/lifecycleChanged</c> always replaces the lifecycle.
+    /// Returns <see cref="ReduceOutcome.OutOfScope"/> for actions that target a
+    /// different state tree.
+    /// </summary>
+    public static ReduceOutcome ApplyToModelResponse(ModelResponseState state, StateAction action)
+    {
+        Guard.ThrowIfNull(state, nameof(state));
+        Guard.ThrowIfNull(action, nameof(action));
+        switch (action.Value)
+        {
+            case ModelResponsePartAction a:
+                {
+                    if (IsModelResponseFinal(state))
+                    {
+                        return ReduceOutcome.NoOp;
+                    }
+
+                    state.Parts.Add(a.Part);
+                    return ReduceOutcome.Applied;
+                }
+            case ModelResponseDeltaAction a:
+                {
+                    if (IsModelResponseFinal(state))
+                    {
+                        return ReduceOutcome.NoOp;
+                    }
+
+                    foreach (ModelAssistantPart part in state.Parts)
+                    {
+                        if (part.Value is MarkdownResponsePart m && m.Id == a.PartId)
+                        {
+                            m.Content += a.Content;
+                            return ReduceOutcome.Applied;
+                        }
+                    }
+
+                    return ReduceOutcome.NoOp;
+                }
+            case ModelResponseReasoningAction a:
+                {
+                    if (IsModelResponseFinal(state))
+                    {
+                        return ReduceOutcome.NoOp;
+                    }
+
+                    foreach (ModelAssistantPart part in state.Parts)
+                    {
+                        if (part.Value is ReasoningResponsePart r && r.Id == a.PartId)
+                        {
+                            r.Content += a.Content;
+                            r.StartedAt = a.StartedAt ?? r.StartedAt;
+                            r.Duration = a.Duration ?? r.Duration;
+                            return ReduceOutcome.Applied;
+                        }
+                    }
+
+                    return ReduceOutcome.NoOp;
+                }
+            case ModelResponseLifecycleChangedAction a:
+                {
+                    state.Lifecycle = a.Lifecycle;
+                    return ReduceOutcome.Applied;
+                }
+            default:
+                return ReduceOutcome.OutOfScope;
+        }
+    }
+
+    // An unknown (forward-compatible) lifecycle variant is not final, matching
+    // the canonical reducer's explicit completed/failed status check.
+    private static bool IsModelResponseFinal(ModelResponseState state) =>
+        state.Lifecycle.Value is ModelResponseCompletedLifecycleState or ModelResponseFailedLifecycleState;
+
     // ─── Annotations Reducer ───────────────────────────────────────────────
 
     /// <summary>

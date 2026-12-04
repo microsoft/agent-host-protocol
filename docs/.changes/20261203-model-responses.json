@@ -1,0 +1,25 @@
+{
+  "type": "added",
+  "message": "Add an experimental `ahp-model-response:` channel so a client can run one model call on the host outside any chat: `createModelResponse` sends a conversation of system, user, and assistant messages (with tools, images, and tool results) to a catalog model whose `SessionModelInfo.modelResponses` is present, and the host streams the output into `ModelResponseState` with the host-only `modelResponse/part`, `modelResponse/delta`, `modelResponse/reasoning`, and `modelResponse/lifecycleChanged` actions. Assistant output reuses chat's markdown and reasoning parts, tool calls come back to the caller, and `ErrorInfo.errorType` gains the well-known values `rateLimited`, `quotaExceeded`, `timeout`, and `invalidToolCall`, which apply to every `ErrorInfo`, including turn errors.",
+  "details": [
+    "```ts",
+    "const channel = 'ahp-model-response:/r1';",
+    "await Promise.all([",
+    "  client.request('createModelResponse', {",
+    "    channel,",
+    "    provider: 'copilot',",
+    "    model: { id: 'small-model' },",
+    "    messages: [",
+    "      { role: 'system', parts: [{ kind: 'text', text: 'Write a short title.' }] },",
+    "      { role: 'user', parts: [{ kind: 'text', text: 'Refactor the config loader' }] },",
+    "    ],",
+    "    maxOutputTokens: 32,",
+    "  }),",
+    "  client.request('subscribe', { channel }),",
+    "]);",
+    "// Parts stream in until the lifecycle is 'completed' or 'failed'; unsubscribe to cancel or release.",
+    "```",
+    "Read more in [Model Response Channel](https://microsoft.github.io/agent-host-protocol/specification/model-response-channel)."
+  ],
+  "issues": [750]
+}

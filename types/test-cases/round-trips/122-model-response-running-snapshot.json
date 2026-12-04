@@ -1,0 +1,84 @@
+{
+  "name": "model-response-running-snapshot",
+  "group": "A",
+  "description": "A running model response snapshot carries reasoning, markdown, and tool call parts. Pins that ModelResponseState is decoded as its own snapshot state rather than as another channel's state that also has a lifecycle, and that tool call input survives as raw JSON.",
+  "type": "Snapshot",
+  "input": {
+    "resource": "ahp-model-response:/r1",
+    "state": {
+      "parts": [
+        {
+          "kind": "reasoning",
+          "id": "r1",
+          "content": "The user wants open bugs.",
+          "startedAt": "2026-12-03T10:00:00.000Z",
+          "duration": 850
+        },
+        {
+          "kind": "markdown",
+          "id": "p1",
+          "content": "Searching for open bugs."
+        },
+        {
+          "kind": "toolCall",
+          "toolCall": {
+            "toolCallId": "call_1",
+            "toolName": "search_issues",
+            "input": {
+              "query": "label:bug",
+              "limit": 5,
+              "open": true,
+              "filters": {
+                "repo": "octo/app"
+              }
+            }
+          }
+        }
+      ],
+      "lifecycle": {
+        "status": "running"
+      }
+    },
+    "fromSeq": 4
+  },
+  "acceptableOutputs": [
+    {
+      "resource": "ahp-model-response:/r1",
+      "state": {
+        "parts": [
+          {
+            "kind": "reasoning",
+            "id": "r1",
+            "content": "The user wants open bugs.",
+            "startedAt": "2026-12-03T10:00:00.000Z",
+            "duration": 850
+          },
+          {
+            "kind": "markdown",
+            "id": "p1",
+            "content": "Searching for open bugs."
+          },
+          {
+            "kind": "toolCall",
+            "toolCall": {
+              "toolCallId": "call_1",
+              "toolName": "search_issues",
+              "input": {
+                "query": "label:bug",
+                "limit": 5,
+                "open": true,
+                "filters": {
+                  "repo": "octo/app"
+                }
+              }
+            }
+          }
+        ],
+        "lifecycle": {
+          "status": "running"
+        }
+      },
+      "fromSeq": 4
+    }
+  ]
+}

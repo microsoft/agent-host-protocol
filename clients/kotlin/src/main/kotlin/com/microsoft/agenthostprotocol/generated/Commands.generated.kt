@@ -244,6 +244,76 @@ internal object AutomationProblemSeveritySerializer : KSerializer<AutomationProb
         AutomationProblemSeverity(decoder.decodeString())
 }
 
+/**
+ * Whether the model may, must, or must not call a tool.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelToolModeSerializer::class)
+@JvmInline
+value class ModelToolMode(val rawValue: String) {
+    companion object {
+        /**
+         * The model decides whether to call a tool.
+         */
+        val AUTO: ModelToolMode = ModelToolMode("auto")
+        /**
+         * The model MUST call a tool. Needs at least one tool. A host that can't
+         * make the model call a tool rejects this mode with `InvalidParams`, and
+         * never treats it as `auto`.
+         */
+        val REQUIRED: ModelToolMode = ModelToolMode("required")
+        /**
+         * The model doesn't call tools, even though `tools` describes them.
+         */
+        val NONE: ModelToolMode = ModelToolMode("none")
+    }
+}
+
+internal object ModelToolModeSerializer : KSerializer<ModelToolMode> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelToolMode", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelToolMode) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelToolMode =
+        ModelToolMode(decoder.decodeString())
+}
+
+/**
+ * Discriminant for {@link ModelRequester}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelRequesterKindSerializer::class)
+@JvmInline
+value class ModelRequesterKind(val rawValue: String) {
+    companion object {
+        /**
+         * A feature of the client itself.
+         */
+        val CLIENT: ModelRequesterKind = ModelRequesterKind("client")
+        /**
+         * An extension or plugin running in the client.
+         */
+        val EXTENSION: ModelRequesterKind = ModelRequesterKind("extension")
+        /**
+         * An MCP server the client runs, asking for sampling.
+         */
+        val MCP_SERVER: ModelRequesterKind = ModelRequesterKind("mcpServer")
+    }
+}
+
+internal object ModelRequesterKindSerializer : KSerializer<ModelRequesterKind> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelRequesterKind", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelRequesterKind) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelRequesterKind =
+        ModelRequesterKind(decoder.decodeString())
+}
+
 // ─── Command Types ──────────────────────────────────────────────────────────
 
 /**
@@ -1662,6 +1732,105 @@ data class CreateSearchParams(
  */
 @Serializable
 class CreateSearchResult
+
+/**
+ * Who in the client asked for a model response.
+ *
+ * The client asserts it and the host can't verify it. It never changes what
+ * the model receives. A host uses it only to scope a continuation, to apply
+ * per-requester policy, and to attribute usage. It grants no access.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelRequester(
+    /**
+     * What kind of requester this is.
+     */
+    val kind: ModelRequesterKind,
+    /**
+     * A stable identifier: the feature's name for `client`, the extension's ID
+     * for `extension`, or the server's name for `mcpServer`.
+     */
+    val id: String,
+    /**
+     * Human-readable name.
+     */
+    val displayName: String? = null
+)
+
+/**
+ * Runs one model call outside any chat.
+ *
+ * The client chooses the channel URI and subscribes to it to receive the
+ * response's {@link ModelResponseState}. Unsubscribing cancels the response.
+ * The command validates the call, reserves the channel, and returns; the
+ * model call starts once the creating connection's subscription is in place.
+ * A client MAY send `subscribe` without waiting for this command's result.
+ *
+ * The host sends the model the client's messages, tools, and options, and
+ * adds no system prompt, tools, or other context of its own. It runs no
+ * tools: tool calls go back to the client in the response's parts.
+ *
+ * The client MUST NOT send this command unless the model's
+ * {@link SessionModelInfo.modelResponses} is present, and MUST NOT send images
+ * unless the model's {@link SessionModelInfo.supportsVision} is `true`.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class CreateModelResponseParams(
+    /**
+     * Channel URI this command targets.
+     */
+    val channel: String,
+    /**
+     * Optional JSON-serializable metadata associated with this request.
+     * Receivers MUST ignore keys they do not understand.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * The agent provider whose model runs the call. A model response isn't tied
+     * to a session, so this is any agent in {@link RootState.agents}.
+     */
+    val provider: String,
+    /**
+     * A model from the agent's `models`, and values for its `configSchema`.
+     */
+    val model: ModelSelection,
+    /**
+     * The conversation, oldest first.
+     */
+    val messages: List<ModelMessage>,
+    /**
+     * Tools the model may call.
+     */
+    val tools: List<ToolDefinition>? = null,
+    /**
+     * Whether the model may, must, or must not call a tool. Defaults to `auto`.
+     */
+    val toolMode: ModelToolMode? = null,
+    /**
+     * The most tokens the model may generate. The host MAY apply a lower limit.
+     */
+    val maxOutputTokens: Long? = null,
+    /**
+     * Who in the client asked. It never changes what the model receives; see
+     * the host rules for what the host does with it.
+     */
+    val requester: ModelRequester? = null
+)
+
+/**
+ * Result of the `createModelResponse` command.
+ *
+ * An empty object on success.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class CreateModelResponseResult
 
 /**
  * Requests that the host load older historical turns into a chat state.

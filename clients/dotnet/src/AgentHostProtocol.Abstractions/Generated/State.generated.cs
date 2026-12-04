@@ -2263,6 +2263,241 @@ internal sealed class SearchCompletionReasonConverter : JsonConverter<SearchComp
         => writer.WriteStringValue(value.Value);
 }
 
+/// <summary>Discriminant for {@link ModelMessage}.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelMessageRoleConverter))]
+public readonly struct ModelMessageRole : IEquatable<ModelMessageRole>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelMessageRole(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>Instructions for the model.</summary>
+    public static readonly ModelMessageRole System = new ModelMessageRole("system");
+
+    /// <summary>Input from the caller, including tool results.</summary>
+    public static readonly ModelMessageRole User = new ModelMessageRole("user");
+
+    /// <summary>Output from a model.</summary>
+    public static readonly ModelMessageRole Assistant = new ModelMessageRole("assistant");
+
+    /// <inheritdoc />
+    public bool Equals(ModelMessageRole other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelMessageRole other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelMessageRole left, ModelMessageRole right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelMessageRole left, ModelMessageRole right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelMessageRole"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelMessageRoleConverter : JsonConverter<ModelMessageRole>
+{
+    /// <inheritdoc />
+    public override ModelMessageRole Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelMessageRole(reader.GetString() ?? throw new JsonException("ModelMessageRole expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelMessageRole value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Discriminant for {@link ModelUserPart}.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelInputPartKindConverter))]
+public readonly struct ModelInputPartKind : IEquatable<ModelInputPartKind>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelInputPartKind(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>Plain text.</summary>
+    public static readonly ModelInputPartKind Text = new ModelInputPartKind("text");
+
+    /// <summary>Inline binary content, such as an image.</summary>
+    public static readonly ModelInputPartKind Data = new ModelInputPartKind("data");
+
+    /// <summary>The result of a tool call.</summary>
+    public static readonly ModelInputPartKind ToolResult = new ModelInputPartKind("toolResult");
+
+    /// <inheritdoc />
+    public bool Equals(ModelInputPartKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelInputPartKind other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelInputPartKind left, ModelInputPartKind right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelInputPartKind left, ModelInputPartKind right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelInputPartKind"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelInputPartKindConverter : JsonConverter<ModelInputPartKind>
+{
+    /// <inheritdoc />
+    public override ModelInputPartKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelInputPartKind(reader.GetString() ?? throw new JsonException("ModelInputPartKind expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelInputPartKind value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Lifecycle status of a model response.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelResponseLifecycleStatusConverter))]
+public readonly struct ModelResponseLifecycleStatus : IEquatable<ModelResponseLifecycleStatus>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelResponseLifecycleStatus(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The model call is queued or running.</summary>
+    public static readonly ModelResponseLifecycleStatus Running = new ModelResponseLifecycleStatus("running");
+
+    /// <summary>The model finished. Final.</summary>
+    public static readonly ModelResponseLifecycleStatus Completed = new ModelResponseLifecycleStatus("completed");
+
+    /// <summary>The model call failed. Final.</summary>
+    public static readonly ModelResponseLifecycleStatus Failed = new ModelResponseLifecycleStatus("failed");
+
+    /// <inheritdoc />
+    public bool Equals(ModelResponseLifecycleStatus other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelResponseLifecycleStatus other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelResponseLifecycleStatus left, ModelResponseLifecycleStatus right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelResponseLifecycleStatus left, ModelResponseLifecycleStatus right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelResponseLifecycleStatus"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelResponseLifecycleStatusConverter : JsonConverter<ModelResponseLifecycleStatus>
+{
+    /// <inheritdoc />
+    public override ModelResponseLifecycleStatus Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelResponseLifecycleStatus(reader.GetString() ?? throw new JsonException("ModelResponseLifecycleStatus expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelResponseLifecycleStatus value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Why a model stopped.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelStopReasonConverter))]
+public readonly struct ModelStopReason : IEquatable<ModelStopReason>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelStopReason(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The model finished its answer.</summary>
+    public static readonly ModelStopReason EndTurn = new ModelStopReason("endTurn");
+
+    /// <summary>The model reached `maxOutputTokens` or its own limit.</summary>
+    public static readonly ModelStopReason MaxOutputTokens = new ModelStopReason("maxOutputTokens");
+
+    /// <summary>The model stopped to call tools. Only when `parts` has a tool call.</summary>
+    public static readonly ModelStopReason ToolCalls = new ModelStopReason("toolCalls");
+
+    /// <summary>The provider stopped the output with a content filter.</summary>
+    public static readonly ModelStopReason ContentFiltered = new ModelStopReason("contentFiltered");
+
+    /// <inheritdoc />
+    public bool Equals(ModelStopReason other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelStopReason other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelStopReason left, ModelStopReason right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelStopReason left, ModelStopReason right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelStopReason"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelStopReasonConverter : JsonConverter<ModelStopReason>
+{
+    /// <inheritdoc />
+    public override ModelStopReason Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelStopReason(reader.GetString() ?? throw new JsonException("ModelStopReason expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelStopReason value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
 // ─── Classes ──────────────────────────────────────────────────────────
 
 /// <summary>Present when the host supports `createTcpConnection`.
@@ -2880,6 +3115,24 @@ public sealed record SessionModelInfo
     /// {@link provider}.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ModelSourceId { get; init; }
+
+    /// <summary>Present when the host can run model responses on this model with
+    /// `createModelResponse`, with tools. The model takes images when
+    /// {@link supportsVision} is `true`.
+    ///
+    /// A host omits this for any model it can't call with tools.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelResponsesCapability? ModelResponses { get; init; }
+}
+
+/// <summary>Presence-only capability for {@link SessionModelInfo.modelResponses}. On the
+/// wire it is an empty object, `{}`, which can take options later.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelResponsesCapability
+{
 }
 
 /// <summary>A model selection: the chosen model ID together with any model-specific
@@ -7008,7 +7261,18 @@ public sealed record UsageInfo
 
 public sealed record ErrorInfo
 {
-    /// <summary>Error type identifier</summary>
+    /// <summary>Error type identifier. Hosts MAY send any value; clients treat one they
+    /// don't recognize as a generic failure. These values are well-known
+    /// wherever an `ErrorInfo` appears, including turn errors and model
+    /// responses:
+    ///
+    /// - `rateLimited`: the host or the provider is over a rate or capacity
+    ///   limit. Retry later, with backoff.
+    /// - `quotaExceeded`: the account's quota is used up. Don't retry until the
+    ///   user acts.
+    /// - `timeout`: the host's time limit passed. May retry.
+    /// - `invalidToolCall`: a model called a tool that wasn't offered, or with
+    ///   arguments that aren't a JSON object. May retry.</summary>
     public required string ErrorType { get; init; }
 
     /// <summary>The {@link AhpErrorCodes} value for this error, when one applies. For
@@ -8591,6 +8855,194 @@ public sealed class SearchState
     public required SearchLifecycleState Lifecycle { get; set; }
 }
 
+/// <summary>Instructions for the model.
+///
+/// System messages come before every other message. A host whose model takes
+/// one system prompt joins them in order.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSystemMessage
+{
+    public ModelMessageRole Role { get; init; } = ModelMessageRole.System;
+
+    /// <summary>The message's text.</summary>
+    public required List<ModelTextPart> Parts { get; init; }
+}
+
+/// <summary>Input from the caller: text, inline data, and the results of tool calls.
+///
+/// A user message that answers tool calls lists its
+/// {@link ModelToolResultPart | `toolResult`} parts before any other parts.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelUserMessage
+{
+    public ModelMessageRole Role { get; init; } = ModelMessageRole.User;
+
+    /// <summary>The message's parts.</summary>
+    public required List<ModelUserPart> Parts { get; init; }
+}
+
+/// <summary>Output from a model, sent back as history.
+///
+/// A client builds one from a completed response's
+/// {@link ModelResponseState.parts | parts}, or from its own API's history.
+/// Every tool call part is answered by exactly one
+/// {@link ModelToolResultPart | `toolResult`} with the same `toolCallId` in the
+/// user message that immediately follows.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelAssistantMessage
+{
+    public ModelMessageRole Role { get; init; } = ModelMessageRole.Assistant;
+
+    /// <summary>The message's parts.</summary>
+    public required List<ModelAssistantPart> Parts { get; init; }
+
+    /// <summary>The {@link ModelResponseCompletedLifecycleState.continuation | continuation}
+    /// of the response these parts came from, if any. Opaque to clients.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Continuation { get; init; }
+}
+
+/// <summary>A tool call the model made. The caller runs the tool and sends its result
+/// back in a {@link ModelToolResultPart} in a later call.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelToolCall
+{
+    /// <summary>Identifier of the call, unique within a model call.</summary>
+    public required string ToolCallId { get; init; }
+
+    /// <summary>The name of a tool in the call's `tools`.</summary>
+    public required string ToolName { get; init; }
+
+    /// <summary>The tool's arguments: a JSON object that matches the tool's `inputSchema`.</summary>
+    public required Dictionary<string, JsonElement> Input { get; init; }
+}
+
+/// <summary>A tool call in a model response, with the same envelope as the chat
+/// channel's {@link ToolCallResponsePart}. It carries a request for the caller
+/// to run instead of a {@link ToolCallState}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelToolCallResponsePart
+{
+    public ResponsePartKind Kind { get; init; } = ResponsePartKind.ToolCall;
+
+    /// <summary>The tool call.</summary>
+    public required ModelToolCall ToolCall { get; init; }
+}
+
+/// <summary>Plain text in a user or system message.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelTextPart
+{
+    public ModelInputPartKind Kind { get; init; } = ModelInputPartKind.Text;
+
+    /// <summary>The text.</summary>
+    public required string Text { get; init; }
+}
+
+/// <summary>Inline binary content, such as an image.
+///
+/// An image needs a model whose {@link SessionModelInfo.supportsVision} is
+/// `true`. A host MAY reject a content type it can't pass to the model with
+/// `InvalidParams`.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelDataPart
+{
+    public ModelInputPartKind Kind { get; init; } = ModelInputPartKind.Data;
+
+    /// <summary>Base64-encoded data.</summary>
+    public required string Data { get; init; }
+
+    /// <summary>Content type, for example `image/png`.</summary>
+    public required string ContentType { get; init; }
+}
+
+/// <summary>The result of a tool call, sent back by the caller.
+///
+/// It answers a call from the assistant message just before the user message
+/// that carries it.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelToolResultPart
+{
+    public ModelInputPartKind Kind { get; init; } = ModelInputPartKind.ToolResult;
+
+    /// <summary>The {@link ModelToolCall.toolCallId | toolCallId} of the call this answers.</summary>
+    public required string ToolCallId { get; init; }
+
+    /// <summary>The tool's output.</summary>
+    public required List<ModelToolResultContent> Content { get; init; }
+
+    /// <summary>The tool failed. Defaults to `false`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsError { get; init; }
+}
+
+/// <summary>The model call is queued or running, and the host may add parts.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelResponseRunningLifecycleState
+{
+    public ModelResponseLifecycleStatus Status { get; init; } = ModelResponseLifecycleStatus.Running;
+}
+
+/// <summary>The model finished. The host dispatches nothing more on the channel.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelResponseCompletedLifecycleState
+{
+    public ModelResponseLifecycleStatus Status { get; init; } = ModelResponseLifecycleStatus.Completed;
+
+    /// <summary>Why the model stopped.</summary>
+    public ModelStopReason Reason { get; init; }
+
+    /// <summary>Token usage, when the host knows it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UsageInfo? Usage { get; init; }
+
+    /// <summary>Opaque provider state for continuing the conversation. The client sends
+    /// it back as {@link ModelAssistantMessage.continuation} on the assistant
+    /// message it builds from {@link ModelResponseState.parts}.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Continuation { get; init; }
+}
+
+/// <summary>The model call failed. Parts produced before the failure remain in
+/// {@link ModelResponseState.parts}. The host dispatches nothing more on the
+/// channel.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelResponseFailedLifecycleState
+{
+    public ModelResponseLifecycleStatus Status { get; init; } = ModelResponseLifecycleStatus.Failed;
+
+    /// <summary>Why the call failed. Its `errorCode` is set when an AHP code applies, and
+    /// its `errorType` is a well-known value such as `rateLimited` when one fits.</summary>
+    public required ErrorInfo Error { get; init; }
+}
+
+/// <summary>Full state for one model response, returned when the creating client
+/// subscribes to its `ahp-model-response:` URI.
+///
+/// A new response starts with no parts and a
+/// {@link ModelResponseLifecycleStatus.Running | running} lifecycle.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed class ModelResponseState
+{
+    /// <summary>The model's output so far, in order.</summary>
+    public required List<ModelAssistantPart> Parts { get; set; }
+
+    /// <summary>Where the response is in its lifecycle.</summary>
+    public required ModelResponseLifecycleState Lifecycle { get; set; }
+}
+
 // ─── Discriminated Unions ─────────────────────────────────────────────
 
 /// <summary>A single explicit customization enablement decision.</summary>
@@ -9474,6 +9926,145 @@ internal sealed class SearchLifecycleStateConverter : UnionConverter<SearchLifec
     }
 }
 
+/// <summary>ModelMessage is one message in the conversation a client sends in createModelResponse.</summary>
+[JsonConverter(typeof(ModelMessageConverter))]
+public sealed class ModelMessage : AhpUnion
+{
+    /// <summary>Creates an empty ModelMessage (no active variant).</summary>
+    public ModelMessage() { }
+
+    /// <summary>Creates a ModelMessage wrapping the given variant value.</summary>
+    public ModelMessage(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the ModelMessage discriminated union.</summary>
+internal sealed class ModelMessageConverter : UnionConverter<ModelMessage>
+{
+    public ModelMessageConverter()
+        : base(
+            discriminator: "role",
+            variants: new Dictionary<string, Type>
+            {
+        ["system"] = typeof(ModelSystemMessage),
+        ["user"] = typeof(ModelUserMessage),
+        ["assistant"] = typeof(ModelAssistantMessage),
+            },
+            allowUnknown: true)
+    {
+    }
+}
+
+/// <summary>ModelAssistantPart is one part of a model's output: markdown, reasoning, or a tool call for the caller to run.</summary>
+[JsonConverter(typeof(ModelAssistantPartConverter))]
+public sealed class ModelAssistantPart : AhpUnion
+{
+    /// <summary>Creates an empty ModelAssistantPart (no active variant).</summary>
+    public ModelAssistantPart() { }
+
+    /// <summary>Creates a ModelAssistantPart wrapping the given variant value.</summary>
+    public ModelAssistantPart(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the ModelAssistantPart discriminated union.</summary>
+internal sealed class ModelAssistantPartConverter : UnionConverter<ModelAssistantPart>
+{
+    public ModelAssistantPartConverter()
+        : base(
+            discriminator: "kind",
+            variants: new Dictionary<string, Type>
+            {
+        ["markdown"] = typeof(MarkdownResponsePart),
+        ["reasoning"] = typeof(ReasoningResponsePart),
+        ["toolCall"] = typeof(ModelToolCallResponsePart),
+            },
+            allowUnknown: true)
+    {
+    }
+}
+
+/// <summary>ModelUserPart is one part of a user message: text, inline data, or a tool result.</summary>
+[JsonConverter(typeof(ModelUserPartConverter))]
+public sealed class ModelUserPart : AhpUnion
+{
+    /// <summary>Creates an empty ModelUserPart (no active variant).</summary>
+    public ModelUserPart() { }
+
+    /// <summary>Creates a ModelUserPart wrapping the given variant value.</summary>
+    public ModelUserPart(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the ModelUserPart discriminated union.</summary>
+internal sealed class ModelUserPartConverter : UnionConverter<ModelUserPart>
+{
+    public ModelUserPartConverter()
+        : base(
+            discriminator: "kind",
+            variants: new Dictionary<string, Type>
+            {
+        ["text"] = typeof(ModelTextPart),
+        ["data"] = typeof(ModelDataPart),
+        ["toolResult"] = typeof(ModelToolResultPart),
+            },
+            allowUnknown: true)
+    {
+    }
+}
+
+/// <summary>ModelToolResultContent is the tool result content a model takes: text or an embedded resource.</summary>
+[JsonConverter(typeof(ModelToolResultContentConverter))]
+public sealed class ModelToolResultContent : AhpUnion
+{
+    /// <summary>Creates an empty ModelToolResultContent (no active variant).</summary>
+    public ModelToolResultContent() { }
+
+    /// <summary>Creates a ModelToolResultContent wrapping the given variant value.</summary>
+    public ModelToolResultContent(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the ModelToolResultContent discriminated union.</summary>
+internal sealed class ModelToolResultContentConverter : UnionConverter<ModelToolResultContent>
+{
+    public ModelToolResultContentConverter()
+        : base(
+            discriminator: "type",
+            variants: new Dictionary<string, Type>
+            {
+        ["text"] = typeof(ToolResultTextContent),
+        ["embeddedResource"] = typeof(ToolResultEmbeddedResourceContent),
+            },
+            allowUnknown: true)
+    {
+    }
+}
+
+/// <summary>ModelResponseLifecycleState is the lifecycle of a model response.</summary>
+[JsonConverter(typeof(ModelResponseLifecycleStateConverter))]
+public sealed class ModelResponseLifecycleState : AhpUnion
+{
+    /// <summary>Creates an empty ModelResponseLifecycleState (no active variant).</summary>
+    public ModelResponseLifecycleState() { }
+
+    /// <summary>Creates a ModelResponseLifecycleState wrapping the given variant value.</summary>
+    public ModelResponseLifecycleState(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the ModelResponseLifecycleState discriminated union.</summary>
+internal sealed class ModelResponseLifecycleStateConverter : UnionConverter<ModelResponseLifecycleState>
+{
+    public ModelResponseLifecycleStateConverter()
+        : base(
+            discriminator: "status",
+            variants: new Dictionary<string, Type>
+            {
+        ["running"] = typeof(ModelResponseRunningLifecycleState),
+        ["completed"] = typeof(ModelResponseCompletedLifecycleState),
+        ["failed"] = typeof(ModelResponseFailedLifecycleState),
+            },
+            allowUnknown: true)
+    {
+    }
+}
+
 /// <summary>
 /// ChatOrigin describes how a chat came into existence.
 /// </summary>
@@ -9654,9 +10245,9 @@ internal sealed class ToolInputConverter : JsonConverter<ToolInput>
 /// <summary>
 /// SnapshotState is the state payload of a snapshot — root, session,
   /// chat, canvas, terminal, changeset, resource-watch, annotations, automation catalogue,
-  /// automation-run, search, or empty state. Read
+  /// automation-run, search, model response, or empty state. Read
 /// probes for distinctive fields in an order where no probe shadows another
-/// (empty → chat → search → session → canvas → terminal → changeset → resource-watch → annotations → root).
+/// (empty → chat → search → model response → session → canvas → terminal → changeset → resource-watch → annotations → root).
 /// An object with no members is an empty state, used by channels whose state has no fields.
 /// </summary>
 [JsonConverter(typeof(SnapshotStateConverter))]
@@ -9698,6 +10289,9 @@ public sealed class SnapshotState
     /// <summary>Search state variant, when populated.</summary>
     public SearchState? Search { get; set; }
 
+    /// <summary>Model response state variant, when populated.</summary>
+    public ModelResponseState? ModelResponse { get; set; }
+
     /// <summary>
     /// A state that this version does not recognize, such as the state of a channel
     /// added in a later protocol version. Kept as raw JSON so it re-encodes unchanged.
@@ -9736,6 +10330,11 @@ internal sealed class SnapshotStateConverter : JsonConverter<SnapshotState>
         else if (root.TryGetProperty("query", out _) && root.TryGetProperty("results", out _))
         {
             result.Search = root.Deserialize(AhpJsonTypeInfo.Get<SearchState>(options));
+        }
+        // ModelResponseState also has a required `lifecycle`, so probe it before SessionState.
+        else if (root.TryGetProperty("parts", out _) && root.TryGetProperty("lifecycle", out _))
+        {
+            result.ModelResponse = root.Deserialize(AhpJsonTypeInfo.Get<ModelResponseState>(options));
         }
         else if (root.TryGetProperty("lifecycle", out _))
         {
@@ -9786,6 +10385,7 @@ internal sealed class SnapshotStateConverter : JsonConverter<SnapshotState>
         if (value.Chat is not null) { JsonSerializer.Serialize(writer, value.Chat, AhpJsonTypeInfo.Get<ChatState>(options)); return; }
         if (value.Canvas is not null) { JsonSerializer.Serialize(writer, value.Canvas, AhpJsonTypeInfo.Get<CanvasState>(options)); return; }
         if (value.Search is not null) { JsonSerializer.Serialize(writer, value.Search, AhpJsonTypeInfo.Get<SearchState>(options)); return; }
+        if (value.ModelResponse is not null) { JsonSerializer.Serialize(writer, value.ModelResponse, AhpJsonTypeInfo.Get<ModelResponseState>(options)); return; }
         if (value.Session is not null) { JsonSerializer.Serialize(writer, value.Session, AhpJsonTypeInfo.Get<SessionState>(options)); return; }
         if (value.Terminal is not null) { JsonSerializer.Serialize(writer, value.Terminal, AhpJsonTypeInfo.Get<TerminalState>(options)); return; }
         if (value.Changeset is not null) { JsonSerializer.Serialize(writer, value.Changeset, AhpJsonTypeInfo.Get<ChangesetState>(options)); return; }

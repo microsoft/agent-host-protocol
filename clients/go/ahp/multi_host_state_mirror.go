@@ -36,6 +36,7 @@ type MultiHostStateMirror struct {
 	automation    map[HostedResourceKey]ahptypes.AutomationEntry
 	automationRun map[HostedResourceKey]ahptypes.AutomationRunState
 	search        map[HostedResourceKey]ahptypes.SearchState
+	modelResponse map[HostedResourceKey]ahptypes.ModelResponseState
 }
 
 // NewMultiHostStateMirror returns an empty mirror.
@@ -51,6 +52,7 @@ func NewMultiHostStateMirror() *MultiHostStateMirror {
 		automation:    make(map[HostedResourceKey]ahptypes.AutomationEntry),
 		automationRun: make(map[HostedResourceKey]ahptypes.AutomationRunState),
 		search:        make(map[HostedResourceKey]ahptypes.SearchState),
+		modelResponse: make(map[HostedResourceKey]ahptypes.ModelResponseState),
 	}
 }
 
@@ -211,6 +213,22 @@ func (m *MultiHostStateMirror) Search(hostID string, uri ahptypes.URI) (ahptypes
 	return v, ok
 }
 
+// PutModelResponse stores a model response snapshot under (hostID, uri).
+func (m *MultiHostStateMirror) PutModelResponse(hostID string, uri ahptypes.URI, state ahptypes.ModelResponseState) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.modelResponse[HostedResourceKey{hostID, uri}] = state
+}
+
+// ModelResponse returns the model response snapshot at (hostID, uri), or
+// (zero, false).
+func (m *MultiHostStateMirror) ModelResponse(hostID string, uri ahptypes.URI) (ahptypes.ModelResponseState, bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	v, ok := m.modelResponse[HostedResourceKey{hostID, uri}]
+	return v, ok
+}
+
 // DropHost removes every snapshot belonging to hostID. Use when a
 // host is removed from the multi-host registry.
 func (m *MultiHostStateMirror) DropHost(hostID string) {
@@ -258,6 +276,11 @@ func (m *MultiHostStateMirror) DropHost(hostID string) {
 			delete(m.search, k)
 		}
 	}
+	for k := range m.modelResponse {
+		if k.HostID == hostID {
+			delete(m.modelResponse, k)
+		}
+	}
 }
 
 // DropResource removes the snapshot at (hostID, uri) across every
@@ -285,4 +308,5 @@ func (m *MultiHostStateMirror) DropResource(hostID string, uri ahptypes.URI) {
 	delete(m.automation, k)
 	delete(m.automationRun, k)
 	delete(m.search, k)
+	delete(m.modelResponse, k)
 }

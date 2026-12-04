@@ -1940,6 +1940,186 @@ impl<'de> serde::Deserialize<'de> for SearchCompletionReason {
     }
 }
 
+/// Discriminant for {@link ModelMessage}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ModelMessageRole {
+    /// Instructions for the model.
+    System,
+    /// Input from the caller, including tool results.
+    User,
+    /// Output from a model.
+    Assistant,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for ModelMessageRole {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::System => serializer.serialize_str("system"),
+            Self::User => serializer.serialize_str("user"),
+            Self::Assistant => serializer.serialize_str("assistant"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ModelMessageRole {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "system" => Self::System,
+            "user" => Self::User,
+            "assistant" => Self::Assistant,
+            _ => Self::Unknown(raw),
+        })
+    }
+}
+
+/// Discriminant for {@link ModelUserPart}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ModelInputPartKind {
+    /// Plain text.
+    Text,
+    /// Inline binary content, such as an image.
+    Data,
+    /// The result of a tool call.
+    ToolResult,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for ModelInputPartKind {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Text => serializer.serialize_str("text"),
+            Self::Data => serializer.serialize_str("data"),
+            Self::ToolResult => serializer.serialize_str("toolResult"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ModelInputPartKind {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "text" => Self::Text,
+            "data" => Self::Data,
+            "toolResult" => Self::ToolResult,
+            _ => Self::Unknown(raw),
+        })
+    }
+}
+
+/// Lifecycle status of a model response.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ModelResponseLifecycleStatus {
+    /// The model call is queued or running.
+    Running,
+    /// The model finished. Final.
+    Completed,
+    /// The model call failed. Final.
+    Failed,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for ModelResponseLifecycleStatus {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Running => serializer.serialize_str("running"),
+            Self::Completed => serializer.serialize_str("completed"),
+            Self::Failed => serializer.serialize_str("failed"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ModelResponseLifecycleStatus {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "running" => Self::Running,
+            "completed" => Self::Completed,
+            "failed" => Self::Failed,
+            _ => Self::Unknown(raw),
+        })
+    }
+}
+
+/// Why a model stopped.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum ModelStopReason {
+    /// The model finished its answer.
+    EndTurn,
+    /// The model reached `maxOutputTokens` or its own limit.
+    MaxOutputTokens,
+    /// The model stopped to call tools. Only when `parts` has a tool call.
+    ToolCalls,
+    /// The provider stopped the output with a content filter.
+    ContentFiltered,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for ModelStopReason {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::EndTurn => serializer.serialize_str("endTurn"),
+            Self::MaxOutputTokens => serializer.serialize_str("maxOutputTokens"),
+            Self::ToolCalls => serializer.serialize_str("toolCalls"),
+            Self::ContentFiltered => serializer.serialize_str("contentFiltered"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for ModelStopReason {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "endTurn" => Self::EndTurn,
+            "maxOutputTokens" => Self::MaxOutputTokens,
+            "toolCalls" => Self::ToolCalls,
+            "contentFiltered" => Self::ContentFiltered,
+            _ => Self::Unknown(raw),
+        })
+    }
+}
+
 fn deserialize_extra_without_type<'de, D>(
     deserializer: D,
 ) -> Result<serde_json::Map<String, serde_json::Value>, D::Error>
@@ -2552,7 +2732,24 @@ pub struct SessionModelInfo {
     /// {@link provider}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_source_id: Option<String>,
+    /// Present when the host can run model responses on this model with
+    /// `createModelResponse`, with tools. The model takes images when
+    /// {@link supportsVision} is `true`.
+    ///
+    /// A host omits this for any model it can't call with tools.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_responses: Option<ModelResponsesCapability>,
 }
+
+/// Presence-only capability for {@link SessionModelInfo.modelResponses}. On the
+/// wire it is an empty object, `{}`, which can take options later.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponsesCapability {}
 
 /// A model selection: the chosen model ID together with any model-specific
 /// configuration values whose keys correspond to the model's
@@ -6207,7 +6404,18 @@ pub struct UsageInfo {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ErrorInfo {
-    /// Error type identifier
+    /// Error type identifier. Hosts MAY send any value; clients treat one they
+    /// don't recognize as a generic failure. These values are well-known
+    /// wherever an `ErrorInfo` appears, including turn errors and model
+    /// responses:
+    ///
+    /// - `rateLimited`: the host or the provider is over a rate or capacity
+    ///   limit. Retry later, with backoff.
+    /// - `quotaExceeded`: the account's quota is used up. Don't retry until the
+    ///   user acts.
+    /// - `timeout`: the host's time limit passed. May retry.
+    /// - `invalidToolCall`: a model called a tool that wasn't offered, or with
+    ///   arguments that aren't a JSON object. May retry.
     pub error_type: String,
     /// The {@link AhpErrorCodes} value for this error, when one applies. For
     /// example, a turn whose registered model source can't serve it ends with
@@ -7663,6 +7871,222 @@ pub struct SearchState {
     pub lifecycle: SearchLifecycleState,
 }
 
+/// Instructions for the model.
+///
+/// System messages come before every other message. A host whose model takes
+/// one system prompt joins them in order.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSystemMessage {
+    /// The message's text.
+    #[serde(
+        serialize_with = "serialize_model_system_message_parts",
+        deserialize_with = "deserialize_model_system_message_parts"
+    )]
+    pub parts: Vec<ModelTextPart>,
+}
+
+fn serialize_model_system_message_parts<S>(
+    value: &[ModelTextPart],
+    serializer: S,
+) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    let mut out = Vec::with_capacity(value.len());
+    for item in value {
+        let mut raw = serde_json::to_value(item).map_err(serde::ser::Error::custom)?;
+        let serde_json::Value::Object(object) = &mut raw else {
+            return Err(serde::ser::Error::custom(
+                "text part must serialize to an object",
+            ));
+        };
+        object.insert(
+            "kind".to_owned(),
+            serde_json::Value::String("text".to_owned()),
+        );
+        out.push(raw);
+    }
+    serde::Serialize::serialize(&out, serializer)
+}
+
+fn deserialize_model_system_message_parts<'de, D>(
+    deserializer: D,
+) -> Result<Vec<ModelTextPart>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Vec::<serde_json::Value>::deserialize(deserializer)?
+        .into_iter()
+        .map(|raw| {
+            if raw.get("kind").and_then(serde_json::Value::as_str) != Some("text") {
+                return Err(serde::de::Error::custom("expected text part kind"));
+            }
+            serde_json::from_value(raw).map_err(serde::de::Error::custom)
+        })
+        .collect()
+}
+
+/// Input from the caller: text, inline data, and the results of tool calls.
+///
+/// A user message that answers tool calls lists its
+/// {@link ModelToolResultPart | `toolResult`} parts before any other parts.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelUserMessage {
+    /// The message's parts.
+    pub parts: Vec<ModelUserPart>,
+}
+
+/// Output from a model, sent back as history.
+///
+/// A client builds one from a completed response's
+/// {@link ModelResponseState.parts | parts}, or from its own API's history.
+/// Every tool call part is answered by exactly one
+/// {@link ModelToolResultPart | `toolResult`} with the same `toolCallId` in the
+/// user message that immediately follows.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelAssistantMessage {
+    /// The message's parts.
+    pub parts: Vec<ModelAssistantPart>,
+    /// The {@link ModelResponseCompletedLifecycleState.continuation | continuation}
+    /// of the response these parts came from, if any. Opaque to clients.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuation: Option<String>,
+}
+
+/// A tool call the model made. The caller runs the tool and sends its result
+/// back in a {@link ModelToolResultPart} in a later call.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelToolCall {
+    /// Identifier of the call, unique within a model call.
+    pub tool_call_id: String,
+    /// The name of a tool in the call's `tools`.
+    pub tool_name: String,
+    /// The tool's arguments: a JSON object that matches the tool's `inputSchema`.
+    pub input: JsonObject,
+}
+
+/// A tool call in a model response, with the same envelope as the chat
+/// channel's {@link ToolCallResponsePart}. It carries a request for the caller
+/// to run instead of a {@link ToolCallState}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelToolCallResponsePart {
+    /// The tool call.
+    pub tool_call: ModelToolCall,
+}
+
+/// Plain text in a user or system message.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelTextPart {
+    /// The text.
+    pub text: String,
+}
+
+/// Inline binary content, such as an image.
+///
+/// An image needs a model whose {@link SessionModelInfo.supportsVision} is
+/// `true`. A host MAY reject a content type it can't pass to the model with
+/// `InvalidParams`.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelDataPart {
+    /// Base64-encoded data.
+    pub data: String,
+    /// Content type, for example `image/png`.
+    pub content_type: String,
+}
+
+/// The result of a tool call, sent back by the caller.
+///
+/// It answers a call from the assistant message just before the user message
+/// that carries it.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelToolResultPart {
+    /// The {@link ModelToolCall.toolCallId | toolCallId} of the call this answers.
+    pub tool_call_id: String,
+    /// The tool's output.
+    pub content: Vec<ModelToolResultContent>,
+    /// The tool failed. Defaults to `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_error: Option<bool>,
+}
+
+/// The model call is queued or running, and the host may add parts.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponseRunningLifecycleState {}
+
+/// The model finished. The host dispatches nothing more on the channel.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponseCompletedLifecycleState {
+    /// Why the model stopped.
+    pub reason: ModelStopReason,
+    /// Token usage, when the host knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<UsageInfo>,
+    /// Opaque provider state for continuing the conversation. The client sends
+    /// it back as {@link ModelAssistantMessage.continuation} on the assistant
+    /// message it builds from {@link ModelResponseState.parts}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub continuation: Option<String>,
+}
+
+/// The model call failed. Parts produced before the failure remain in
+/// {@link ModelResponseState.parts}. The host dispatches nothing more on the
+/// channel.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponseFailedLifecycleState {
+    /// Why the call failed. Its `errorCode` is set when an AHP code applies, and
+    /// its `errorType` is a well-known value such as `rateLimited` when one fits.
+    pub error: ErrorInfo,
+}
+
+/// Full state for one model response, returned when the creating client
+/// subscribes to its `ahp-model-response:` URI.
+///
+/// A new response starts with no parts and a
+/// {@link ModelResponseLifecycleStatus.Running | running} lifecycle.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelResponseState {
+    /// The model's output so far, in order.
+    pub parts: Vec<ModelAssistantPart>,
+    /// Where the response is in its lifecycle.
+    pub lifecycle: ModelResponseLifecycleState,
+}
+
 // ─── Customization Enablement Union ───────────────────────────────────────
 
 /// A single explicit customization enablement decision.
@@ -8292,6 +8716,84 @@ pub enum SearchLifecycleState {
     Unknown(serde_json::Value),
 }
 
+/// One message in the conversation a client sends in `createModelResponse`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "role")]
+pub enum ModelMessage {
+    #[serde(rename = "system")]
+    System(ModelSystemMessage),
+    #[serde(rename = "user")]
+    User(ModelUserMessage),
+    #[serde(rename = "assistant")]
+    Assistant(ModelAssistantMessage),
+    /// Unknown or future variant — preserved as raw JSON for round-trip fidelity.
+    /// Reducers treat this as a no-op.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+/// One part of a model's output: markdown, reasoning, or a tool call for the caller to run.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum ModelAssistantPart {
+    #[serde(rename = "markdown")]
+    Markdown(MarkdownResponsePart),
+    #[serde(rename = "reasoning")]
+    Reasoning(ReasoningResponsePart),
+    #[serde(rename = "toolCall")]
+    ToolCall(ModelToolCallResponsePart),
+    /// Unknown or future variant — preserved as raw JSON for round-trip fidelity.
+    /// Reducers treat this as a no-op.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+/// One part of a user message: text, inline data, or a tool result.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind")]
+pub enum ModelUserPart {
+    #[serde(rename = "text")]
+    Text(ModelTextPart),
+    #[serde(rename = "data")]
+    Data(ModelDataPart),
+    #[serde(rename = "toolResult")]
+    ToolResult(ModelToolResultPart),
+    /// Unknown or future variant — preserved as raw JSON for round-trip fidelity.
+    /// Reducers treat this as a no-op.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+/// The tool result content a model takes: text or an embedded resource.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum ModelToolResultContent {
+    #[serde(rename = "text")]
+    Text(ToolResultTextContent),
+    #[serde(rename = "embeddedResource")]
+    EmbeddedResource(ToolResultEmbeddedResourceContent),
+    /// Unknown or future variant — preserved as raw JSON for round-trip fidelity.
+    /// Reducers treat this as a no-op.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
+/// Discriminated lifecycle of a model response.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "status")]
+pub enum ModelResponseLifecycleState {
+    #[serde(rename = "running")]
+    Running(ModelResponseRunningLifecycleState),
+    #[serde(rename = "completed")]
+    Completed(ModelResponseCompletedLifecycleState),
+    #[serde(rename = "failed")]
+    Failed(ModelResponseFailedLifecycleState),
+    /// Unknown or future variant — preserved as raw JSON for round-trip fidelity.
+    /// Reducers treat this as a no-op.
+    #[serde(untagged)]
+    Unknown(serde_json::Value),
+}
+
 /// The state payload of a snapshot, selected by its resource's URI scheme.
 ///
 /// Standalone deserialization preserves any JSON value as Unknown. Use Snapshot
@@ -8310,6 +8812,7 @@ pub enum SnapshotState {
     Automations(Box<AutomationState>),
     AutomationRun(Box<AutomationRunState>),
     Search(Box<SearchState>),
+    ModelResponse(Box<ModelResponseState>),
     Root(Box<RootState>),
     /// A state that this version does not recognize, kept as raw JSON so it
     /// re-encodes unchanged.
@@ -8360,6 +8863,9 @@ impl SnapshotState {
             "ahp-search" => serde_json::from_value::<SearchState>(value)
                 .map(Box::new)
                 .map(Self::Search),
+            "ahp-model-response" => serde_json::from_value::<ModelResponseState>(value)
+                .map(Box::new)
+                .map(Self::ModelResponse),
             "ahp-tcp" => serde_json::from_value::<EmptyState>(value).map(Self::Empty),
             "ahp-otlp" => serde_json::from_value::<EmptyState>(value).map(Self::Empty),
             _ => Ok(Self::Unknown(value)),
