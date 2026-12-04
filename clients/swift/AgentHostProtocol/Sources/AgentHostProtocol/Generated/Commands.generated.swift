@@ -2141,9 +2141,9 @@ public struct CreateSearchResult: Codable, Sendable, Equatable {
 
 /// Who in the client asked for a model response.
 ///
-/// The client asserts it and the host can't verify it. A host MAY use it to
-/// attribute usage, in logs and telemetry, and for policy such as rate limits,
-/// but it grants no access.
+/// The client asserts it and the host can't verify it. It never changes what
+/// the model receives. A host uses it only to scope a continuation, to apply
+/// per-requester policy, and to attribute usage. It grants no access.
 ///
 /// Stability: 1.0 - Early development.
 public struct ModelRequester: Codable, Sendable, Equatable {
@@ -2189,7 +2189,8 @@ public struct CreateModelResponseParams: Codable, Sendable, Equatable {
     /// Optional JSON-serializable metadata associated with this request.
     /// Receivers MUST ignore keys they do not understand.
     public var meta: [String: AnyCodable]?
-    /// The agent provider whose model runs the call.
+    /// The agent provider whose model runs the call. A model response isn't tied
+    /// to a session, so this is any agent in {@link RootState.agents}.
     public var provider: String
     /// A model from the agent's `models`, and values for its `configSchema`.
     public var model: ModelSelection
@@ -2201,10 +2202,9 @@ public struct CreateModelResponseParams: Codable, Sendable, Equatable {
     public var toolMode: ModelToolMode?
     /// The most tokens the model may generate. The host MAY apply a lower limit.
     public var maxOutputTokens: Int?
-    /// Who in the client asked. Informational.
+    /// Who in the client asked. It never changes what the model receives; see
+    /// the host rules for what the host does with it.
     public var requester: ModelRequester?
-    /// The session the call is for, if any. Informational.
-    public var session: String?
 
     enum CodingKeys: String, CodingKey {
         case channel
@@ -2216,7 +2216,6 @@ public struct CreateModelResponseParams: Codable, Sendable, Equatable {
         case toolMode
         case maxOutputTokens
         case requester
-        case session
     }
 
     public init(
@@ -2228,8 +2227,7 @@ public struct CreateModelResponseParams: Codable, Sendable, Equatable {
         tools: [ToolDefinition]? = nil,
         toolMode: ModelToolMode? = nil,
         maxOutputTokens: Int? = nil,
-        requester: ModelRequester? = nil,
-        session: String? = nil
+        requester: ModelRequester? = nil
     ) {
         self.channel = channel
         self.meta = meta
@@ -2240,7 +2238,6 @@ public struct CreateModelResponseParams: Codable, Sendable, Equatable {
         self.toolMode = toolMode
         self.maxOutputTokens = maxOutputTokens
         self.requester = requester
-        self.session = session
     }
 }
 

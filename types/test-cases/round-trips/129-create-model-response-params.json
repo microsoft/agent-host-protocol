@@ -1,7 +1,7 @@
 {
   "name": "create-model-response-params",
   "group": "A",
-  "description": "createModelResponse params with every message role and part kind: system text, user text and image data, an assistant message with reasoning, markdown, two tool calls and a continuation, and a user message that answers both calls, one with text and embedded resource content and one with an error result. Also carries tools, toolMode, maxOutputTokens, requester, session, and model config.",
+  "description": "createModelResponse params with every message role and part kind: system text, user text and image data, an assistant message with reasoning, markdown, two tool calls and a continuation, and a user message that answers both calls, one with text and embedded resource content and one with an error result. Also carries tools, toolMode, maxOutputTokens, requester, and model config.",
   "type": "CreateModelResponseParams",
   "input": {
     "channel": "ahp-model-response:/r4",
@@ -141,8 +141,7 @@
       "kind": "extension",
       "id": "publisher.issue-triage",
       "displayName": "Issue Triage"
-    },
-    "session": "ahp-session:/s1"
+    }
   },
   "acceptableOutputs": [
     {
@@ -283,8 +282,7 @@
         "kind": "extension",
         "id": "publisher.issue-triage",
         "displayName": "Issue Triage"
-      },
-      "session": "ahp-session:/s1"
+      }
     }
   ]
 }

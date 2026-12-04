@@ -49,12 +49,13 @@ export const enum ModelRequesterKind {
 /**
  * Who in the client asked for a model response.
  *
- * The client asserts it and the host can't verify it. A host MAY use it to
- * attribute usage, in logs and telemetry, and for policy such as rate limits,
- * but it grants no access.
+ * The client asserts it and the host can't verify it. It never changes what
+ * the model receives. A host uses it only to scope a continuation, to apply
+ * per-requester policy, and to attribute usage. It grants no access.
  *
  * @category Model Response Commands
  * @stability 1.0
+ * @see {@link /specification/model-response-channel#host-rules | Model Response Channel: Host Rules}
  */
 export interface ModelRequester {
   /** What kind of requester this is. */
@@ -121,7 +122,10 @@ export interface ModelRequester {
 export interface CreateModelResponseParams extends BaseParams {
   /** The client-chosen URI for the new channel, for example `ahp-model-response:/<uuid>`. */
   channel: URI;
-  /** The agent provider whose model runs the call. */
+  /**
+   * The agent provider whose model runs the call. A model response isn't tied
+   * to a session, so this is any agent in {@link RootState.agents}.
+   */
   provider: string;
   /** A model from the agent's `models`, and values for its `configSchema`. */
   model: ModelSelection;
@@ -137,10 +141,13 @@ export interface CreateModelResponseParams extends BaseParams {
    * @minimum 1
    */
   maxOutputTokens?: number;
-  /** Who in the client asked. Informational. */
+  /**
+   * Who in the client asked. It never changes what the model receives; see
+   * the host rules for what the host does with it.
+   *
+   * @see {@link /specification/model-response-channel#host-rules | Model Response Channel: Host Rules}
+   */
   requester?: ModelRequester;
-  /** The session the call is for, if any. Informational. */
-  session?: URI;
 }
 
 /**

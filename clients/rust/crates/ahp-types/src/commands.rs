@@ -1922,9 +1922,9 @@ pub struct CreateSearchResult {}
 
 /// Who in the client asked for a model response.
 ///
-/// The client asserts it and the host can't verify it. A host MAY use it to
-/// attribute usage, in logs and telemetry, and for policy such as rate limits,
-/// but it grants no access.
+/// The client asserts it and the host can't verify it. It never changes what
+/// the model receives. A host uses it only to scope a continuation, to apply
+/// per-requester policy, and to attribute usage. It grants no access.
 ///
 /// Stability: 1.0 - Early development.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1966,7 +1966,8 @@ pub struct CreateModelResponseParams {
     /// Receivers MUST ignore keys they do not understand.
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<JsonObject>,
-    /// The agent provider whose model runs the call.
+    /// The agent provider whose model runs the call. A model response isn't tied
+    /// to a session, so this is any agent in {@link RootState.agents}.
     pub provider: String,
     /// A model from the agent's `models`, and values for its `configSchema`.
     pub model: ModelSelection,
@@ -1981,12 +1982,10 @@ pub struct CreateModelResponseParams {
     /// The most tokens the model may generate. The host MAY apply a lower limit.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_output_tokens: Option<i64>,
-    /// Who in the client asked. Informational.
+    /// Who in the client asked. It never changes what the model receives; see
+    /// the host rules for what the host does with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requester: Option<ModelRequester>,
-    /// The session the call is for, if any. Informational.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub session: Option<Uri>,
 }
 
 /// Result of the `createModelResponse` command.

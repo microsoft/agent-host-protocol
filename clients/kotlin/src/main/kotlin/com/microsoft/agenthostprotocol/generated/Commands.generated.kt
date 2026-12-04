@@ -1736,9 +1736,9 @@ class CreateSearchResult
 /**
  * Who in the client asked for a model response.
  *
- * The client asserts it and the host can't verify it. A host MAY use it to
- * attribute usage, in logs and telemetry, and for policy such as rate limits,
- * but it grants no access.
+ * The client asserts it and the host can't verify it. It never changes what
+ * the model receives. A host uses it only to scope a continuation, to apply
+ * per-requester policy, and to attribute usage. It grants no access.
  *
  * Stability: 1.0 - Early development.
  */
@@ -1791,7 +1791,8 @@ data class CreateModelResponseParams(
     @SerialName("_meta")
     val meta: Map<String, JsonElement>? = null,
     /**
-     * The agent provider whose model runs the call.
+     * The agent provider whose model runs the call. A model response isn't tied
+     * to a session, so this is any agent in {@link RootState.agents}.
      */
     val provider: String,
     /**
@@ -1815,13 +1816,10 @@ data class CreateModelResponseParams(
      */
     val maxOutputTokens: Long? = null,
     /**
-     * Who in the client asked. Informational.
+     * Who in the client asked. It never changes what the model receives; see
+     * the host rules for what the host does with it.
      */
-    val requester: ModelRequester? = null,
-    /**
-     * The session the call is for, if any. Informational.
-     */
-    val session: String? = null
+    val requester: ModelRequester? = null
 )
 
 /**

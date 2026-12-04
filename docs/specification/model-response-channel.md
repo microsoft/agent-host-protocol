@@ -58,8 +58,7 @@ result:
       { "role": "user", "parts": [{ "kind": "text", "text": "Refactor the config loader to read from env vars." }] }
     ],
     "maxOutputTokens": 32,
-    "requester": { "kind": "client", "id": "chatTitles" },
-    "session": "ahp-session:/s1"
+    "requester": { "kind": "client", "id": "chatTitles" }
   }
 }
 ```
@@ -67,14 +66,13 @@ result:
 | Member | Meaning |
 |---|---|
 | `channel` | The client-chosen URI of the new channel. |
-| `provider` | The agent provider whose model runs the call. |
+| `provider` | The agent provider whose model runs the call. A model response isn't tied to a session, so this is any agent in `RootState.agents`. |
 | `model` | A `ModelSelection`: a model `id` from the agent's `models`, and `config` values for the model's `configSchema`. |
 | `messages` | The conversation, oldest first. See [Messages](#messages). |
 | `tools` | Tools the model may call, as `ToolDefinition`s. |
 | `toolMode` | `auto` (the default), `required`, or `none`. See [Tools](#tools). |
 | `maxOutputTokens` | The most tokens the model may generate. The host MAY apply a lower limit. |
-| `requester` | Who in the client asked: a `kind` (`client`, `extension`, or `mcpServer`), a stable `id`, and an optional `displayName`. Informational. |
-| `session` | The session the call is for, if any. Informational. |
+| `requester` | Who in the client asked: a `kind` (`client`, `extension`, or `mcpServer`), a stable `id`, and an optional `displayName`. It never changes what the model receives. See [Host Rules](#host-rules) for what the host does with it. |
 
 The command validates the call, reserves the channel, and returns an empty
 object (`{}`). On failure, it returns one of these errors:
@@ -89,6 +87,12 @@ object (`{}`). On failure, it returns one of these errors:
 | `AlreadyExists` (`-32010`) | The channel URI is already in use. The host MUST NOT replace the existing response. |
 
 ## Messages
+
+Model messages describe the exchange between a client's own logic and a model,
+not display data, so they aren't the chat channel's `Message` and turns. The
+client owns the history and resends all of it on each call, there's a system
+role, and a tool call is a request for the caller to run rather than a run the
+host tracks. Assistant output reuses chat's response parts where they match.
 
 Each message has a `role` and a list of `parts`:
 
@@ -131,6 +135,12 @@ A conversation follows these rules:
   assistant message just before it.
 - **Images.** `data` parts and `embeddedResource` tool result content carry
   images, and need a model whose `supportsVision` is `true`.
+- **Part boundaries.** Each part is one piece of a message as the model
+  produced it or the caller wrote it, and its boundaries are part of the
+  conversation. Clients and hosts never merge or split parts, for example by
+  joining two adjacent markdown parts for display, and a client sends a
+  response's parts back in history as it received them. That keeps the history
+  exact, so the provider's prompt cache and a continuation still match.
 - **Part IDs.** Markdown and reasoning part `id`s are unique within a message.
   In history they're opaque: a client that builds an assistant message from its
   own API assigns any IDs, and a host doesn't depend on them.
@@ -343,7 +353,7 @@ turn, then creates a new model response:
   when a call finds it unavailable, as a turn would. Once the host releases the
   channel, it keeps none of the call's messages, parts, or continuation,
   including in replay buffers. It MAY keep records without that content, such
-  as the model, `requester`, `session`, usage, and timing, for attribution.
+  as the model, `requester`, usage, and timing, for attribution.
   Logs and telemetry treat the content as the host treats chat content.
 - **Same credentials as a turn.** The host uses the credentials it would use for
   a turn by the same client on the same model. When it restricts model sources
@@ -352,13 +362,21 @@ turn, then creates a new model response:
 - **Authorized separately.** The host decides which connections or principals
   may run model responses, on which models and sources. Permission to start
   turns doesn't imply it, because a model response runs any prompt with the
-  model's credentials, outside any session. A host refuses with
-  `PermissionDenied`.
-- **Hints grant nothing.** The client asserts `requester` and `session`, and the
-  host can't verify them, like `clientInfo`. A host MAY use them to attribute
-  usage, in logs and telemetry, and for policy such as rate limits, but they
-  don't grant access. Consent stays with the client: it asks the user before
-  an extension or MCP server uses a model, as it would for any model access.
+  model's credentials, outside any session. A host that limits a client to
+  particular sessions, for example, SHOULD NOT let it run model responses
+  unless its policy says so. A host refuses with `PermissionDenied`.
+- **What `requester` does.** The client asserts it, and the host can't verify
+  it, like `clientInfo`. It never changes what the model receives. A host uses
+  it only to:
+  - scope a continuation to the requester it was issued for (see
+    [Continuation](#continuation));
+  - apply per-requester policy, such as rate limits, or refuse a requester with
+    `PermissionDenied`;
+  - attribute usage in its records, logs, and telemetry.
+
+  It grants no access and doesn't identify who pays, and clients don't have to
+  show it. Consent stays with the client: it asks the user before an extension
+  or MCP server uses a model, as it would for any model access.
 - **Limits.** A host SHOULD limit the size of a call and of its output, the
   number of running and of retained model responses for each client, how long
   one runs, and how long it waits for a subscription.

@@ -91,6 +91,13 @@ export interface ModelAssistantMessage {
 /**
  * One message in the conversation a client sends in `createModelResponse`.
  *
+ * Model messages describe the exchange between a client's own logic and a
+ * model, not display data, so they aren't the chat channel's {@link Message}
+ * and turns. The client owns the history and resends all of it on each call,
+ * there's a system role, and a tool call is a request for the caller to run
+ * rather than a run the host tracks. Assistant output reuses chat's response
+ * parts where they match.
+ *
  * @category Model Response Types
  * @stability 1.0
  */

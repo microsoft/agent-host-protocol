@@ -2104,9 +2104,9 @@ public sealed record CreateSearchResult
 
 /// <summary>Who in the client asked for a model response.
 ///
-/// The client asserts it and the host can't verify it. A host MAY use it to
-/// attribute usage, in logs and telemetry, and for policy such as rate limits,
-/// but it grants no access.
+/// The client asserts it and the host can't verify it. It never changes what
+/// the model receives. A host uses it only to scope a continuation, to apply
+/// per-requester policy, and to attribute usage. It grants no access.
 ///
 /// Stability: 1.0 - Early development.</summary>
 public sealed record ModelRequester
@@ -2151,7 +2151,8 @@ public sealed record CreateModelResponseParams
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Meta { get; init; }
 
-    /// <summary>The agent provider whose model runs the call.</summary>
+    /// <summary>The agent provider whose model runs the call. A model response isn't tied
+    /// to a session, so this is any agent in {@link RootState.agents}.</summary>
     public required string Provider { get; init; }
 
     /// <summary>A model from the agent's `models`, and values for its `configSchema`.</summary>
@@ -2172,13 +2173,10 @@ public sealed record CreateModelResponseParams
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? MaxOutputTokens { get; init; }
 
-    /// <summary>Who in the client asked. Informational.</summary>
+    /// <summary>Who in the client asked. It never changes what the model receives; see
+    /// the host rules for what the host does with it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ModelRequester? Requester { get; init; }
-
-    /// <summary>The session the call is for, if any. Informational.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Session { get; init; }
 }
 
 /// <summary>Result of the `createModelResponse` command.

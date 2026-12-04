@@ -1431,9 +1431,9 @@ type CreateSearchResult struct {
 
 // Who in the client asked for a model response.
 //
-// The client asserts it and the host can't verify it. A host MAY use it to
-// attribute usage, in logs and telemetry, and for policy such as rate limits,
-// but it grants no access.
+// The client asserts it and the host can't verify it. It never changes what
+// the model receives. A host uses it only to scope a continuation, to apply
+// per-requester policy, and to attribute usage. It grants no access.
 //
 // Stability: 1.0 - Early development.
 type ModelRequester struct {
@@ -1469,7 +1469,8 @@ type CreateModelResponseParams struct {
 	// Optional JSON-serializable metadata associated with this request.
 	// Receivers MUST ignore keys they do not understand.
 	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
-	// The agent provider whose model runs the call.
+	// The agent provider whose model runs the call. A model response isn't tied
+	// to a session, so this is any agent in {@link RootState.agents}.
 	Provider string `json:"provider"`
 	// A model from the agent's `models`, and values for its `configSchema`.
 	Model ModelSelection `json:"model"`
@@ -1481,10 +1482,9 @@ type CreateModelResponseParams struct {
 	ToolMode *ModelToolMode `json:"toolMode,omitempty"`
 	// The most tokens the model may generate. The host MAY apply a lower limit.
 	MaxOutputTokens *int64 `json:"maxOutputTokens,omitempty"`
-	// Who in the client asked. Informational.
+	// Who in the client asked. It never changes what the model receives; see
+	// the host rules for what the host does with it.
 	Requester *ModelRequester `json:"requester,omitempty"`
-	// The session the call is for, if any. Informational.
-	Session *URI `json:"session,omitempty"`
 }
 
 // Result of the `createModelResponse` command.

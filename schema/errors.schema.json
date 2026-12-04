@@ -9413,7 +9413,7 @@
     },
     "ModelRequester": {
       "type": "object",
-      "description": "Who in the client asked for a model response.\n\nThe client asserts it and the host can't verify it. A host MAY use it to\nattribute usage, in logs and telemetry, and for policy such as rate limits,\nbut it grants no access.\n\nStability: 1.0 - Early development.",
+      "description": "Who in the client asked for a model response.\n\nThe client asserts it and the host can't verify it. It never changes what\nthe model receives. A host uses it only to scope a continuation, to apply\nper-requester policy, and to attribute usage. It grants no access.\n\nStability: 1.0 - Early development.",
       "properties": {
         "kind": {
           "$ref": "#/$defs/ModelRequesterKind",
@@ -9448,7 +9448,7 @@
         },
         "provider": {
           "type": "string",
-          "description": "The agent provider whose model runs the call."
+          "description": "The agent provider whose model runs the call. A model response isn't tied\nto a session, so this is any agent in {@link RootState.agents}."
         },
         "model": {
           "$ref": "#/$defs/ModelSelection",
@@ -9479,11 +9479,7 @@
         },
         "requester": {
           "$ref": "#/$defs/ModelRequester",
-          "description": "Who in the client asked. Informational."
-        },
-        "session": {
-          "$ref": "#/$defs/URI",
-          "description": "The session the call is for, if any. Informational."
+          "description": "Who in the client asked. It never changes what the model receives; see\nthe host rules for what the host does with it."
         }
       },
       "required": [
@@ -10989,7 +10985,7 @@
           "$ref": "#/$defs/ModelAssistantMessage"
         }
       ],
-      "description": "One message in the conversation a client sends in `createModelResponse`."
+      "description": "One message in the conversation a client sends in `createModelResponse`.\n\nModel messages describe the exchange between a client's own logic and a\nmodel, not display data, so they aren't the chat channel's {@link Message}\nand turns. The client owns the history and resends all of it on each call,\nthere's a system role, and a tool call is a request for the caller to run\nrather than a run the host tracks. Assistant output reuses chat's response\nparts where they match."
     },
     "ModelToolMode": {
       "enum": [

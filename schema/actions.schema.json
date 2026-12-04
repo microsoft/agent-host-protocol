@@ -10807,7 +10807,7 @@
           "$ref": "#/$defs/ModelAssistantMessage"
         }
       ],
-      "description": "One message in the conversation a client sends in `createModelResponse`."
+      "description": "One message in the conversation a client sends in `createModelResponse`.\n\nModel messages describe the exchange between a client's own logic and a\nmodel, not display data, so they aren't the chat channel's {@link Message}\nand turns. The client owns the history and resends all of it on each call,\nthere's a system role, and a tool call is a request for the caller to run\nrather than a run the host tracks. Assistant output reuses chat's response\nparts where they match."
     },
     "ModelAssistantPart": {
       "oneOf": [
