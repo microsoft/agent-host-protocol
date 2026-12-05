@@ -18,6 +18,7 @@ for install snippets and per-language entry points.
 - **[ahpc](https://github.com/softov/ahpc)** — A terminal client for AHP: commands, an interactive chat TUI, and a tool server that lets an agent elsewhere drive the sessions on a host.
 - **[WeChat AHP](https://github.com/formulahendry/vscode-wechat-ahp)** — A VS Code extension for continuing an existing local Agent Host conversation from WeChat and receiving completed text replies.
 - **[Hostline](https://github.com/GreenJeans/ahp-android-client)** — A native Android and iOS client for watching sessions, approving tool calls, and steering agents from your phone.
+- **[ahp-devtunnel-cli](https://github.com/GreenJeans/ahp-devtunnel-cli)** — A headless CLI for AHP hosts over VS Code Dev Tunnels: read-tier by default, with writes gated by a flag file, session allowlist, and a sha256 ticket of the exact text.
 
 ## Servers
 
