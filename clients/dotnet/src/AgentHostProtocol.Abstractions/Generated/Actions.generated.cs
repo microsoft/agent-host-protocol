@@ -85,6 +85,8 @@ public readonly struct ActionType : IEquatable<ActionType>
 
     public static readonly ActionType ChatChangesetsChanged = new ActionType("chat/changesetsChanged");
 
+    public static readonly ActionType ChatRepositoriesChanged = new ActionType("chat/repositoriesChanged");
+
     public static readonly ActionType ChatCanvasesChanged = new ActionType("chat/canvasesChanged");
 
     public static readonly ActionType CanvasStateChanged = new ActionType("canvas/stateChanged");
@@ -166,6 +168,8 @@ public readonly struct ActionType : IEquatable<ActionType>
     public static readonly ActionType SessionActivityChanged = new ActionType("session/activityChanged");
 
     public static readonly ActionType SessionChangesetsChanged = new ActionType("session/changesetsChanged");
+
+    public static readonly ActionType SessionRepositoriesChanged = new ActionType("session/repositoriesChanged");
 
     public static readonly ActionType SessionConfigChanged = new ActionType("session/configChanged");
 
@@ -808,6 +812,21 @@ public sealed record SessionChangesetsChangedAction
     /// <summary>New catalogue, or `undefined` to clear it</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; init; }
+}
+
+/// <summary>The {@link Repository | repositories} this session works in changed.
+/// Replaces {@link SessionState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SessionRepositoriesChangedAction
+{
+    public ActionType Type { get; init; } = ActionType.SessionRepositoriesChanged;
+
+    /// <summary>New repository list, or `undefined` to clear it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; init; }
 }
 
 /// <summary>Server tools for this session have changed.
@@ -1915,6 +1934,25 @@ public sealed record ChatChangesetsChangedAction
     /// <summary>New catalogue, or `undefined` to clear it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; init; }
+}
+
+/// <summary>The {@link Repository | repositories} this chat's effective working
+/// directories contain changed. Replaces
+/// {@link ChatState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Every entry MUST also be in the owning session's
+/// {@link SessionState.repositories | `repositories`}, with the same id.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatRepositoriesChangedAction
+{
+    public ActionType Type { get; init; } = ActionType.ChatRepositoriesChanged;
+
+    /// <summary>New repository list, or `undefined` to clear it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; init; }
 }
 
 /// <summary>The live canvas channels exposed by this chat changed.
@@ -3056,6 +3094,7 @@ internal sealed class StateActionConverter : UnionConverter<StateAction>
         ["session/isArchivedChanged"] = typeof(SessionIsArchivedChangedAction),
         ["session/activityChanged"] = typeof(SessionActivityChangedAction),
         ["session/changesetsChanged"] = typeof(SessionChangesetsChangedAction),
+        ["session/repositoriesChanged"] = typeof(SessionRepositoriesChangedAction),
         ["session/serverToolsChanged"] = typeof(SessionServerToolsChangedAction),
         ["session/activeClientSet"] = typeof(SessionActiveClientSetAction),
         ["session/activeClientRemoved"] = typeof(SessionActiveClientRemovedAction),
@@ -3105,6 +3144,7 @@ internal sealed class StateActionConverter : UnionConverter<StateAction>
         ["chat/backgroundWorkRemoved"] = typeof(ChatBackgroundWorkRemovedAction),
         ["chat/movableChanged"] = typeof(ChatMovableChangedAction),
         ["chat/changesetsChanged"] = typeof(ChatChangesetsChangedAction),
+        ["chat/repositoriesChanged"] = typeof(ChatRepositoriesChangedAction),
         ["chat/canvasesChanged"] = typeof(ChatCanvasesChangedAction),
         ["canvas/stateChanged"] = typeof(CanvasStateChangedAction),
         ["chat/workingDirectorySet"] = typeof(ChatWorkingDirectorySetAction),

@@ -49,6 +49,7 @@ const (
 	ActionTypeChatBackgroundWorkRemoved           ActionType = "chat/backgroundWorkRemoved"
 	ActionTypeChatMovableChanged                  ActionType = "chat/movableChanged"
 	ActionTypeChatChangesetsChanged               ActionType = "chat/changesetsChanged"
+	ActionTypeChatRepositoriesChanged             ActionType = "chat/repositoriesChanged"
 	ActionTypeChatCanvasesChanged                 ActionType = "chat/canvasesChanged"
 	ActionTypeCanvasStateChanged                  ActionType = "canvas/stateChanged"
 	ActionTypeChatWorkingDirectorySet             ActionType = "chat/workingDirectorySet"
@@ -90,6 +91,7 @@ const (
 	ActionTypeSessionIsArchivedChanged            ActionType = "session/isArchivedChanged"
 	ActionTypeSessionActivityChanged              ActionType = "session/activityChanged"
 	ActionTypeSessionChangesetsChanged            ActionType = "session/changesetsChanged"
+	ActionTypeSessionRepositoriesChanged          ActionType = "session/repositoriesChanged"
 	ActionTypeSessionConfigChanged                ActionType = "session/configChanged"
 	ActionTypeSessionMetaChanged                  ActionType = "session/metaChanged"
 	ActionTypeChangesetStatusChanged              ActionType = "changeset/statusChanged"
@@ -771,6 +773,22 @@ type ChatChangesetsChangedAction struct {
 	Changesets []Changeset `json:"changesets,omitempty"`
 }
 
+// The {@link Repository | repositories} this chat's effective working
+// directories contain changed. Replaces
+// {@link ChatState.repositories | `state.repositories`} entirely
+// (full-replacement semantics), so the host can also reorder the list. Set
+// to `undefined` when the host stops reporting repositories.
+//
+// Every entry MUST also be in the owning session's
+// {@link SessionState.repositories | `repositories`}, with the same id.
+//
+// Stability: 1.0 - Early development.
+type ChatRepositoriesChangedAction struct {
+	Type ActionType `json:"type"`
+	// New repository list, or `undefined` to clear it.
+	Repositories []Repository `json:"repositories,omitempty"`
+}
+
 // The live canvas channels exposed by this chat changed.
 //
 // Replaces {@link ChatState.canvases | `state.canvases`} entirely. Set to
@@ -1109,6 +1127,18 @@ type SessionChangesetsChangedAction struct {
 	Type ActionType `json:"type"`
 	// New catalogue, or `undefined` to clear it
 	Changesets []Changeset `json:"changesets,omitempty"`
+}
+
+// The {@link Repository | repositories} this session works in changed.
+// Replaces {@link SessionState.repositories | `state.repositories`} entirely
+// (full-replacement semantics), so the host can also reorder the list. Set
+// to `undefined` when the host stops reporting repositories.
+//
+// Stability: 1.0 - Early development.
+type SessionRepositoriesChangedAction struct {
+	Type ActionType `json:"type"`
+	// New repository list, or `undefined` to clear it.
+	Repositories []Repository `json:"repositories,omitempty"`
 }
 
 // Server tools for this session have changed.
@@ -2033,6 +2063,7 @@ func (*ChatBackgroundWorkSetAction) isStateAction()               {}
 func (*ChatBackgroundWorkRemovedAction) isStateAction()           {}
 func (*ChatMovableChangedAction) isStateAction()                  {}
 func (*ChatChangesetsChangedAction) isStateAction()               {}
+func (*ChatRepositoriesChangedAction) isStateAction()             {}
 func (*ChatCanvasesChangedAction) isStateAction()                 {}
 func (*CanvasStateChangedAction) isStateAction()                  {}
 func (*SessionTitleChangedAction) isStateAction()                 {}
@@ -2056,6 +2087,7 @@ func (*SessionIsReadChangedAction) isStateAction()                {}
 func (*SessionIsArchivedChangedAction) isStateAction()            {}
 func (*SessionActivityChangedAction) isStateAction()              {}
 func (*SessionChangesetsChangedAction) isStateAction()            {}
+func (*SessionRepositoriesChangedAction) isStateAction()          {}
 func (*SessionServerToolsChangedAction) isStateAction()           {}
 func (*SessionActiveClientSetAction) isStateAction()              {}
 func (*SessionActiveClientRemovedAction) isStateAction()          {}
@@ -2333,6 +2365,12 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		u.Value = &value
+	case "chat/repositoriesChanged":
+		var value ChatRepositoriesChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
 	case "chat/canvasesChanged":
 		var value ChatCanvasesChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
@@ -2467,6 +2505,12 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 		u.Value = &value
 	case "session/changesetsChanged":
 		var value SessionChangesetsChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "session/repositoriesChanged":
+		var value SessionRepositoriesChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
 			return err
 		}

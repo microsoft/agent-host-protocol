@@ -3235,6 +3235,21 @@ public sealed class ChatState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; set; }
 
+    /// <summary>The repositories of the owning session's
+    /// {@link SessionState.repositories | `repositories`} that this chat's
+    /// effective working directories contain, with the same ids. The repository
+    /// of the chat's first effective working directory comes first, and clients
+    /// use the first entry as the default selection. Absent means the host
+    /// doesn't report repositories; empty means the chat has none. Updated with
+    /// `chat/repositoriesChanged`.
+    ///
+    /// Like {@link ChatState.changesets | changesets}, this is intentionally
+    /// absent from {@link ChatSummary}.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; set; }
+
     /// <summary>Work running in the background for this chat, such as shells and
     /// subagents. Only active work is listed: hosts remove an entry once the work
     /// ends. An entry may have been started by an earlier turn rather than the
@@ -3754,6 +3769,19 @@ public sealed class SessionState
     /// {@link /guide/changesets | Changesets} for an overview of the model.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; set; }
+
+    /// <summary>Git repositories this session works in. Clients expand the
+    /// `{repositoryId}` and `{?repositoryId}` variables of a
+    /// {@link Changeset.uriTemplate} with an entry's {@link Repository.id}.
+    ///
+    /// The repository of the first working directory comes first, and clients
+    /// use the first entry as the default selection. Absent means the host
+    /// doesn't report repositories; empty means the session has none. Updated
+    /// with `session/repositoriesChanged`.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; set; }
 
     /// <summary>Outstanding input the session is blocked on, aggregated across every chat
     /// so a client can discover and answer it from the session channel alone,
@@ -7068,6 +7096,28 @@ public sealed record EmptyState
 {
 }
 
+/// <summary>A Git repository that a session or chat works in.
+///
+/// Listed in {@link SessionState.repositories} and
+/// {@link ChatState.repositories}. Clients expand the `{repositoryId}` and
+/// `{?repositoryId}` variables of a {@link Changeset.uriTemplate} with
+/// {@link Repository.id}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record Repository
+{
+    /// <summary>Opaque host-issued identifier. The host persists it with the session, so
+    /// it stays the same across host and client restarts, and when the
+    /// repository moves into a worktree. The host never reuses it for another
+    /// repository of the same session. MUST NOT contain `/`.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Current repository root: the worktree root when the session works in a
+    /// worktree. Lets clients match {@link Repository.id} to repository data
+    /// they already have. Clients MUST NOT use it as an identity.</summary>
+    public required string Root { get; init; }
+}
+
 /// <summary>Catalogue entry describing one changeset the server can produce for a
 /// session or chat.
 ///
@@ -7093,6 +7143,16 @@ public sealed record Changeset
     /// | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
     /// | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
     /// | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+    /// | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+    /// | `{?repositoryId}`                           | Optional repository filter, in RFC 6570 form-style query syntax. Leave it unset for every working directory of the advertising session or chat, or expand it with a {@link Repository.id} from its `repositories` to keep only the files inside that repository's root. |
+    ///
+    /// `{?repositoryId}` MAY follow any other row, for example
+    /// `{turnId}{?repositoryId}`. Clients percent-encode values on expansion,
+    /// as RFC 6570 requires.
+    ///
+    /// Hosts MUST NOT advertise `{repositoryId}` or `{?repositoryId}` to clients
+    /// that don't declare
+    /// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
     ///
     /// Future protocol versions MAY add new well-known variables.</summary>
     public required string UriTemplate { get; init; }
@@ -7106,15 +7166,21 @@ public sealed record Changeset
     /// {@link uriTemplate}. Recognized values include:
     ///
     /// - `'session'`: a static, session-wide changeset covering all changes the
-    ///   agent has produced in this session.
+    ///   agent has produced in this session. MAY carry `{?repositoryId}`.
     /// - `'branch'`: changes relative to a base branch (e.g. a feature branch
     ///   diffed against `main`).
     /// - `'uncommitted'`: the workspace's current uncommitted changes.
     /// - `'turn'`: changes produced by a single turn. Typically paired with a
-    ///   `{turnId}` variable in {@link uriTemplate}.
+    ///   `{turnId}` variable in {@link uriTemplate}. MAY carry `{?repositoryId}`.
     /// - `'compare-turns'`: a diff between two turns. Typically paired with
     ///   `{originalTurnId}` and `{modifiedTurnId}` variables in
-    ///   {@link uriTemplate}.
+    ///   {@link uriTemplate}. MAY carry `{?repositoryId}`.
+    ///
+    /// When the advertising session or chat lists `repositories` and the client
+    /// declared
+    /// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+    /// the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+    /// `{repositoryId}` variable, rather than once per repository.
     ///
     /// Implementations MAY provide additional values; clients SHOULD fall back
     /// to a reasonable default when an unknown value is encountered.</summary>
@@ -7155,7 +7221,20 @@ public sealed record ChangesetCapabilities
 /// The client already knows the URI it subscribed to, so this state does
 /// not redundantly carry it (or the catalogue's `id`, `label`, etc.).
 /// Aggregate counts (`additions`, `deletions`, `files`) are likewise
-/// omitted: clients trivially compute them from `files[].edit.diff`.</summary>
+/// omitted: clients trivially compute them from `files[].edit.diff`.
+///
+/// When the URI was expanded with a {@link Repository.id}, the state covers
+/// that repository only. For `{repositoryId}`, `files` and `operations` are
+/// about that repository alone, so an operation such as a commit acts on it
+/// alone. For `{?repositoryId}`, `files` keeps only the files inside the
+/// repository's root, and `operations` are unchanged but target only those
+/// files. If the id isn't in the advertising session's or chat's current
+/// `repositories`, the host sets `status` to
+/// {@link ChangesetStatus.Error | Error}, with `error.errorType`
+/// `'repositoryNotFound'` and `error.errorCode`
+/// {@link AhpErrorCodes.RepositoryNotFound | RepositoryNotFound}, and keeps
+/// the subscription open; the client picks another repository from the
+/// current list.</summary>
 public sealed class ChangesetState
 {
     /// <summary>Computation lifecycle.</summary>

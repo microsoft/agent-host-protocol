@@ -7,7 +7,36 @@
  * @module channels-changeset/state
  */
 
-import type { StringOrMarkdown, FileEdit, ErrorInfo } from '../common/state.js';
+import type { StringOrMarkdown, FileEdit, ErrorInfo, URI } from '../common/state.js';
+
+// ─── Repositories ────────────────────────────────────────────────────────────
+
+/**
+ * A Git repository that a session or chat works in.
+ *
+ * Listed in {@link SessionState.repositories} and
+ * {@link ChatState.repositories}. Clients expand the `{repositoryId}` and
+ * `{?repositoryId}` variables of a {@link Changeset.uriTemplate} with
+ * {@link Repository.id}.
+ *
+ * @category Changesets
+ * @stability 1.0
+ */
+export interface Repository {
+  /**
+   * Opaque host-issued identifier. The host persists it with the session, so
+   * it stays the same across host and client restarts, and when the
+   * repository moves into a worktree. The host never reuses it for another
+   * repository of the same session. MUST NOT contain `/`.
+   */
+  id: string;
+  /**
+   * Current repository root: the worktree root when the session works in a
+   * worktree. Lets clients match {@link Repository.id} to repository data
+   * they already have. Clients MUST NOT use it as an identity.
+   */
+  root: URI;
+}
 
 // ─── Changesets ──────────────────────────────────────────────────────────────
 
@@ -39,6 +68,16 @@ export interface Changeset {
    * | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
    * | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
    * | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+   * | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+   * | `{?repositoryId}`                           | Optional repository filter, in RFC 6570 form-style query syntax. Leave it unset for every working directory of the advertising session or chat, or expand it with a {@link Repository.id} from its `repositories` to keep only the files inside that repository's root. |
+   *
+   * `{?repositoryId}` MAY follow any other row, for example
+   * `{turnId}{?repositoryId}`. Clients percent-encode values on expansion,
+   * as RFC 6570 requires.
+   *
+   * Hosts MUST NOT advertise `{repositoryId}` or `{?repositoryId}` to clients
+   * that don't declare
+   * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
    *
    * Future protocol versions MAY add new well-known variables.
    */
@@ -51,15 +90,21 @@ export interface Changeset {
    * {@link uriTemplate}. Recognized values include:
    *
    * - `'session'`: a static, session-wide changeset covering all changes the
-   *   agent has produced in this session.
+   *   agent has produced in this session. MAY carry `{?repositoryId}`.
    * - `'branch'`: changes relative to a base branch (e.g. a feature branch
    *   diffed against `main`).
    * - `'uncommitted'`: the workspace's current uncommitted changes.
    * - `'turn'`: changes produced by a single turn. Typically paired with a
-   *   `{turnId}` variable in {@link uriTemplate}.
+   *   `{turnId}` variable in {@link uriTemplate}. MAY carry `{?repositoryId}`.
    * - `'compare-turns'`: a diff between two turns. Typically paired with
    *   `{originalTurnId}` and `{modifiedTurnId}` variables in
-   *   {@link uriTemplate}.
+   *   {@link uriTemplate}. MAY carry `{?repositoryId}`.
+   *
+   * When the advertising session or chat lists `repositories` and the client
+   * declared
+   * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+   * the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+   * `{repositoryId}` variable, rather than once per repository.
    *
    * Implementations MAY provide additional values; clients SHOULD fall back
    * to a reasonable default when an unknown value is encountered.
@@ -131,6 +176,19 @@ export const enum ChangesetStatus {
  * not redundantly carry it (or the catalogue's `id`, `label`, etc.).
  * Aggregate counts (`additions`, `deletions`, `files`) are likewise
  * omitted: clients trivially compute them from `files[].edit.diff`.
+ *
+ * When the URI was expanded with a {@link Repository.id}, the state covers
+ * that repository only. For `{repositoryId}`, `files` and `operations` are
+ * about that repository alone, so an operation such as a commit acts on it
+ * alone. For `{?repositoryId}`, `files` keeps only the files inside the
+ * repository's root, and `operations` are unchanged but target only those
+ * files. If the id isn't in the advertising session's or chat's current
+ * `repositories`, the host sets `status` to
+ * {@link ChangesetStatus.Error | Error}, with `error.errorType`
+ * `'repositoryNotFound'` and `error.errorCode`
+ * {@link AhpErrorCodes.RepositoryNotFound | RepositoryNotFound}, and keeps
+ * the subscription open; the client picks another repository from the
+ * current list.
  *
  * @category Changesets
  */

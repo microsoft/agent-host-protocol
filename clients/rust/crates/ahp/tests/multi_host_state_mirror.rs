@@ -72,6 +72,7 @@ fn session_state(title: &str, _resource: &str) -> SessionState {
         config: None,
         customizations: None,
         changesets: None,
+        repositories: None,
         input_needed: None,
         meta: None,
     }

@@ -1,0 +1,16 @@
+{
+  "type": "added",
+  "message": "Add repository-scoped changesets, so hosts can serve Branch and Uncommitted Changes for one Git repository at a time and narrow session, turn, and compare changesets to one repository, without clients building URIs or deriving repository identity from paths.",
+  "details": [
+    "`SessionState.repositories` and `ChatState.repositories` list `Repository` entries (`id`, `root`), updated with `session/repositoriesChanged` and `chat/repositoriesChanged`. Clients that declare `capabilities.repositoryChangesets` expand the required `{repositoryId}` variable on `branch` and `uncommitted` templates, and the optional `{?repositoryId}` filter on `session`, `turn`, and `compare-turns` templates. An unknown id puts the changeset in `status: 'error'` with the new `RepositoryNotFound` (`-32014`) error code.",
+    "```ts",
+    "const [repo] = session.repositories ?? [];",
+    "const branch = session.changesets?.find(c => c.changeKind === 'branch');",
+    "if (repo && branch) {",
+    "  // expandTemplate: any RFC 6570 expander. 'ahp-changeset:/s1/branch/{repositoryId}' -> '.../branch/r1'",
+    "  await client.subscribe(expandTemplate(branch.uriTemplate, { repositoryId: repo.id }));",
+    "}",
+    "```",
+    "Read more in [Changesets — Repository-scoped changesets](https://microsoft.github.io/agent-host-protocol/guide/changesets#repository-scoped-changesets)."
+  ]
+}
