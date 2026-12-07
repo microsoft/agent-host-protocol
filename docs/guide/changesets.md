@@ -64,7 +64,6 @@ unknown variables.
 | `{turnId}`                                | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session. |
 | `{originalTurnId}` and `{modifiedTurnId}` | Diff between two turns. Both must be present.                                |
 | `{repositoryId}`                          | One repository's changeset. Required: expand with a `Repository.id` from the advertising session's or chat's `repositories`. See [Repository-scoped changesets](#repository-scoped-changesets). |
-| `{?repositoryId}`                         | Optional repository filter in RFC 6570 form-style query syntax. May follow any other row. See [Repository-scoped changesets](#repository-scoped-changesets). |
 
 The URI layout behind a template is up to the host. Clients get changeset URIs
 only by expanding an advertised template, and never parse identity, such as a
@@ -80,8 +79,8 @@ matching each file's URI against the session's
 client already has); a client that does not care simply renders one tree.
 
 When the working directories are Git repositories, a host can list them in
-`repositories` and let clients narrow changesets to one repository through
-repository-scoped templates. See
+`repositories`, serve Branch and Uncommitted Changes per repository, and let
+clients group files by repository. See
 [Repository-scoped changesets](#repository-scoped-changesets). Otherwise, a host
 MAY advertise dedicated per-directory changesets — one catalogue entry per
 working directory — for clients that prefer server-scoped views. This needs no
@@ -98,10 +97,10 @@ reusing the same changeset state and action contract.
 ### Repository-scoped changesets
 
 A session or chat can work in several Git repositories. Branch and Uncommitted
-Changes are always about one repository, and a client may want to see only one
-repository's part of the session, turn, or compare views. The host lists the
-repositories in state, and its templates carry a repository variable that the
-client expands with an id from that list.
+Changes are always about one repository, so their state and operations, such as
+commit or creating a pull request, must be too. The host lists the repositories
+in state, and the Branch and Uncommitted Changes templates carry a repository
+variable that the client expands with an id from that list.
 
 ```typescript
 SessionState {
@@ -160,28 +159,19 @@ pull request act on it alone. Because one entry serves every repository, its
 `label` and `description` don't name a repository. Clients show the selected
 repository's branch and base from the repository data they already have.
 
-#### Filtering session, turn, and compare views
+#### Session, turn, and compare views
 
-`session`, `turn`, and `compare-turns` templates MAY end in `{?repositoryId}`,
-RFC 6570 form-style query expansion:
-
-```text
-ahp-changeset:/s1/session{?repositoryId}
-ahp-changeset:/s1/turn/{turnId}{?repositoryId}
-ahp-changeset:/s1/compare/{originalTurnId}/{modifiedTurnId}{?repositoryId}
-```
-
-Leave the variable unset, and the changeset covers every working directory of
-the session or chat, as without the filter. Expand it, for example to
-`ahp-changeset:/s1/turn/t3?repositoryId=r1`, and the host keeps only the files
-inside that repository's root. Operations stay the same, but only target those
-files. Clients percent-encode the id on expansion. Hosts MAY advertise these
-templates without `{?repositoryId}`; a client that wants one repository then
-filters the files itself.
+`session`, `turn`, and `compare-turns` changesets keep covering every working
+directory of the session or chat. A client that shows one repository's part of
+them filters the files itself: a file belongs to the repository with the
+deepest `root` that contains it. The changeset's own `changeset`-scoped
+operations still act on every repository, so a client that shows one
+repository on its own should offer only `resource` and `range` operations on
+its files.
 
 #### Unknown repositories
 
-When the client expands either variable with an id that isn't in the current
+When the client expands `{repositoryId}` with an id that isn't in the current
 `repositories` (the repository left the chat, or its folder was removed), the
 host sets the changeset's `status` to `error`. The `error` carries
 `errorCode` [`RepositoryNotFound`](/reference/error-codes#ahp-application-codes)
@@ -199,11 +189,10 @@ initialize({
 })
 ```
 
-- Hosts MUST NOT advertise `{repositoryId}` or `{?repositoryId}` to clients
-  that don't declare it. Those clients skip templates with unknown variables,
-  so the host keeps sending them static `branch` and `uncommitted` entries,
-  which cover every repository, and session, turn, and compare templates
-  without the filter.
+- Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare it.
+  Those clients skip templates with unknown variables, so the host keeps
+  sending them static `branch` and `uncommitted` entries, which cover every
+  repository.
 - A client that declares the capability, connected to a host that doesn't list
   `repositories`, uses the static entries.
 - The `repositories` lists themselves aren't gated. Clients that don't read

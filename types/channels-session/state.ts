@@ -230,8 +230,8 @@ export interface SessionState extends SessionMetadata {
   changesets?: Changeset[];
   /**
    * Git repositories this session works in. Clients expand the
-   * `{repositoryId}` and `{?repositoryId}` variables of a
-   * {@link Changeset.uriTemplate} with an entry's {@link Repository.id}.
+   * `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+   * entry's {@link Repository.id}.
    *
    * The repository of the first working directory comes first, and clients
    * use the first entry as the default selection. Absent means the host

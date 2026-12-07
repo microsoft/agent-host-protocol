@@ -2732,8 +2732,8 @@ data class SessionState(
     val changesets: List<Changeset>? = null,
     /**
      * Git repositories this session works in. Clients expand the
-     * `{repositoryId}` and `{?repositoryId}` variables of a
-     * {@link Changeset.uriTemplate} with an entry's {@link Repository.id}.
+     * `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+     * entry's {@link Repository.id}.
      *
      * The repository of the first working directory comes first, and clients
      * use the first entry as the default selection. Absent means the host
@@ -6346,9 +6346,8 @@ class EmptyState
  * A Git repository that a session or chat works in.
  *
  * Listed in {@link SessionState.repositories} and
- * {@link ChatState.repositories}. Clients expand the `{repositoryId}` and
- * `{?repositoryId}` variables of a {@link Changeset.uriTemplate} with
- * {@link Repository.id}.
+ * {@link ChatState.repositories}. Clients expand the `{repositoryId}`
+ * variable of a {@link Changeset.uriTemplate} with {@link Repository.id}.
  *
  * Stability: 1.0 - Early development.
  */
@@ -6390,14 +6389,8 @@ data class Changeset(
      * | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
      * | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
      * | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
-     * | `{?repositoryId}`                           | Optional repository filter, in RFC 6570 form-style query syntax. Leave it unset for every working directory of the advertising session or chat, or expand it with a {@link Repository.id} from its `repositories` to keep only the files inside that repository's root. |
      *
-     * `{?repositoryId}` MAY follow any other row, for example
-     * `{turnId}{?repositoryId}`. Clients percent-encode values on expansion,
-     * as RFC 6570 requires.
-     *
-     * Hosts MUST NOT advertise `{repositoryId}` or `{?repositoryId}` to clients
-     * that don't declare
+     * Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare
      * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
      *
      * Future protocol versions MAY add new well-known variables.
@@ -6413,15 +6406,15 @@ data class Changeset(
      * {@link uriTemplate}. Recognized values include:
      *
      * - `'session'`: a static, session-wide changeset covering all changes the
-     * agent has produced in this session. MAY carry `{?repositoryId}`.
+     * agent has produced in this session.
      * - `'branch'`: changes relative to a base branch (e.g. a feature branch
      * diffed against `main`).
      * - `'uncommitted'`: the workspace's current uncommitted changes.
      * - `'turn'`: changes produced by a single turn. Typically paired with a
-     * `{turnId}` variable in {@link uriTemplate}. MAY carry `{?repositoryId}`.
+     * `{turnId}` variable in {@link uriTemplate}.
      * - `'compare-turns'`: a diff between two turns. Typically paired with
      * `{originalTurnId}` and `{modifiedTurnId}` variables in
-     * {@link uriTemplate}. MAY carry `{?repositoryId}`.
+     * {@link uriTemplate}.
      *
      * When the advertising session or chat lists `repositories` and the client
      * declared

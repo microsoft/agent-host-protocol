@@ -537,10 +537,9 @@ pub struct ClientCapabilities {
     pub deferred_turns: Option<DeferredTurnsCapability>,
     /// Client understands repository-scoped changesets. It reads
     /// {@link SessionState.repositories} and {@link ChatState.repositories}, and
-    /// expands the `{repositoryId}` and `{?repositoryId}` variables of a
-    /// {@link Changeset.uriTemplate}.
+    /// expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
     ///
-    /// Hosts MUST NOT advertise templates with these variables to clients that
+    /// Hosts MUST NOT advertise templates with this variable to clients that
     /// omit this capability. Those clients keep receiving static `branch` and
     /// `uncommitted` changesets. A client that declares it, connected to a host
     /// that doesn't list `repositories`, uses the static changesets too.
