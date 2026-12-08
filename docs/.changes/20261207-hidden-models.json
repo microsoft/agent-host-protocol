@@ -1,5 +1,0 @@
-{
-  "type": "added",
-  "message": "Add optional `SessionModelInfo.isHidden` so a host can offer a model that clients keep out of model pickers, such as a small model for utility requests. Hosts still accept a hidden model wherever a model is selected, including turns and model responses, and clients that don't know the field list the model as before. Read more in [Root Channel](https://microsoft.github.io/agent-host-protocol/specification/root-channel#hidden-models).",
-  "issues": [750]
-}

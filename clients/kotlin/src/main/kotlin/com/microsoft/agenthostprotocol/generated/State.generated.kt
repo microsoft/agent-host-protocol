@@ -1995,7 +1995,17 @@ data class AgentInfo(
      * Clients MAY look for well-known keys here to provide enhanced UI.
      */
     @SerialName("_meta")
-    val meta: Map<String, JsonElement>? = null
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * The model, and options, this agent recommends for small, fast utility
+     * requests, such as titles and summaries. It names a model in
+     * {@link models} that has {@link SessionModelInfo.modelResponses}, hidden or
+     * not. Advice only: a client still names a model in each call, and the host
+     * never substitutes one.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val utilityModel: ModelSelection? = null
 )
 
 @Serializable

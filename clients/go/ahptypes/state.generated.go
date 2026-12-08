@@ -1005,6 +1005,14 @@ type AgentInfo struct {
 	//
 	// Clients MAY look for well-known keys here to provide enhanced UI.
 	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
+	// The model, and options, this agent recommends for small, fast utility
+	// requests, such as titles and summaries. It names a model in
+	// {@link models} that has {@link SessionModelInfo.modelResponses}, hidden or
+	// not. Advice only: a client still names a model in each call, and the host
+	// never substitutes one.
+	//
+	// Stability: 1.0 - Early development.
+	UtilityModel *ModelSelection `json:"utilityModel,omitempty"`
 }
 
 // Static capabilities an {@link AgentInfo} advertises. Modelled after MCP

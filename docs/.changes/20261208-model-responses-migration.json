@@ -1,0 +1,6 @@
+{
+  "type": "changed",
+  "message": "`StateAction`, `ActionType`, and `SnapshotState` gain model response variants, so exhaustive matches and switches must handle them. Direct Rust struct literals for `SessionModelInfo` must now include `model_responses: None` and `is_hidden: None`, and those for `AgentInfo` must include `utility_model: None`.",
+  "targets": ["rust", "swift", "kotlin", "typescript"],
+  "issues": [750]
+}

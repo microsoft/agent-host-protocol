@@ -47,6 +47,12 @@ utility requests, without it appearing in every model picker, by marking it
 listed in the agent's `models`, and a client can name it for a turn as well as
 for a model response.
 
+An agent can recommend a model, and its options, for small, fast utility
+requests such as titles and summaries in
+[`AgentInfo.utilityModel`](/specification/root-channel#utility-model). The
+client copies that `ModelSelection` into `createModelResponse` or picks
+another model, and the host runs whichever model the call names.
+
 ## Creating a Model Response
 
 The client chooses a URI for the new channel and sends `createModelResponse`.

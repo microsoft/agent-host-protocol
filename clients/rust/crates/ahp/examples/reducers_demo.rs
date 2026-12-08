@@ -41,6 +41,7 @@ fn main() {
                     capabilities: None,
                     icons: None,
                     meta: None,
+                    utility_model: None,
                 }],
             }),
             server_seq: 1,

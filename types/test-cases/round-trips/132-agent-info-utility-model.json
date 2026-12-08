@@ -1,0 +1,142 @@
+{
+  "name": "agent-info-utility-model",
+  "group": "A",
+  "description": "AgentInfo.utilityModel is an optional ModelSelection. One agent recommends a hidden model with a config value that turns thinking off, one recommends a model with no config, and one has no utilityModel. Pins that the selection and its config survive a decode/re-encode cycle in root/agentsChanged, that an absent config stays absent, and that an absent utilityModel doesn't re-encode as null.",
+  "type": "StateAction",
+  "input": {
+    "type": "root/agentsChanged",
+    "agents": [
+      {
+        "provider": "copilot",
+        "displayName": "Copilot",
+        "description": "An agent with a utility model and options.",
+        "models": [
+          {
+            "id": "main-model",
+            "provider": "copilot",
+            "name": "Main",
+            "modelResponses": {}
+          },
+          {
+            "id": "small-model",
+            "provider": "copilot",
+            "name": "Small",
+            "isHidden": true,
+            "modelResponses": {},
+            "configSchema": {
+              "type": "object",
+              "properties": {
+                "thinkingLevel": {
+                  "type": "string",
+                  "title": "Thinking",
+                  "enum": [
+                    "none",
+                    "low",
+                    "high"
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "utilityModel": {
+          "id": "small-model",
+          "config": {
+            "thinkingLevel": "none"
+          }
+        }
+      },
+      {
+        "provider": "other",
+        "displayName": "Other",
+        "description": "An agent with a utility model and no options.",
+        "models": [
+          {
+            "id": "fast-model",
+            "provider": "other",
+            "name": "Fast",
+            "modelResponses": {}
+          }
+        ],
+        "utilityModel": {
+          "id": "fast-model"
+        }
+      },
+      {
+        "provider": "plain",
+        "displayName": "Plain",
+        "description": "An agent without a utility model.",
+        "models": []
+      }
+    ]
+  },
+  "acceptableOutputs": [
+    {
+      "type": "root/agentsChanged",
+      "agents": [
+        {
+          "provider": "copilot",
+          "displayName": "Copilot",
+          "description": "An agent with a utility model and options.",
+          "models": [
+            {
+              "id": "main-model",
+              "provider": "copilot",
+              "name": "Main",
+              "modelResponses": {}
+            },
+            {
+              "id": "small-model",
+              "provider": "copilot",
+              "name": "Small",
+              "isHidden": true,
+              "modelResponses": {},
+              "configSchema": {
+                "type": "object",
+                "properties": {
+                  "thinkingLevel": {
+                    "type": "string",
+                    "title": "Thinking",
+                    "enum": [
+                      "none",
+                      "low",
+                      "high"
+                    ]
+                  }
+                }
+              }
+            }
+          ],
+          "utilityModel": {
+            "id": "small-model",
+            "config": {
+              "thinkingLevel": "none"
+            }
+          }
+        },
+        {
+          "provider": "other",
+          "displayName": "Other",
+          "description": "An agent with a utility model and no options.",
+          "models": [
+            {
+              "id": "fast-model",
+              "provider": "other",
+              "name": "Fast",
+              "modelResponses": {}
+            }
+          ],
+          "utilityModel": {
+            "id": "fast-model"
+          }
+        },
+        {
+          "provider": "plain",
+          "displayName": "Plain",
+          "description": "An agent without a utility model.",
+          "models": []
+        }
+      ]
+    }
+  ]
+}

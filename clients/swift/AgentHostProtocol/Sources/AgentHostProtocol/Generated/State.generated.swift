@@ -1984,6 +1984,14 @@ public struct AgentInfo: Codable, Sendable, Equatable {
     ///
     /// Clients MAY look for well-known keys here to provide enhanced UI.
     public var meta: [String: AnyCodable]?
+    /// The model, and options, this agent recommends for small, fast utility
+    /// requests, such as titles and summaries. It names a model in
+    /// {@link models} that has {@link SessionModelInfo.modelResponses}, hidden or
+    /// not. Advice only: a client still names a model in each call, and the host
+    /// never substitutes one.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var utilityModel: ModelSelection?
 
     enum CodingKeys: String, CodingKey {
         case provider
@@ -1995,6 +2003,7 @@ public struct AgentInfo: Codable, Sendable, Equatable {
         case capabilities
         case icons
         case meta = "_meta"
+        case utilityModel
     }
 
     public init(
@@ -2006,7 +2015,8 @@ public struct AgentInfo: Codable, Sendable, Equatable {
         customizations: [Customization]? = nil,
         capabilities: AgentCapabilities? = nil,
         icons: [Icon]? = nil,
-        meta: [String: AnyCodable]? = nil
+        meta: [String: AnyCodable]? = nil,
+        utilityModel: ModelSelection? = nil
     ) {
         self.provider = provider
         self.displayName = displayName
@@ -2017,6 +2027,7 @@ public struct AgentInfo: Codable, Sendable, Equatable {
         self.capabilities = capabilities
         self.icons = icons
         self.meta = meta
+        self.utilityModel = utilityModel
     }
 }
 

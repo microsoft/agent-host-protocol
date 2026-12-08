@@ -1030,6 +1030,10 @@
           "type": "object",
           "additionalProperties": {},
           "description": "Additional implementation-defined metadata for this agent.\nMUST NOT contain a credential.\n\nClients MAY look for well-known keys here to provide enhanced UI."
+        },
+        "utilityModel": {
+          "$ref": "#/$defs/ModelSelection",
+          "description": "The model, and options, this agent recommends for small, fast utility\nrequests, such as titles and summaries. It names a model in\n{@link models} that has {@link SessionModelInfo.modelResponses}, hidden or\nnot. Advice only: a client still names a model in each call, and the host\nnever substitutes one.\n\nStability: 1.0 - Early development."
         }
       },
       "required": [

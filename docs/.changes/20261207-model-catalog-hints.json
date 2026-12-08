@@ -1,0 +1,16 @@
+{
+  "type": "added",
+  "message": "Add optional model catalog hints for utility requests: `AgentInfo.utilityModel` recommends the model, and options, an agent suggests for small, fast requests such as titles and summaries, and `SessionModelInfo.isHidden` keeps a model out of model pickers. Both are advice: clients still name the model they use, hosts accept a hidden model wherever a model is selected, including turns and model responses, and clients that don't know either field behave as before.",
+  "details": [
+    "```ts",
+    "const agent = rootState.agents.find(a => a.provider === 'copilot');",
+    "// For example { id: 'small-model', config: { thinkingLevel: 'none' } }",
+    "const model = agent?.utilityModel ?? myFallbackSelection;",
+    "await client.request('createModelResponse', { channel, provider: 'copilot', model, messages });",
+    "// Model pickers skip models with isHidden: true.",
+    "const pickerModels = agent?.models.filter(m => !m.isHidden) ?? [];",
+    "```",
+    "Read more in [Root Channel](https://microsoft.github.io/agent-host-protocol/specification/root-channel#utility-model)."
+  ],
+  "issues": [750]
+}

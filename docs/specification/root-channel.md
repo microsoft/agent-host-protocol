@@ -52,6 +52,10 @@ Clients and hosts can also register sources the agent doesn't have, each with a 
 
 A model with [`isHidden`](/reference/root#sessionmodelinfo) set to `true` is one that clients don't list in model pickers. It stays in the agent's `models`, and hosts still accept it wherever a model is selected, such as a turn's `Message.model` or a [model response](/specification/model-response-channel). For example, a host can offer a small model for utility requests without it appearing in every picker. A client that doesn't know `isHidden` lists the model as before.
 
+### Utility model
+
+An agent can recommend the model, and options, to use for small, fast utility requests, such as titles and summaries, in [`AgentInfo.utilityModel`](/reference/root#agentinfo). It's a [`ModelSelection`](/reference/root#modelselection), so it can carry `config` too, for example to turn thinking off. It names a model in the agent's `models` that has `modelResponses`, hidden or not, and an agent has at most one. It's advice only: a client copies it into [`createModelResponse`](/specification/model-response-channel) or picks another model, and the host never substitutes one. A client that doesn't know `utilityModel` picks a model itself, as before.
+
 ### Paginating the catalogue
 
 A large catalogue can be fetched incrementally. [`listSessions`](/reference/root#listsessions) accepts an optional `limit` (the maximum number of entries the client wants in the page — the server SHOULD respect it, but MAY return fewer and MAY impose its own upper cap) and an optional opaque `cursor`. The result carries the page in `items` plus an optional `nextCursor`:

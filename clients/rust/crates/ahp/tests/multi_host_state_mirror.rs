@@ -36,6 +36,7 @@ fn agent(provider: &str) -> AgentInfo {
         capabilities: None,
         icons: None,
         meta: None,
+        utility_model: None,
     }
 }
 

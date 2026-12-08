@@ -114,6 +114,17 @@ export interface AgentInfo {
    * Clients MAY look for well-known keys here to provide enhanced UI.
    */
   _meta?: Record<string, unknown>;
+  /**
+   * The model, and options, this agent recommends for small, fast utility
+   * requests, such as titles and summaries. It names a model in
+   * {@link models} that has {@link SessionModelInfo.modelResponses}, hidden or
+   * not. Advice only: a client still names a model in each call, and the host
+   * never substitutes one.
+   *
+   * @stability 1.0
+   * @see {@link /specification/root-channel#utility-model | Utility model}
+   */
+  utilityModel?: ModelSelection;
 }
 
 /**
