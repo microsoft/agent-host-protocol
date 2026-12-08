@@ -9715,12 +9715,14 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
         // `automation`, `origin`, and `sessions`; AutomationState has
         // required `entries`; SearchState has required `query` +
         // `results` (checked before session, because it also has a required
-        // `lifecycle`); SessionState has required
-        // `lifecycle`; ChatState has required `turns`; ChangesetState has
+        // `lifecycle`); TerminalState has required `lifecycle` + `claim`
+        // (checked before session for the same reason; `claim` is unique to
+        // it); SessionState has required `lifecycle`; ChatState has required
+        // `turns`; ChangesetState has
         // required `status` + `files`; ResourceWatchState has required
         // `root` + `recursive`; AnnotationsState has required `annotations`
         // (checked after session, whose optional annotations summary reuses the
-        // key); TerminalState has required `content`; RootState is the
+        // key); RootState is the
         // catch-all.
         // An object with no members is an empty state, used by channels whose state has no fields.
         return when {
@@ -9731,6 +9733,8 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
                 SnapshotState.Automations(input.json.decodeFromJsonElement(AutomationState.serializer(), element))
             obj.containsKey("query") && obj.containsKey("results") ->
                 SnapshotState.Search(input.json.decodeFromJsonElement(SearchState.serializer(), element))
+            obj.containsKey("lifecycle") && obj.containsKey("claim") ->
+                SnapshotState.Terminal(input.json.decodeFromJsonElement(TerminalState.serializer(), element))
             obj.containsKey("lifecycle") -> SnapshotState.Session(input.json.decodeFromJsonElement(SessionState.serializer(), element))
             obj.containsKey("turns") -> SnapshotState.Chat(input.json.decodeFromJsonElement(ChatState.serializer(), element))
             obj.containsKey("instanceId") && obj.containsKey("extensionId") && obj.containsKey("canvasId") ->

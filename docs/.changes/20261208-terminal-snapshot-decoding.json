@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix terminal snapshots decoding as session snapshots: a terminal's state has a required `lifecycle` like a session's, so the snapshot decoder now recognizes terminals by their `claim` first.",
+  "targets": ["go", "kotlin", "dotnet"]
+}

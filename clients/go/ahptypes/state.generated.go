@@ -8482,6 +8482,14 @@ func (s *SnapshotState) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		s.Search = &v
+	// TerminalState also has a required `lifecycle`; its required `claim`
+	// is unique to it, so probe it before SessionState.
+	case containsAll(probe, "lifecycle", "claim"):
+		var v TerminalState
+		if err := json.Unmarshal(data, &v); err != nil {
+			return err
+		}
+		s.Terminal = &v
 	case containsAll(probe, "lifecycle"):
 		var v SessionState
 		if err := json.Unmarshal(data, &v); err != nil {

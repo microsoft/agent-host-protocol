@@ -144,7 +144,8 @@ func TestSnapshotStateVariants(t *testing.T) {
 		},
 		{
 			"terminal",
-			`{"title":"T","content":[],"claim":{"kind":"client","clientId":"x"}}`,
+			// lifecycle is required, as on a session: claim tells them apart.
+			`{"title":"T","content":[],"lifecycle":{"status":"running"},"claim":{"kind":"client","clientId":"x"}}`,
 			func(s SnapshotState) bool { return s.Terminal != nil },
 		},
 		{

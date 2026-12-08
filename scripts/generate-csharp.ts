@@ -1710,6 +1710,12 @@ internal sealed class SnapshotStateConverter : JsonConverter<SnapshotState>
         {
             result.Search = root.Deserialize(AhpJsonTypeInfo.Get<SearchState>(options));
         }
+        // TerminalState also has a required \`lifecycle\`; its required \`claim\`
+        // is unique to it, so probe it before SessionState.
+        else if (root.TryGetProperty("lifecycle", out _) && root.TryGetProperty("claim", out _))
+        {
+            result.Terminal = root.Deserialize(AhpJsonTypeInfo.Get<TerminalState>(options));
+        }
         else if (root.TryGetProperty("lifecycle", out _))
         {
             // SessionState is discriminated on its required \`lifecycle\` field.

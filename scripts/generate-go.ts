@@ -1621,6 +1621,14 @@ func (s *SnapshotState) UnmarshalJSON(data []byte) error {
 \t\t\treturn err
 \t\t}
 \t\ts.Search = &v
+\t// TerminalState also has a required \`lifecycle\`; its required \`claim\`
+\t// is unique to it, so probe it before SessionState.
+\tcase containsAll(probe, "lifecycle", "claim"):
+\t\tvar v TerminalState
+\t\tif err := json.Unmarshal(data, &v); err != nil {
+\t\t\treturn err
+\t\t}
+\t\ts.Terminal = &v
 \tcase containsAll(probe, "lifecycle"):
 \t\tvar v SessionState
 \t\tif err := json.Unmarshal(data, &v); err != nil {

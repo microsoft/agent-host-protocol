@@ -1,0 +1,56 @@
+{
+  "name": "terminal-snapshot",
+  "group": "A",
+  "description": "A terminal snapshot decodes as a terminal, although its state has a required lifecycle like a session's.",
+  "type": "Snapshot",
+  "input": {
+    "resource": "ahp-terminal:/t1",
+    "state": {
+      "title": "build",
+      "cwd": "file:///workspace",
+      "cols": 120,
+      "rows": 30,
+      "content": [
+        {
+          "type": "unclassified",
+          "value": "$ make\r\nok\r\n"
+        }
+      ],
+      "lifecycle": {
+        "status": "running"
+      },
+      "claim": {
+        "kind": "client",
+        "clientId": "client-1"
+      },
+      "isPty": true
+    },
+    "fromSeq": 7
+  },
+  "acceptableOutputs": [
+    {
+      "resource": "ahp-terminal:/t1",
+      "state": {
+        "title": "build",
+        "cwd": "file:///workspace",
+        "cols": 120,
+        "rows": 30,
+        "content": [
+          {
+            "type": "unclassified",
+            "value": "$ make\r\nok\r\n"
+          }
+        ],
+        "lifecycle": {
+          "status": "running"
+        },
+        "claim": {
+          "kind": "client",
+          "clientId": "client-1"
+        },
+        "isPty": true
+      },
+      "fromSeq": 7
+    }
+  ]
+}
