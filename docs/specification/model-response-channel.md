@@ -141,6 +141,10 @@ A conversation follows these rules:
   joining two adjacent markdown parts for display, and a client sends a
   response's parts back in history as it received them. That keeps the history
   exact, so the provider's prompt cache and a continuation still match.
+  The rule covers parts in the channel's state and in the messages a client
+  sends. When a host translates the call into a provider format that has one
+  text per message, it MAY join a message's parts there, as long as it joins
+  them the same way on every call.
 - **Part IDs.** Markdown and reasoning part `id`s are unique within a message.
   In history they're opaque: a client that builds an assistant message from its
   own API assigns any IDs, and a host doesn't depend on them.
