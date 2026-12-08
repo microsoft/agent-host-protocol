@@ -36,7 +36,16 @@ model responses on the model. A model with `modelResponses`:
 
 A client MUST NOT send `createModelResponse` for a model without
 `modelResponses`, and MUST NOT send images to a model whose `supportsVision`
-isn't `true`.
+isn't `true`. It also needs a connection that negotiated protocol version 1.2.0
+or later. Root state is shared, so a client on an older connection still sees
+`modelResponses`, and checks its negotiated version before using it. See
+[Negotiated version](#host-rules).
+
+A host can offer a model meant for model responses, such as a small model for
+utility requests, without it appearing in every model picker, by marking it
+[`isHidden`](/specification/root-channel#hidden-models). The model is still
+listed in the agent's `models`, and a client can name it for a turn as well as
+for a model response.
 
 ## Creating a Model Response
 
@@ -71,7 +80,7 @@ result:
 | `messages` | The conversation, oldest first. See [Messages](#messages). |
 | `tools` | Tools the model may call, as `ToolDefinition`s. |
 | `toolMode` | `auto` (the default), `required`, or `none`. See [Tools](#tools). |
-| `maxOutputTokens` | The most tokens the model may generate. The host MAY apply a lower limit. |
+| `maxOutputTokens` | A hint for the most tokens the model should generate. See [Output limit](#host-rules). |
 | `requester` | Who in the client asked: a `kind` (`client`, `extension`, or `mcpServer`), a stable `id`, and an optional `displayName`. It never changes what the model receives. See [Host Rules](#host-rules) for what the host does with it. |
 
 The command validates the call, reserves the channel, and returns an empty
@@ -80,6 +89,7 @@ object (`{}`). On failure, it returns one of these errors:
 | Error | Cause |
 |---|---|
 | `InvalidParams` (`-32602`) | The params break a rule in [Messages](#messages) or [Tools](#tools), the model isn't in the agent's `models` or has no `modelResponses`, `config` doesn't match the model's `configSchema`, the call sends images to a model whose `supportsVision` isn't `true` or in a content type the host can't pass to the model, or `toolMode` is `required` and the host can't make the model call a tool. |
+| `MethodNotFound` (`-32601`) | The connection negotiated a protocol version older than 1.2.0, which introduces model responses. |
 | `ProviderNotFound` (`-32002`) | No agent has `provider`. |
 | `AuthRequired` (`-32007`) | The host has no credential for one of the agent's protected resources. `data` lists them, as for any command. |
 | `ModelSourceUnavailable` (`-32013`) | The model's registered source can't serve it now. |
@@ -205,7 +215,7 @@ parts and a `running` lifecycle.
 | Reason | Meaning |
 |---|---|
 | `endTurn` | The model finished its answer. |
-| `maxOutputTokens` | The model reached `maxOutputTokens` or its own limit. |
+| `maxOutputTokens` | The model reached an output limit: `maxOutputTokens`, a host limit, or its own. |
 | `toolCalls` | The model stopped to call tools. Only when `parts` has a tool call. |
 | `contentFiltered` | The provider stopped the output with a content filter. |
 
@@ -337,6 +347,20 @@ turn, then creates a new model response:
 
 ## Host Rules
 
+- **Negotiated version.** A client sends `createModelResponse` only on a
+  connection that negotiated the protocol version that introduces model
+  responses, currently the development version 1.2.0. A host rejects it on a
+  connection that negotiated an older version with `MethodNotFound`, because it
+  doesn't send that version the `modelResponse/*` actions, so the response
+  would never reach the client. Root state is shared, so such a client still
+  sees `modelResponses` on models, and checks its negotiated version before
+  using it. How clients offer newer versions is tracked in
+  [#756](https://github.com/microsoft/agent-host-protocol/issues/756).
+- **Output limit.** `maxOutputTokens` is a hint. A host SHOULD pass it to the
+  model, MAY enforce it by its own count when the provider takes no limit, and
+  MAY ignore it when it can't do either. A caller with a deadline doesn't rely
+  on it: it unsubscribes when the deadline passes. When an output limit stops
+  the model, the response completes with `maxOutputTokens`.
 - **No additions.** The host sends the model the client's messages, tools, and
   options. It adds no system prompt, tools, customizations, files, or memory of
   its own, and it doesn't run tools. It MAY translate the call into the

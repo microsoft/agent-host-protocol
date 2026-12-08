@@ -2458,7 +2458,7 @@ public readonly struct ModelStopReason : IEquatable<ModelStopReason>
     /// <summary>The model finished its answer.</summary>
     public static readonly ModelStopReason EndTurn = new ModelStopReason("endTurn");
 
-    /// <summary>The model reached `maxOutputTokens` or its own limit.</summary>
+    /// <summary>The model reached an output limit: `maxOutputTokens`, a host limit, or its own.</summary>
     public static readonly ModelStopReason MaxOutputTokens = new ModelStopReason("maxOutputTokens");
 
     /// <summary>The model stopped to call tools. Only when `parts` has a tool call.</summary>
@@ -3120,11 +3120,22 @@ public sealed record SessionModelInfo
     /// `createModelResponse`, with tools. The model takes images when
     /// {@link supportsVision} is `true`.
     ///
-    /// A host omits this for any model it can't call with tools.
+    /// A host omits this for any model it can't call with tools. Root state is
+    /// shared, so a client that negotiated a protocol version older than 1.2.0
+    /// still sees this field, and doesn't use it.
     ///
     /// Stability: 1.0 - Early development.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ModelResponsesCapability? ModelResponses { get; init; }
+
+    /// <summary>Clients don't list this model in model pickers. Hosts still accept it
+    /// wherever a model is selected, such as turns and model responses. For
+    /// example, a host can offer a small model for utility requests without it
+    /// appearing in every picker. Applies to any model.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsHidden { get; init; }
 }
 
 /// <summary>Presence-only capability for {@link SessionModelInfo.modelResponses}. On the

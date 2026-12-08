@@ -86,6 +86,12 @@ export interface ModelRequester {
  * {@link SessionModelInfo.modelResponses} is present, and MUST NOT send images
  * unless the model's {@link SessionModelInfo.supportsVision} is `true`.
  *
+ * The client sends this command only on a connection that negotiated protocol
+ * version 1.2.0 or later, which introduces model responses. A host doesn't send
+ * an older version the `modelResponse/*` actions, so it rejects the command on
+ * such a connection. Root state is shared, so a client on an older connection
+ * still sees `modelResponses`, and checks its negotiated version first.
+ *
  * @category Model Response Commands
  * @method createModelResponse
  * @direction Client → Server
@@ -93,6 +99,7 @@ export interface ModelRequester {
  * @version 1
  * @stability 1.0
  * @throws `InvalidParams` (`-32602`) if the params break a message or tool rule, the model isn't in the agent's `models` or has no `modelResponses`, `config` doesn't match the model's `configSchema`, the call sends images the model can't take, or `toolMode` is `required` and the host can't make the model call a tool.
+ * @throws `MethodNotFound` (`-32601`) if the connection negotiated a protocol version older than 1.2.0, which introduces model responses.
  * @throws `ProviderNotFound` (`-32002`) if no agent has `provider`.
  * @throws `AuthRequired` (`-32007`) if the host has no credential for one of the agent's protected resources.
  * @throws `ModelSourceUnavailable` (`-32013`) if the model's registered source can't serve it now.
@@ -136,7 +143,10 @@ export interface CreateModelResponseParams extends BaseParams {
   /** Whether the model may, must, or must not call a tool. Defaults to `auto`. */
   toolMode?: ModelToolMode;
   /**
-   * The most tokens the model may generate. The host MAY apply a lower limit.
+   * A hint for the most tokens the model should generate. A host SHOULD pass
+   * it to the model, and MAY apply a lower limit or enforce it by its own
+   * count. A host that can't limit output MAY ignore it. A caller with a
+   * deadline unsubscribes when it passes rather than relying on this.
    * @integer
    * @minimum 1
    */

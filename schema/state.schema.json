@@ -748,7 +748,11 @@
         },
         "modelResponses": {
           "$ref": "#/$defs/ModelResponsesCapability",
-          "description": "Present when the host can run model responses on this model with\n`createModelResponse`, with tools. The model takes images when\n{@link supportsVision} is `true`.\n\nA host omits this for any model it can't call with tools.\n\nStability: 1.0 - Early development."
+          "description": "Present when the host can run model responses on this model with\n`createModelResponse`, with tools. The model takes images when\n{@link supportsVision} is `true`.\n\nA host omits this for any model it can't call with tools. Root state is\nshared, so a client that negotiated a protocol version older than 1.2.0\nstill sees this field, and doesn't use it.\n\nStability: 1.0 - Early development."
+        },
+        "isHidden": {
+          "type": "boolean",
+          "description": "Clients don't list this model in model pickers. Hosts still accept it\nwherever a model is selected, such as turns and model responses. For\nexample, a host can offer a small model for utility requests without it\nappearing in every picker. Applies to any model.\n\nStability: 1.0 - Early development."
         }
       },
       "required": [

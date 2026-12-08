@@ -764,7 +764,7 @@ type ModelStopReason string
 const (
 	// The model finished its answer.
 	ModelStopReasonEndTurn ModelStopReason = "endTurn"
-	// The model reached `maxOutputTokens` or its own limit.
+	// The model reached an output limit: `maxOutputTokens`, a host limit, or its own.
 	ModelStopReasonMaxOutputTokens ModelStopReason = "maxOutputTokens"
 	// The model stopped to call tools. Only when `parts` has a tool call.
 	ModelStopReasonToolCalls ModelStopReason = "toolCalls"
@@ -1269,10 +1269,19 @@ type SessionModelInfo struct {
 	// `createModelResponse`, with tools. The model takes images when
 	// {@link supportsVision} is `true`.
 	//
-	// A host omits this for any model it can't call with tools.
+	// A host omits this for any model it can't call with tools. Root state is
+	// shared, so a client that negotiated a protocol version older than 1.2.0
+	// still sees this field, and doesn't use it.
 	//
 	// Stability: 1.0 - Early development.
 	ModelResponses *ModelResponsesCapability `json:"modelResponses,omitempty"`
+	// Clients don't list this model in model pickers. Hosts still accept it
+	// wherever a model is selected, such as turns and model responses. For
+	// example, a host can offer a small model for utility requests without it
+	// appearing in every picker. Applies to any model.
+	//
+	// Stability: 1.0 - Early development.
+	IsHidden *bool `json:"isHidden,omitempty"`
 }
 
 // Presence-only capability for {@link SessionModelInfo.modelResponses}. On the

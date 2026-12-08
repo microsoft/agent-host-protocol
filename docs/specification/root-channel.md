@@ -48,6 +48,10 @@ A [`ModelSelection`](/reference/root#modelselection) names a model by its `id`, 
 
 Clients and hosts can also register sources the agent doesn't have, each with a definition the agent reads. A client asks with `root/modelSourceRegisterRequested`, and the host publishes every source and its status with `root/modelSourceSet`, and clients deliver its credential with [`authenticate`](/specification/authentication#model-source-credentials). See the [Model Sources guide](/guide/model-sources).
 
+### Hidden models
+
+A model with [`isHidden`](/reference/root#sessionmodelinfo) set to `true` is one that clients don't list in model pickers. It stays in the agent's `models`, and hosts still accept it wherever a model is selected, such as a turn's `Message.model` or a [model response](/specification/model-response-channel). For example, a host can offer a small model for utility requests without it appearing in every picker. A client that doesn't know `isHidden` lists the model as before.
+
 ### Paginating the catalogue
 
 A large catalogue can be fetched incrementally. [`listSessions`](/reference/root#listsessions) accepts an optional `limit` (the maximum number of entries the client wants in the page — the server SHOULD respect it, but MAY return fewer and MAY impose its own upper cap) and an optional opaque `cursor`. The result carries the page in `items` plus an optional `nextCursor`:

@@ -19,6 +19,7 @@
     "]);",
     "// Parts stream in until the lifecycle is 'completed' or 'failed'; unsubscribe to cancel or release.",
     "```",
+    "`createModelResponse` needs a connection that negotiated protocol version 1.2.0 or later; hosts reject it on older connections with `MethodNotFound`. `maxOutputTokens` is a hint, so callers with a deadline unsubscribe when it passes.",
     "Read more in [Model Response Channel](https://microsoft.github.io/agent-host-protocol/specification/model-response-channel)."
   ],
   "issues": [750]

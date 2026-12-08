@@ -261,7 +261,7 @@ export const enum ModelResponseLifecycleStatus {
 export const enum ModelStopReason {
   /** The model finished its answer. */
   EndTurn = 'endTurn',
-  /** The model reached `maxOutputTokens` or its own limit. */
+  /** The model reached an output limit: `maxOutputTokens`, a host limit, or its own. */
   MaxOutputTokens = 'maxOutputTokens',
   /** The model stopped to call tools. Only when `parts` has a tool call. */
   ToolCalls = 'toolCalls',

@@ -2079,7 +2079,7 @@ impl<'de> serde::Deserialize<'de> for ModelResponseLifecycleStatus {
 pub enum ModelStopReason {
     /// The model finished its answer.
     EndTurn,
-    /// The model reached `maxOutputTokens` or its own limit.
+    /// The model reached an output limit: `maxOutputTokens`, a host limit, or its own.
     MaxOutputTokens,
     /// The model stopped to call tools. Only when `parts` has a tool call.
     ToolCalls,
@@ -2736,11 +2736,21 @@ pub struct SessionModelInfo {
     /// `createModelResponse`, with tools. The model takes images when
     /// {@link supportsVision} is `true`.
     ///
-    /// A host omits this for any model it can't call with tools.
+    /// A host omits this for any model it can't call with tools. Root state is
+    /// shared, so a client that negotiated a protocol version older than 1.2.0
+    /// still sees this field, and doesn't use it.
     ///
     /// Stability: 1.0 - Early development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model_responses: Option<ModelResponsesCapability>,
+    /// Clients don't list this model in model pickers. Hosts still accept it
+    /// wherever a model is selected, such as turns and model responses. For
+    /// example, a host can offer a small model for utility requests without it
+    /// appearing in every picker. Applies to any model.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_hidden: Option<bool>,
 }
 
 /// Presence-only capability for {@link SessionModelInfo.modelResponses}. On the

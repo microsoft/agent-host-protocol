@@ -2139,6 +2139,12 @@ public sealed record ModelRequester
 /// {@link SessionModelInfo.modelResponses} is present, and MUST NOT send images
 /// unless the model's {@link SessionModelInfo.supportsVision} is `true`.
 ///
+/// The client sends this command only on a connection that negotiated protocol
+/// version 1.2.0 or later, which introduces model responses. A host doesn't send
+/// an older version the `modelResponse/*` actions, so it rejects the command on
+/// such a connection. Root state is shared, so a client on an older connection
+/// still sees `modelResponses`, and checks its negotiated version first.
+///
 /// Stability: 1.0 - Early development.</summary>
 public sealed record CreateModelResponseParams
 {
@@ -2169,7 +2175,10 @@ public sealed record CreateModelResponseParams
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ModelToolMode? ToolMode { get; init; }
 
-    /// <summary>The most tokens the model may generate. The host MAY apply a lower limit.</summary>
+    /// <summary>A hint for the most tokens the model should generate. A host SHOULD pass
+    /// it to the model, and MAY apply a lower limit or enforce it by its own
+    /// count. A host that can't limit output MAY ignore it. A caller with a
+    /// deadline unsubscribes when it passes rather than relying on this.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? MaxOutputTokens { get; init; }
 

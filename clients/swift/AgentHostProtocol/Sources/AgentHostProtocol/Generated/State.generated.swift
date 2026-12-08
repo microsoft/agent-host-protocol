@@ -1572,7 +1572,7 @@ public enum ModelResponseLifecycleStatus: Codable, Sendable, Equatable {
 public enum ModelStopReason: Codable, Sendable, Equatable {
     /// The model finished its answer.
     case endTurn
-    /// The model reached `maxOutputTokens` or its own limit.
+    /// The model reached an output limit: `maxOutputTokens`, a host limit, or its own.
     case maxOutputTokens
     /// The model stopped to call tools. Only when `parts` has a tool call.
     case toolCalls
@@ -2393,10 +2393,19 @@ public struct SessionModelInfo: Codable, Sendable, Equatable {
     /// `createModelResponse`, with tools. The model takes images when
     /// {@link supportsVision} is `true`.
     ///
-    /// A host omits this for any model it can't call with tools.
+    /// A host omits this for any model it can't call with tools. Root state is
+    /// shared, so a client that negotiated a protocol version older than 1.2.0
+    /// still sees this field, and doesn't use it.
     ///
     /// Stability: 1.0 - Early development.
     public var modelResponses: ModelResponsesCapability?
+    /// Clients don't list this model in model pickers. Hosts still accept it
+    /// wherever a model is selected, such as turns and model responses. For
+    /// example, a host can offer a small model for utility requests without it
+    /// appearing in every picker. Applies to any model.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var isHidden: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -2412,6 +2421,7 @@ public struct SessionModelInfo: Codable, Sendable, Equatable {
         case vendor
         case modelSourceId
         case modelResponses
+        case isHidden
     }
 
     public init(
@@ -2427,7 +2437,8 @@ public struct SessionModelInfo: Codable, Sendable, Equatable {
         meta: [String: AnyCodable]? = nil,
         vendor: String? = nil,
         modelSourceId: String? = nil,
-        modelResponses: ModelResponsesCapability? = nil
+        modelResponses: ModelResponsesCapability? = nil,
+        isHidden: Bool? = nil
     ) {
         self.id = id
         self.provider = provider
@@ -2442,6 +2453,7 @@ public struct SessionModelInfo: Codable, Sendable, Equatable {
         self.vendor = vendor
         self.modelSourceId = modelSourceId
         self.modelResponses = modelResponses
+        self.isHidden = isHidden
     }
 }
 

@@ -2192,7 +2192,7 @@
     },
     "CreateModelResponseParams": {
       "type": "object",
-      "description": "Runs one model call outside any chat.\n\nThe client chooses the channel URI and subscribes to it to receive the\nresponse's {@link ModelResponseState}. Unsubscribing cancels the response.\nThe command validates the call, reserves the channel, and returns; the\nmodel call starts once the creating connection's subscription is in place.\nA client MAY send `subscribe` without waiting for this command's result.\n\nThe host sends the model the client's messages, tools, and options, and\nadds no system prompt, tools, or other context of its own. It runs no\ntools: tool calls go back to the client in the response's parts.\n\nThe client MUST NOT send this command unless the model's\n{@link SessionModelInfo.modelResponses} is present, and MUST NOT send images\nunless the model's {@link SessionModelInfo.supportsVision} is `true`.\n\nStability: 1.0 - Early development.",
+      "description": "Runs one model call outside any chat.\n\nThe client chooses the channel URI and subscribes to it to receive the\nresponse's {@link ModelResponseState}. Unsubscribing cancels the response.\nThe command validates the call, reserves the channel, and returns; the\nmodel call starts once the creating connection's subscription is in place.\nA client MAY send `subscribe` without waiting for this command's result.\n\nThe host sends the model the client's messages, tools, and options, and\nadds no system prompt, tools, or other context of its own. It runs no\ntools: tool calls go back to the client in the response's parts.\n\nThe client MUST NOT send this command unless the model's\n{@link SessionModelInfo.modelResponses} is present, and MUST NOT send images\nunless the model's {@link SessionModelInfo.supportsVision} is `true`.\n\nThe client sends this command only on a connection that negotiated protocol\nversion 1.2.0 or later, which introduces model responses. A host doesn't send\nan older version the `modelResponse/*` actions, so it rejects the command on\nsuch a connection. Root state is shared, so a client on an older connection\nstill sees `modelResponses`, and checks its negotiated version first.\n\nStability: 1.0 - Early development.",
       "properties": {
         "channel": {
           "$ref": "#/$defs/URI",
@@ -2231,7 +2231,7 @@
         },
         "maxOutputTokens": {
           "type": "integer",
-          "description": "The most tokens the model may generate. The host MAY apply a lower limit.",
+          "description": "A hint for the most tokens the model should generate. A host SHOULD pass\nit to the model, and MAY apply a lower limit or enforce it by its own\ncount. A host that can't limit output MAY ignore it. A caller with a\ndeadline unsubscribes when it passes rather than relying on this.",
           "minimum": 1
         },
         "requester": {
@@ -3097,7 +3097,11 @@
         },
         "modelResponses": {
           "$ref": "#/$defs/ModelResponsesCapability",
-          "description": "Present when the host can run model responses on this model with\n`createModelResponse`, with tools. The model takes images when\n{@link supportsVision} is `true`.\n\nA host omits this for any model it can't call with tools.\n\nStability: 1.0 - Early development."
+          "description": "Present when the host can run model responses on this model with\n`createModelResponse`, with tools. The model takes images when\n{@link supportsVision} is `true`.\n\nA host omits this for any model it can't call with tools. Root state is\nshared, so a client that negotiated a protocol version older than 1.2.0\nstill sees this field, and doesn't use it.\n\nStability: 1.0 - Early development."
+        },
+        "isHidden": {
+          "type": "boolean",
+          "description": "Clients don't list this model in model pickers. Hosts still accept it\nwherever a model is selected, such as turns and model responses. For\nexample, a host can offer a small model for utility requests without it\nappearing in every picker. Applies to any model.\n\nStability: 1.0 - Early development."
         }
       },
       "required": [

@@ -284,12 +284,23 @@ export interface SessionModelInfo {
    * `createModelResponse`, with tools. The model takes images when
    * {@link supportsVision} is `true`.
    *
-   * A host omits this for any model it can't call with tools.
+   * A host omits this for any model it can't call with tools. Root state is
+   * shared, so a client that negotiated a protocol version older than 1.2.0
+   * still sees this field, and doesn't use it.
    *
    * @stability 1.0
    * @see {@link /specification/model-response-channel | Model Response Channel}
    */
   modelResponses?: ModelResponsesCapability;
+  /**
+   * Clients don't list this model in model pickers. Hosts still accept it
+   * wherever a model is selected, such as turns and model responses. For
+   * example, a host can offer a small model for utility requests without it
+   * appearing in every picker. Applies to any model.
+   *
+   * @stability 1.0
+   */
+  isHidden?: boolean;
 }
 
 /**
