@@ -135,6 +135,12 @@ its rendering and streaming code with chat:
 
 A conversation follows these rules:
 
+- **Conversation shape.** Every message has at least one part. The
+  conversation has at least one user message, and its last message is a user
+  message, so every call asks the model for a new assistant message. A host
+  rejects anything else with `InvalidParams`. A response can complete with no
+  parts, for example when a content filter stops it at once; a client leaves
+  such a response out of later history.
 - **System messages first.** System messages come before every other message.
   A host whose model takes one system prompt joins them in order.
 - **Tool calls are answered.** `toolCallId`s are unique within a call. Every

@@ -1977,7 +1977,8 @@ pub struct CreateModelResponseParams {
     pub provider: String,
     /// A model from the agent's `models`, and values for its `configSchema`.
     pub model: ModelSelection,
-    /// The conversation, oldest first.
+    /// The conversation, oldest first. It has at least one user message, and its
+    /// last message is a user message. Every message has at least one part.
     pub messages: Vec<ModelMessage>,
     /// Tools the model may call.
     #[serde(default, skip_serializing_if = "Option::is_none")]

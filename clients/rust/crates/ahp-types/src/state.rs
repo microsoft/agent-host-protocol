@@ -7890,7 +7890,7 @@ pub struct SearchState {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelSystemMessage {
-    /// The message's text.
+    /// The message's text. At least one part.
     #[serde(
         serialize_with = "serialize_model_system_message_parts",
         deserialize_with = "deserialize_model_system_message_parts"
@@ -7948,7 +7948,7 @@ where
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelUserMessage {
-    /// The message's parts.
+    /// The message's parts. At least one part.
     pub parts: Vec<ModelUserPart>,
 }
 
@@ -7964,7 +7964,7 @@ pub struct ModelUserMessage {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelAssistantMessage {
-    /// The message's parts.
+    /// The message's parts. At least one part.
     pub parts: Vec<ModelAssistantPart>,
     /// The {@link ModelResponseCompletedLifecycleState.continuation | continuation}
     /// of the response these parts came from, if any. Opaque to clients.

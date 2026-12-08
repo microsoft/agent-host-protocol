@@ -6065,7 +6065,7 @@ type SearchState struct {
 // Stability: 1.0 - Early development.
 type ModelSystemMessage struct {
 	Role ModelMessageRole `json:"role"`
-	// The message's text.
+	// The message's text. At least one part.
 	Parts []ModelTextPart `json:"parts"`
 }
 
@@ -6077,7 +6077,7 @@ type ModelSystemMessage struct {
 // Stability: 1.0 - Early development.
 type ModelUserMessage struct {
 	Role ModelMessageRole `json:"role"`
-	// The message's parts.
+	// The message's parts. At least one part.
 	Parts []ModelUserPart `json:"parts"`
 }
 
@@ -6092,7 +6092,7 @@ type ModelUserMessage struct {
 // Stability: 1.0 - Early development.
 type ModelAssistantMessage struct {
 	Role ModelMessageRole `json:"role"`
-	// The message's parts.
+	// The message's parts. At least one part.
 	Parts []ModelAssistantPart `json:"parts"`
 	// The {@link ModelResponseCompletedLifecycleState.continuation | continuation}
 	// of the response these parts came from, if any. Opaque to clients.

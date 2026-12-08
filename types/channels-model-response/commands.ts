@@ -136,7 +136,10 @@ export interface CreateModelResponseParams extends BaseParams {
   provider: string;
   /** A model from the agent's `models`, and values for its `configSchema`. */
   model: ModelSelection;
-  /** The conversation, oldest first. */
+  /**
+   * The conversation, oldest first. It has at least one user message, and its
+   * last message is a user message. Every message has at least one part.
+   */
   messages: ModelMessage[];
   /** Tools the model may call. */
   tools?: ToolDefinition[];

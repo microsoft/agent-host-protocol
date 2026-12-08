@@ -2200,7 +2200,8 @@ public struct CreateModelResponseParams: Codable, Sendable, Equatable {
     public var provider: String
     /// A model from the agent's `models`, and values for its `configSchema`.
     public var model: ModelSelection
-    /// The conversation, oldest first.
+    /// The conversation, oldest first. It has at least one user message, and its
+    /// last message is a user message. Every message has at least one part.
     public var messages: [ModelMessage]
     /// Tools the model may call.
     public var tools: [ToolDefinition]?

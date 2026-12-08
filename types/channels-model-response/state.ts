@@ -46,7 +46,7 @@ export const enum ModelMessageRole {
  */
 export interface ModelSystemMessage {
   role: ModelMessageRole.System;
-  /** The message's text. */
+  /** The message's text. At least one part. */
   parts: ModelTextPart[];
 }
 
@@ -61,7 +61,7 @@ export interface ModelSystemMessage {
  */
 export interface ModelUserMessage {
   role: ModelMessageRole.User;
-  /** The message's parts. */
+  /** The message's parts. At least one part. */
   parts: ModelUserPart[];
 }
 
@@ -79,7 +79,7 @@ export interface ModelUserMessage {
  */
 export interface ModelAssistantMessage {
   role: ModelMessageRole.Assistant;
-  /** The message's parts. */
+  /** The message's parts. At least one part. */
   parts: ModelAssistantPart[];
   /**
    * The {@link ModelResponseCompletedLifecycleState.continuation | continuation}

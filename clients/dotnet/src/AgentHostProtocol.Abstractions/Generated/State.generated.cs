@@ -8876,7 +8876,7 @@ public sealed record ModelSystemMessage
 {
     public ModelMessageRole Role { get; init; } = ModelMessageRole.System;
 
-    /// <summary>The message's text.</summary>
+    /// <summary>The message's text. At least one part.</summary>
     public required List<ModelTextPart> Parts { get; init; }
 }
 
@@ -8890,7 +8890,7 @@ public sealed record ModelUserMessage
 {
     public ModelMessageRole Role { get; init; } = ModelMessageRole.User;
 
-    /// <summary>The message's parts.</summary>
+    /// <summary>The message's parts. At least one part.</summary>
     public required List<ModelUserPart> Parts { get; init; }
 }
 
@@ -8907,7 +8907,7 @@ public sealed record ModelAssistantMessage
 {
     public ModelMessageRole Role { get; init; } = ModelMessageRole.Assistant;
 
-    /// <summary>The message's parts.</summary>
+    /// <summary>The message's parts. At least one part.</summary>
     public required List<ModelAssistantPart> Parts { get; init; }
 
     /// <summary>The {@link ModelResponseCompletedLifecycleState.continuation | continuation}

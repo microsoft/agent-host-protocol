@@ -1806,7 +1806,8 @@ data class CreateModelResponseParams(
      */
     val model: ModelSelection,
     /**
-     * The conversation, oldest first.
+     * The conversation, oldest first. It has at least one user message, and its
+     * last message is a user message. Every message has at least one part.
      */
     val messages: List<ModelMessage>,
     /**

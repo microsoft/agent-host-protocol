@@ -2164,7 +2164,8 @@ public sealed record CreateModelResponseParams
     /// <summary>A model from the agent's `models`, and values for its `configSchema`.</summary>
     public required ModelSelection Model { get; init; }
 
-    /// <summary>The conversation, oldest first.</summary>
+    /// <summary>The conversation, oldest first. It has at least one user message, and its
+    /// last message is a user message. Every message has at least one part.</summary>
     public required List<ModelMessage> Messages { get; init; }
 
     /// <summary>Tools the model may call.</summary>

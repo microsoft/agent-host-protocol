@@ -1480,7 +1480,8 @@ type CreateModelResponseParams struct {
 	Provider string `json:"provider"`
 	// A model from the agent's `models`, and values for its `configSchema`.
 	Model ModelSelection `json:"model"`
-	// The conversation, oldest first.
+	// The conversation, oldest first. It has at least one user message, and its
+	// last message is a user message. Every message has at least one part.
 	Messages []ModelMessage `json:"messages"`
 	// Tools the model may call.
 	Tools []ToolDefinition `json:"tools,omitempty"`

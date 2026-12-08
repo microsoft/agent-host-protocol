@@ -7016,7 +7016,7 @@
           "items": {
             "$ref": "#/$defs/ModelTextPart"
           },
-          "description": "The message's text."
+          "description": "The message's text. At least one part."
         }
       },
       "required": [
@@ -7036,7 +7036,7 @@
           "items": {
             "$ref": "#/$defs/ModelUserPart"
           },
-          "description": "The message's parts."
+          "description": "The message's parts. At least one part."
         }
       },
       "required": [
@@ -7056,7 +7056,7 @@
           "items": {
             "$ref": "#/$defs/ModelAssistantPart"
           },
-          "description": "The message's parts."
+          "description": "The message's parts. At least one part."
         },
         "continuation": {
           "type": "string",
@@ -9463,7 +9463,7 @@
           "items": {
             "$ref": "#/$defs/ModelMessage"
           },
-          "description": "The conversation, oldest first."
+          "description": "The conversation, oldest first. It has at least one user message, and its\nlast message is a user message. Every message has at least one part."
         },
         "tools": {
           "type": "array",

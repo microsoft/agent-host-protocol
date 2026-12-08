@@ -10138,7 +10138,7 @@ public struct SearchState: Codable, Sendable, Equatable {
 /// Stability: 1.0 - Early development.
 public struct ModelSystemMessage: Codable, Sendable, Equatable {
     public var role: ModelMessageRole
-    /// The message's text.
+    /// The message's text. At least one part.
     public var parts: [ModelTextPart]
 
     public init(
@@ -10158,7 +10158,7 @@ public struct ModelSystemMessage: Codable, Sendable, Equatable {
 /// Stability: 1.0 - Early development.
 public struct ModelUserMessage: Codable, Sendable, Equatable {
     public var role: ModelMessageRole
-    /// The message's parts.
+    /// The message's parts. At least one part.
     public var parts: [ModelUserPart]
 
     public init(
@@ -10181,7 +10181,7 @@ public struct ModelUserMessage: Codable, Sendable, Equatable {
 /// Stability: 1.0 - Early development.
 public struct ModelAssistantMessage: Codable, Sendable, Equatable {
     public var role: ModelMessageRole
-    /// The message's parts.
+    /// The message's parts. At least one part.
     public var parts: [ModelAssistantPart]
     /// The {@link ModelResponseCompletedLifecycleState.continuation | continuation}
     /// of the response these parts came from, if any. Opaque to clients.

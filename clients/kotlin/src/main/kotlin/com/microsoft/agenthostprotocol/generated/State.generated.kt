@@ -8019,7 +8019,7 @@ data class SearchState(
 data class ModelSystemMessage(
     val role: ModelMessageRole,
     /**
-     * The message's text.
+     * The message's text. At least one part.
      */
     val parts: List<ModelTextPart>
 )
@@ -8036,7 +8036,7 @@ data class ModelSystemMessage(
 data class ModelUserMessage(
     val role: ModelMessageRole,
     /**
-     * The message's parts.
+     * The message's parts. At least one part.
      */
     val parts: List<ModelUserPart>
 )
@@ -8056,7 +8056,7 @@ data class ModelUserMessage(
 data class ModelAssistantMessage(
     val role: ModelMessageRole,
     /**
-     * The message's parts.
+     * The message's parts. At least one part.
      */
     val parts: List<ModelAssistantPart>,
     /**
