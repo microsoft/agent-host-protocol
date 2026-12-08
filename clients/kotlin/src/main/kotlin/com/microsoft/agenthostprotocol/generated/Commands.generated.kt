@@ -573,7 +573,15 @@ data class InitializeResult(
      *
      * Stability: 1.0 - Early development.
      */
-    val multipleChatProviders: MultipleChatProvidersCapability? = null
+    val multipleChatProviders: MultipleChatProvidersCapability? = null,
+    /**
+     * Present when the host supports
+     * {@link SessionLifecycle.Draft | draft sessions} through
+     * {@link CreateSessionParams.draft}.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val draftSessions: DraftSessionsCapability? = null
 )
 
 @Serializable
@@ -602,7 +610,16 @@ data class ClientCapabilities(
      *
      * Stability: 1.0 - Early development.
      */
-    val deferredTurns: DeferredTurnsCapability? = null
+    val deferredTurns: DeferredTurnsCapability? = null,
+    /**
+     * Client understands {@link SessionLifecycle.Draft | draft sessions}.
+     *
+     * Hosts MUST NOT list or announce draft sessions to clients that omit this
+     * capability; such clients first see a draft when it is submitted.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val draftSessions: Map<String, JsonElement>? = null
 )
 
 /**
@@ -709,6 +726,14 @@ class AutomationOneTimeCapability
  */
 @Serializable
 class MultipleChatProvidersCapability
+
+/**
+ * Presence capability for {@link InitializeResult.draftSessions}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class DraftSessionsCapability
 
 @Serializable
 data class Implementation(
@@ -997,6 +1022,19 @@ data class CreateSessionParams(
      * Keys and values correspond to the schema returned by the server.
      */
     val config: Map<String, JsonElement>? = null,
+    /**
+     * Create the session as a {@link SessionLifecycle.Draft | draft}.
+     *
+     * The host resolves the session's config schema and defaults from
+     * `provider`, `workingDirectories`, and `config`, and sets up the default
+     * chat, but MUST NOT prepare anything with side effects (clones, worktrees,
+     * branches, writes to working directories) until the draft is submitted.
+     * Clients MUST NOT set this unless the host advertises
+     * {@link InitializeResult.draftSessions}.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val draft: Boolean? = null,
     /**
      * Eagerly claim an active client role for the new session.
      *
@@ -2055,7 +2093,10 @@ data class SessionConfigPropertySchema(
      */
     val enumDynamic: Boolean? = null,
     /**
-     * When `true`, the user may change this property after session creation
+     * When `true`, the user may change this property after the session is
+     * created. While a session is a {@link SessionLifecycle.Draft | draft},
+     * every property may change regardless of this flag; it applies once the
+     * draft is submitted.
      */
     val sessionMutable: Boolean? = null,
     /**
@@ -2094,15 +2135,16 @@ data class SessionConfigCompletionsParams(
     @SerialName("_meta")
     val meta: Map<String, JsonElement>? = null,
     /**
-     * Agent provider ID
+     * Agent provider ID. Ignored when `channel` is a session URI.
      */
     val provider: String? = null,
     /**
-     * Working directory for the session
+     * Working directory for the session. Ignored when `channel` is a session URI.
      */
     val workingDirectory: String? = null,
     /**
-     * Current user-filled configuration values (provides context for the query)
+     * Current user-filled configuration values (provides context for the
+     * query). Ignored when `channel` is a session URI.
      */
     val config: Map<String, JsonElement>? = null,
     /**

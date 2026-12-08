@@ -1,0 +1,26 @@
+{
+  "description": "session/providerChanged sets the agent provider of a draft",
+  "reducer": "session",
+  "initial": {
+    "provider": "copilot",
+    "title": "Test",
+    "activeClients": [],
+    "chats": [],
+    "status": 129,
+    "lifecycle": "draft"
+  },
+  "actions": [
+    {
+      "type": "session/providerChanged",
+      "provider": "claude"
+    }
+  ],
+  "expected": {
+    "provider": "claude",
+    "title": "Test",
+    "activeClients": [],
+    "chats": [],
+    "status": 129,
+    "lifecycle": "draft"
+  }
+}

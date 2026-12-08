@@ -262,6 +262,9 @@ internal static class GeneratedActionMetadata
             case SessionConfigChangedAction value:
                 actionType = value.Type;
                 return true;
+            case SessionConfigSchemaChangedAction value:
+                actionType = value.Type;
+                return true;
             case SessionCreationFailedAction value:
                 actionType = value.Type;
                 return true;
@@ -281,6 +284,9 @@ internal static class GeneratedActionMetadata
                 actionType = value.Type;
                 return true;
             case SessionDeltaAction value:
+                actionType = value.Type;
+                return true;
+            case SessionDraftSubmittedAction value:
                 actionType = value.Type;
                 return true;
             case SessionErrorAction value:
@@ -317,6 +323,9 @@ internal static class GeneratedActionMetadata
                 actionType = value.Type;
                 return true;
             case SessionPendingMessageSetAction value:
+                actionType = value.Type;
+                return true;
+            case SessionProviderChangedAction value:
                 actionType = value.Type;
                 return true;
             case SessionQueuedMessagesReorderedAction value:

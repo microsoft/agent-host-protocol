@@ -996,11 +996,10 @@
       "properties": {
         "provider": {
           "type": "string",
-          "description": "Agent provider ID"
+          "description": "Agent provider ID. Changes only while the session is a\n{@link SessionLifecycle.Draft | draft}, with `session/providerChanged`."
         },
         "title": {
-          "type": "string",
-          "description": "Session title"
+          "type": "string"
         },
         "status": {
           "$ref": "#/$defs/SessionStatus",
@@ -1042,11 +1041,10 @@
       "properties": {
         "provider": {
           "type": "string",
-          "description": "Agent provider ID"
+          "description": "Agent provider ID. Changes only while the session is a\n{@link SessionLifecycle.Draft | draft}, with `session/providerChanged`."
         },
         "title": {
-          "type": "string",
-          "description": "Session title"
+          "type": "string"
         },
         "status": {
           "$ref": "#/$defs/SessionStatus",
@@ -1350,11 +1348,10 @@
       "properties": {
         "provider": {
           "type": "string",
-          "description": "Agent provider ID"
+          "description": "Agent provider ID. Changes only while the session is a\n{@link SessionLifecycle.Draft | draft}, with `session/providerChanged`."
         },
         "title": {
-          "type": "string",
-          "description": "Session title"
+          "type": "string"
         },
         "status": {
           "$ref": "#/$defs/SessionStatus",
@@ -1583,7 +1580,7 @@
         },
         "sessionMutable": {
           "type": "boolean",
-          "description": "When `true`, the user may change this property after session creation"
+          "description": "When `true`, the user may change this property after the session is\ncreated. While a session is a {@link SessionLifecycle.Draft | draft},\nevery property may change regardless of this flag; it applies once the\ndraft is submitted."
         },
         "chatMutable": {
           "type": "boolean",
@@ -2771,7 +2768,7 @@
         },
         "provider": {
           "type": "string",
-          "description": "Agent provider ID backing this chat. Absent means the session's\n{@link SessionMetadata.provider | agent provider}; hosts set it when it\ndiffers. The chat's agent provider never changes, but `provider` is\nreported relative to its session, so `chat/moved` may set or clear it.\n`session/chatUpdated` does not carry it. Forks and side chats use the\nsource chat's agent provider.\n\nStability: 1.0 - Early development."
+          "description": "Agent provider ID backing this chat. Absent means the session's\n{@link SessionMetadata.provider | agent provider}; hosts set it when it\ndiffers. The chat's agent provider never changes, but `provider` is\nreported relative to its session, so `chat/moved` may set or clear it.\n`session/chatUpdated` does not carry it. Forks and side chats use the\nsource chat's agent provider. The default chat of a\n{@link SessionLifecycle.Draft | draft} leaves it unset, so it follows the\nsession when `session/providerChanged` changes the draft's provider.\n\nStability: 1.0 - Early development."
         },
         "workingDirectories": {
           "type": "array",
@@ -7601,16 +7598,17 @@
       "type": "integer",
       "minimum": 0,
       "maximum": 4294967295,
-      "description": "Bitset of summary-level session status flags.\n\nUse bitwise checks instead of equality for non-terminal activity. For example,\n`status & SessionStatus.InProgress` matches both ordinary in-progress turns\nand turns that are paused waiting for input.\n\nKnown flags:\n\n- `Idle` (1): Session is idle — no turn is active.\n- `Error` (2): Session ended with an error.\n- `InProgress` (8): A turn is actively streaming.\n- `InputNeeded` (24): A turn is in progress but blocked waiting for user input or tool confirmation.\n- `IsRead` (32): The client has viewed this session since its last modification.\n- `IsArchived` (64): The session has been archived by the client."
+      "description": "Bitset of summary-level session status flags.\n\nUse bitwise checks instead of equality for non-terminal activity. For example,\n`status & SessionStatus.InProgress` matches both ordinary in-progress turns\nand turns that are paused waiting for input.\n\nKnown flags:\n\n- `Idle` (1): Session is idle — no turn is active.\n- `Error` (2): Session ended with an error.\n- `InProgress` (8): A turn is actively streaming.\n- `InputNeeded` (24): A turn is in progress but blocked waiting for user input or tool confirmation.\n- `IsRead` (32): The client has viewed this session since its last modification.\n- `IsArchived` (64): The session has been archived by the client.\n- `IsDraft` (128): The session is a draft that has not been submitted. Set exactly while\n{@link SessionState.lifecycle} is {@link SessionLifecycle.Draft}, so that\ncatalogue consumers can tell drafts apart without subscribing.\n\nStability: 1.0 - Early development."
     },
     "SessionLifecycle": {
       "enum": [
+        "draft",
         "creating",
         "ready",
         "failed"
       ],
       "type": "string",
-      "description": "Session initialization state."
+      "description": "Session initialization state.\n\nA session created with {@link CreateSessionParams.draft} starts in `draft`,\nmoves to `creating` when it is submitted, and then to `ready` or `failed`.\nA submission whose preparation fails may instead return it to `draft`.\nOther sessions start in `creating`."
     },
     "ChatInteractivity": {
       "enum": [

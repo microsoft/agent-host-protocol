@@ -292,6 +292,12 @@ type InitializeResult struct {
 	//
 	// Stability: 1.0 - Early development.
 	MultipleChatProviders *MultipleChatProvidersCapability `json:"multipleChatProviders,omitempty"`
+	// Present when the host supports
+	// {@link SessionLifecycle.Draft | draft sessions} through
+	// {@link CreateSessionParams.draft}.
+	//
+	// Stability: 1.0 - Early development.
+	DraftSessions *DraftSessionsCapability `json:"draftSessions,omitempty"`
 }
 
 // Optional capabilities a client declares during `initialize`.
@@ -321,6 +327,13 @@ type ClientCapabilities struct {
 	//
 	// Stability: 1.0 - Early development.
 	DeferredTurns *DeferredTurnsCapability `json:"deferredTurns,omitempty"`
+	// Client understands {@link SessionLifecycle.Draft | draft sessions}.
+	//
+	// Hosts MUST NOT list or announce draft sessions to clients that omit this
+	// capability; such clients first see a draft when it is submitted.
+	//
+	// Stability: 1.0 - Early development.
+	DraftSessions *map[string]json.RawMessage `json:"draftSessions,omitempty"`
 }
 
 // Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
@@ -440,6 +453,12 @@ type AutomationOneTimeCapability struct {
 //
 // Stability: 1.0 - Early development.
 type MultipleChatProvidersCapability struct {
+}
+
+// Presence capability for {@link InitializeResult.draftSessions}.
+//
+// Stability: 1.0 - Early development.
+type DraftSessionsCapability struct {
 }
 
 // Identifies a protocol implementation — the software (and build) on one end
@@ -682,6 +701,17 @@ type CreateSessionParams struct {
 	// Agent-specific configuration values collected via `resolveSessionConfig`.
 	// Keys and values correspond to the schema returned by the server.
 	Config map[string]json.RawMessage `json:"config,omitempty"`
+	// Create the session as a {@link SessionLifecycle.Draft | draft}.
+	//
+	// The host resolves the session's config schema and defaults from
+	// `provider`, `workingDirectories`, and `config`, and sets up the default
+	// chat, but MUST NOT prepare anything with side effects (clones, worktrees,
+	// branches, writes to working directories) until the draft is submitted.
+	// Clients MUST NOT set this unless the host advertises
+	// {@link InitializeResult.draftSessions}.
+	//
+	// Stability: 1.0 - Early development.
+	Draft *bool `json:"draft,omitempty"`
 	// Eagerly claim an active client role for the new session.
 	//
 	// When provided, the server initializes the session with this client as an
@@ -1613,6 +1643,11 @@ type DisposeTerminalParams struct {
 // returns a property schema describing what additional metadata is needed,
 // contextual to the current selections.
 //
+// When the host advertises {@link InitializeResult.draftSessions}, clients
+// SHOULD instead create a {@link SessionLifecycle.Draft | draft session} and
+// edit it: the host keeps the draft's {@link SessionState.config} resolved and
+// publishes schema changes with `session/configSchemaChanged`.
+//
 // The client calls this command whenever the user changes a significant input
 // (e.g. picks a working directory, toggles a property). Each response returns
 // the full current property set (not a delta). The returned `values` contain
@@ -1650,11 +1685,12 @@ type SessionConfigCompletionsParams struct {
 	// Optional JSON-serializable metadata associated with this request.
 	// Receivers MUST ignore keys they do not understand.
 	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
-	// Agent provider ID
+	// Agent provider ID. Ignored when `channel` is a session URI.
 	Provider *string `json:"provider,omitempty"`
-	// Working directory for the session
+	// Working directory for the session. Ignored when `channel` is a session URI.
 	WorkingDirectory *URI `json:"workingDirectory,omitempty"`
-	// Current user-filled configuration values (provides context for the query)
+	// Current user-filled configuration values (provides context for the
+	// query). Ignored when `channel` is a session URI.
 	Config map[string]json.RawMessage `json:"config,omitempty"`
 	// Property id from the schema to query values for
 	Property string `json:"property"`

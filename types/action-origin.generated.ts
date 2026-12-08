@@ -12,6 +12,8 @@ import type {
   RootModelSourceRemovedAction,
   SessionReadyAction,
   SessionCreationFailedAction,
+  SessionDraftSubmittedAction,
+  SessionProviderChangedAction,
   SessionChatAddedAction,
   SessionChatRemovedAction,
   SessionChatUpdatedAction,
@@ -39,6 +41,7 @@ import type {
   SessionActivityChangedAction,
   SessionChangesetsChangedAction,
   SessionConfigChangedAction,
+  SessionConfigSchemaChangedAction,
   SessionMetaChangedAction,
   ChatTurnStartedAction,
   ChatDeltaAction,
@@ -154,6 +157,8 @@ export type ServerRootAction =
 export type SessionAction =
   | SessionReadyAction
   | SessionCreationFailedAction
+  | SessionDraftSubmittedAction
+  | SessionProviderChangedAction
   | SessionChatAddedAction
   | SessionChatRemovedAction
   | SessionChatUpdatedAction
@@ -181,11 +186,13 @@ export type SessionAction =
   | SessionActivityChangedAction
   | SessionChangesetsChangedAction
   | SessionConfigChangedAction
+  | SessionConfigSchemaChangedAction
   | SessionMetaChangedAction
 ;
 
 /** Union of session actions that clients may dispatch. */
 export type ClientSessionAction =
+  | SessionProviderChangedAction
   | SessionTitleChangedAction
   | SessionActiveClientSetAction
   | SessionActiveClientRemovedAction
@@ -205,6 +212,7 @@ export type ClientSessionAction =
 export type ServerSessionAction =
   | SessionReadyAction
   | SessionCreationFailedAction
+  | SessionDraftSubmittedAction
   | SessionChatAddedAction
   | SessionChatRemovedAction
   | SessionChatUpdatedAction
@@ -219,6 +227,7 @@ export type ServerSessionAction =
   | SessionMcpServerStateChangedAction
   | SessionActivityChangedAction
   | SessionChangesetsChangedAction
+  | SessionConfigSchemaChangedAction
   | SessionMetaChangedAction
 ;
 
@@ -505,6 +514,8 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.RootModelSourceRemoved]: true,
   [ActionType.SessionReady]: false,
   [ActionType.SessionCreationFailed]: false,
+  [ActionType.SessionDraftSubmitted]: false,
+  [ActionType.SessionProviderChanged]: true,
   [ActionType.SessionChatAdded]: false,
   [ActionType.SessionChatRemoved]: false,
   [ActionType.SessionChatUpdated]: false,
@@ -532,6 +543,7 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.SessionActivityChanged]: false,
   [ActionType.SessionChangesetsChanged]: false,
   [ActionType.SessionConfigChanged]: true,
+  [ActionType.SessionConfigSchemaChanged]: false,
   [ActionType.SessionMetaChanged]: false,
   [ActionType.ChatTurnStarted]: true,
   [ActionType.ChatDelta]: false,

@@ -264,7 +264,9 @@ public sealed record SessionSummaryChangedParams
     /// <summary>Mutable summary fields that changed; omitted fields are unchanged.
     ///
     /// Identity fields (`resource`, `provider`, `createdAt`) never change and
-    /// MUST be omitted by senders; receivers SHOULD ignore them if present.
+    /// MUST be omitted by senders; receivers SHOULD ignore them if present. The
+    /// exception is a {@link SessionLifecycle.Draft | draft}'s `provider`, which
+    /// changes with `session/providerChanged` and is sent here when it does.
     /// When `chats` is present, it replaces the complete compact chat catalog.</summary>
     public required PartialSessionSummary Changes { get; init; }
 }
@@ -410,11 +412,11 @@ public sealed record OtlpExportMetricsParams
 /// <summary>Partial equivalent of SessionSummary — every field is optional for delta updates.</summary>
 public sealed record PartialSessionSummary
 {
-    /// <summary>Agent provider ID</summary>
+    /// <summary>Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Provider { get; init; }
 
-    /// <summary>Session title</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Title { get; init; }
 

@@ -51,7 +51,12 @@ public enum PendingMessageKind
     Queued,
 }
 
-/// <summary>Session initialization state.</summary>
+/// <summary>Session initialization state.
+///
+/// A session created with {@link CreateSessionParams.draft} starts in `draft`,
+/// moves to `creating` when it is submitted, and then to `ready` or `failed`.
+/// A submission whose preparation fails may instead return it to `draft`.
+/// Other sessions start in `creating`.</summary>
 [JsonConverter(typeof(SessionLifecycleConverter))]
 public readonly struct SessionLifecycle : IEquatable<SessionLifecycle>
 {
@@ -66,6 +71,12 @@ public readonly struct SessionLifecycle : IEquatable<SessionLifecycle>
 
     /// <summary>The raw wire value.</summary>
     public string Value => _value ?? string.Empty;
+
+    /// <summary>The session has been described but not submitted. The host has not
+    /// prepared any working directories, worktrees, or repositories for it, and
+    /// its inputs remain editable. See
+    /// {@link /specification/session-channel#draft-sessions | Draft sessions}.</summary>
+    public static readonly SessionLifecycle Draft = new SessionLifecycle("draft");
 
     public static readonly SessionLifecycle Creating = new SessionLifecycle("creating");
 
@@ -124,6 +135,10 @@ public enum SessionStatus : uint
     IsRead = 32,
     /// <summary>The session has been archived by the client.</summary>
     IsArchived = 64,
+    /// <summary>The session is a draft that has not been submitted. Set exactly while
+    /// {@link SessionState.lifecycle} is {@link SessionLifecycle.Draft}, so that
+    /// catalogue consumers can tell drafts apart without subscribing.</summary>
+    IsDraft = 128,
 }
 
 /// <summary>Discriminant describing the durable provenance of a session.</summary>
@@ -3204,7 +3219,9 @@ public sealed class ChatState
     /// differs. The chat's agent provider never changes, but `provider` is
     /// reported relative to its session, so `chat/moved` may set or clear it.
     /// `session/chatUpdated` does not carry it. Forks and side chats use the
-    /// source chat's agent provider.
+    /// source chat's agent provider. The default chat of a
+    /// {@link SessionLifecycle.Draft | draft} leaves it unset, so it follows the
+    /// session when `session/providerChanged` changes the draft's provider.
     ///
     /// Stability: 1.0 - Early development.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -3645,10 +3662,10 @@ public sealed record ChatInputSkipped
 /// `root/sessionSummaryChanged`.</summary>
 public sealed class SessionState
 {
-    /// <summary>Agent provider ID</summary>
+    /// <summary>Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.</summary>
     public required string Provider { get; set; }
 
-    /// <summary>Session title</summary>
     public required string Title { get; set; }
 
     /// <summary>Current session status</summary>
@@ -3984,10 +4001,10 @@ public sealed record SessionToolAuthenticationRequest
 /// carries multiple chats.</summary>
 public sealed class SessionSummary
 {
-    /// <summary>Agent provider ID</summary>
+    /// <summary>Agent provider ID. Changes only while the session is a
+    /// {@link SessionLifecycle.Draft | draft}, with `session/providerChanged`.</summary>
     public required string Provider { get; set; }
 
-    /// <summary>Session title</summary>
     public required string Title { get; set; }
 
     /// <summary>Current session status</summary>
@@ -4202,7 +4219,10 @@ public sealed record SessionConfigPropertySchema
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? EnumDynamic { get; init; }
 
-    /// <summary>When `true`, the user may change this property after session creation</summary>
+    /// <summary>When `true`, the user may change this property after the session is
+    /// created. While a session is a {@link SessionLifecycle.Draft | draft},
+    /// every property may change regardless of this flag; it applies once the
+    /// draft is submitted.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? SessionMutable { get; init; }
 
