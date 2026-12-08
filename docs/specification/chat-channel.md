@@ -10,10 +10,12 @@ A chat channel carries the full state of a single conversation thread: turns, st
 ahp-chat:/<uuid>
 ```
 
-The path is a server-unique identifier allocated by the server when the chat is
-created. Clients MUST treat the full URI as opaque. A host MAY encode owning
-session identity in the path for routing or storage, but ownership is
-authoritatively expressed by the session's
+The path is a server-unique identifier (typically a UUID), chosen by the client
+for [`createChat`](/reference/chat#createchat) requests or allocated by the
+server for server-initiated chats (such as a session's default chat or a
+tool-spawned chat). Clients MUST treat existing chat URIs as opaque. A host MAY
+encode owning session identity in server-allocated paths for routing or storage,
+but ownership is authoritatively expressed by the session's
 [`chats`](/reference/session#sessionstate) catalog and creation provenance by
 each chat's [`origin`](/reference/chat#chatorigin).
 
@@ -184,15 +186,16 @@ chat's agent provider.
 
 ```
 1. Client subscribes to the owning session URI (ahp-session:/<sid>)
-2. Client (or the server, via a tool call, fork, or side chat) creates a chat with createChat
-3. Server allocates a chat URI (ahp-chat:/<cid>) and mutates the session's chats catalog
+2. Client picks a chat URI (e.g. ahp-chat:/<new-uuid>) and calls createChat(channel, chat, ...)
+   (for server-initiated chats, such as a default chat or tool-spawned chat, the server allocates the URI)
+3. Server creates the chat at that URI and mutates the session's chats catalog (session/chatAdded)
 4. Client subscribes to the chat URI to receive its ChatState snapshot
 5. Server streams chat actions over the chat channel until the chat (or its session) is disposed
 ```
 
 ### Creation
 
-[`createChat`](/reference/chat#createchat) is a JSON-RPC request. Callers identify the owning session via the request's `channel` parameter (`ahp-session:/<sid>`) and MAY supply:
+[`createChat`](/reference/chat#createchat) is a JSON-RPC request returning `null`. Callers identify the owning session via the request's `channel` parameter (`ahp-session:/<sid>`), supply a client-chosen `chat` URI (`ahp-chat:/<uuid>`), and MAY supply:
 
 - a `title` containing the client-selected initial display title for the target chat,
 - a `provider` selecting the chat's agent provider (see [Chat providers](#chat-providers)),
@@ -203,7 +206,7 @@ chat's agent provider.
   `selection: { text, responsePartId? }`, an immutable selected-text snapshot
   captured when the host accepts `createChat`.
 
-The server allocates the chat URI and adds the chat to the session's catalog (`session/chatAdded` on the session channel) before returning.
+The server creates the chat at the supplied `chat` URI and adds it to the session's catalog (`session/chatAdded` on the session channel) before returning. (For server-initiated chats — such as a session's default chat or a tool-spawned chat — the server allocates the chat URI itself.)
 
 Clients MUST gate source-based creation using the selected
 [`AgentInfo.capabilities.multipleChats`](/reference/root#multiplechatscapability):
