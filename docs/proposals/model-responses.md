@@ -92,6 +92,19 @@ Everything here is additive and optional. It adds one per-model capability, one 
 ```ts
 // types/channels-root/state.ts
 
+export interface AgentInfo {
+  // …existing…
+  /**
+   * The model, and options, this agent recommends for small, fast utility
+   * requests, such as titles and summaries. It names a model in `models` that
+   * has `modelResponses`. Advice only: a client still names a model in each
+   * call, and the host never substitutes one.
+   *
+   * @stability 1.0
+   */
+  utilityModel?: ModelSelection;
+}
+
 export interface SessionModelInfo {
   // …existing…
   /**
@@ -130,6 +143,8 @@ Support is on the model rather than in `AgentCapabilities`, because every call n
 Accepting tools doesn't mean a host can force the model to call one, so `toolMode: required` has its own rule: a host that can't enforce it rejects it ([§4.6](#_4-6-host-rules)). Streaming has no flag: a host SHOULD stream output as the model produces it, and MAY add each part whole when it can't, which every caller can handle.
 
 A host may offer a model that's meant for model responses, such as a small model for utility requests, without it appearing in every model picker. It marks the model `isHidden`, which only affects pickers: the model is still listed in `AgentInfo.models`, and a client may name it for a turn as well as for a model response. `isHidden` applies to any model, not only ones with `modelResponses`.
+
+An agent recommends a model for utility requests in `AgentInfo.utilityModel`, so a client doesn't have to guess from model IDs which model is small and fast. It's a `ModelSelection`, so it can carry `config` too, for example to turn thinking off. It names a model in `models` that has `modelResponses`, hidden or not, and an agent has at most one. It's advice: the client copies it into `createModelResponse` or picks another model, and the host runs whichever model the call names.
 
 ### 4.2 Messages and parts
 
@@ -248,6 +263,7 @@ User and system parts have no chat counterpart, because a chat turn starts from 
 Rules:
 
 - **System messages first.** System messages come before every other message. A host whose model takes one system prompt joins them in order.
+- **Conversation shape.** Every message has at least one part. The conversation has at least one user message, and its last message is a user message, so every call asks the model for a new assistant message. A host rejects anything else with `InvalidParams`. A response can complete with no parts, for example when a content filter stops it at once; a client leaves such a response out of later history.
 - **Tool calls are answered.** `toolCallId`s are unique within a call. Every tool call part in an assistant message is answered by exactly one `toolResult` with the same `toolCallId`, in the message that immediately follows, which is a user message. That message lists its `toolResult` parts before any other parts. A `toolResult` answers only a call from the assistant message just before it.
 - **Tools.** `toolMode` `required` needs at least one tool. A host passes each tool's `inputSchema` to the model as given. Generated clients carry it as raw JSON, so keywords beyond `properties` and `required` survive.
 - **Images.** `data` parts, and `embeddedResource` tool result content, carry images, and need a model whose `supportsVision` is `true`. A host MAY reject a content type it can't pass to the model with `InvalidParams`. The catalog doesn't list image types, so a client learns that one isn't supported from the rejection.
@@ -282,7 +298,7 @@ export interface CreateModelResponseParams extends BaseParams {
   provider: string;
   /** A model from the agent's `models`, and values for its `configSchema`. */
   model: ModelSelection;
-  /** The conversation, oldest first. */
+  /** The conversation, oldest first. It ends with a user message ([§4.2](#_4-2-messages-and-parts)). */
   messages: ModelMessage[];
   /** Tools the model may call. */
   tools?: ToolDefinition[];
@@ -485,6 +501,7 @@ What a follow-up implementation would touch:
 | --- | --- | --- |
 | `SessionModelInfo.modelResponses`, `ModelResponsesCapability` | `channels-root/state.ts` | added (presence-only capability) |
 | `SessionModelInfo.isHidden` | `channels-root/state.ts` | added; clients leave the model out of model pickers |
+| `AgentInfo.utilityModel` | `channels-root/state.ts` | added; the agent's recommended model and options for utility requests |
 | `ModelMessage` and its three variants, `ModelMessageRole`, `ModelInputPartKind`, `ModelTextPart`, `ModelDataPart`, `ModelToolResultPart`, `ModelUserPart`, `ModelToolResultContent` | `channels-model-response/state.ts` | added |
 | `ModelAssistantPart`, `ModelToolCallResponsePart`, `ModelToolCall` | `channels-model-response/state.ts` | added; reuses `MarkdownResponsePart`, `ReasoningResponsePart`, and `ResponsePartKind` from the chat channel |
 | `ModelResponseState`, `ModelResponseLifecycleStatus`, three lifecycle states, `ModelStopReason` | `channels-model-response/state.ts` | added (lifecycle union) |
@@ -545,7 +562,7 @@ sequenceDiagram
 
 How each consumer maps onto a model response. None of this is normative.
 
-**Utility requests.** A system message and a user message, with text parts. The client names a model it considers suitable from the agent's `models`, sets a small `maxOutputTokens` as a hint, and sets `requester` to `{ kind: "client", id: "<feature>" }`. It waits for the lifecycle to complete and unsubscribes at its deadline. Once the client has the root state, a short call costs about one round trip plus the model's time. AHP doesn't promise a time. If the connection drops, the client reports the failure rather than resending the call on its own.
+**Utility requests.** A system message and a user message, with text parts. The client names a model from the agent's `models`, for example the one the agent recommends in `utilityModel`, with its `config`, sets a small `maxOutputTokens` as a hint, and sets `requester` to `{ kind: "client", id: "<feature>" }`. It waits for the lifecycle to complete and unsubscribes at its deadline. Once the client has the root state, a short call costs about one round trip plus the model's time. AHP doesn't promise a time. If the connection drops, the client reports the failure rather than resending the call on its own.
 
 **MCP sampling.** The client is the MCP client for its own MCP servers, so it answers their `sampling/createMessage` with a model response. MCP has deprecated sampling ([§2](#_2-does-this-belong-in-ahp)), so this mapping serves existing servers, and the design doesn't follow MCP's shapes. It covers a subset of MCP sampling, listed below. The client rejects what it can't map, with the error MCP specifies for invalid params.
 
@@ -616,6 +633,7 @@ The editor asks for the user's consent before an extension uses a model, as it d
 - **New channel.** `ahp-model-response:` is a new scheme with a new state. Clients MUST NOT fail on a snapshot state they don't recognize, and only clients that create model responses subscribe to one.
 - **New actions.** The four actions are host-only, and are introduced with model responses. A client creates a model response only on a connection that negotiated that version ([§4.6](#_4-6-host-rules)).
 - **Hidden models.** `SessionModelInfo.isHidden` is an optional field. A client that doesn't know it lists the model in its pickers, as before.
+- **Utility model.** `AgentInfo.utilityModel` is an optional field. A client that doesn't know it picks a model itself, as before.
 - **Stability.** The channel, the command, and the capability start at stability 1.0, Early development.
 
 ---
@@ -630,7 +648,7 @@ The editor asks for the user's consent before an extension uses a model, as it d
 - **A `session` field.** The request could name the session it's for. Neither `vscode.lm` nor MCP sampling has one, so it's left out. A later optional field could let a host that limits a client to particular sessions allow model responses for one of them.
 - **A chat with a flag.** A chat created for utility work would still run the agent, persist, and run tools itself.
 - **A model endpoint on the host.** The host could serve a provider-format HTTP endpoint that clients reach through an `ahp-tcp:` channel. AHP would stay thinner, but every client would need an HTTP stack over a forwarded connection and a provider format, discovery and authorization would live outside AHP, and there'd be no place for the requester.
-- **Letting the host choose the model.** A request without `model` could let the host pick one suited to small calls, or the catalog could mark such models. Either would spare clients a choice, but it adds model routing to AHP. The client always names the model.
+- **Letting the host choose the model.** A request without `model` could let the host pick one suited to small calls. That would spare clients a choice, but it adds model routing to AHP, and the caller wouldn't know which model ran. The client always names the model. An agent can still recommend one in `utilityModel`, which the client copies or ignores.
 - **Provider state in `_meta`.** Signatures could ride in each part's `_meta`, with a rule that clients send parts back unchanged. The naming dictionary keeps `_meta` free of protocol meaning, and adapters such as `vscode.lm` and MCP can't carry per-part metadata anyway. One opaque `continuation` per response is simpler to keep, and the history stays portable without it.
 - **Resuming by `clientId`.** A host could keep a response across a reconnect, for a connection with the same `clientId` and principal. `clientId` isn't verified, and a principal can have several clients, so that wouldn't prove the new connection is the same client.
 - **A text-only first version.** Text messages, a text output, and nothing else would serve utility requests and simple sampling with less protocol. It wouldn't serve tool calls, images, or reasoning, which MCP sampling with tools and `vscode.lm` need, so it would need a second design round for the main consumer.
