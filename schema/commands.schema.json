@@ -5642,7 +5642,7 @@
         "_meta": {
           "type": "object",
           "additionalProperties": {},
-          "description": "Additional provider-specific metadata for this input request.\n\nClients MAY look for well-known keys here to provide enhanced UI, and\nMUST remain able to present and answer the request from its standard\nfields when `_meta` is absent or unrecognized. Answer changes and\ncompletion leave it untouched. Mirrors the MCP `_meta` convention."
+          "description": "Additional provider-specific metadata for this input request."
         }
       },
       "required": [
@@ -11106,7 +11106,7 @@
         "_meta": {
           "type": "object",
           "additionalProperties": {},
-          "description": "Additional provider-specific metadata about this completion, such as how\nthe response was produced. It describes this action only: the reducer\ndoes not record it in state. Mirrors the MCP `_meta` convention."
+          "description": "Additional provider-specific metadata about this completion."
         }
       },
       "required": [

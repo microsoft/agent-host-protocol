@@ -2302,9 +2302,7 @@ public sealed record ChatInputCompletedAction
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, ChatInputAnswer>? Answers { get; init; }
 
-    /// <summary>Additional provider-specific metadata about this completion, such as how
-    /// the response was produced. It describes this action only: the reducer
-    /// does not record it in state. Mirrors the MCP `_meta` convention.</summary>
+    /// <summary>Additional provider-specific metadata about this completion.</summary>
     [JsonPropertyName("_meta")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Meta { get; init; }

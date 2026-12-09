@@ -65,16 +65,6 @@ Each question is a discriminated union by `kind`:
 
 An input request may include `url` instead of, or in addition to, structured questions. Clients can open the URL or present it for review, then complete the request with `chat/inputCompleted`.
 
-## Metadata
-
-`ChatInputRequest._meta` carries provider-specific metadata about the request, such as what raised it or extra context a particular client knows how to present. The host sets it on the `request` it dispatches with `chat/inputRequested`; `chat/inputAnswerChanged` and `chat/inputCompleted` leave it untouched, so it stays on the part in the completed transcript.
-
-Clients MAY inspect well-known keys for enhanced UI, and MUST remain able to present and answer the request from `message`, `url`, and `questions` alone when `_meta` is absent or unrecognized. Hosts MUST NOT require a client to understand `_meta` to complete a request.
-
-`chat/inputCompleted` accepts its own `_meta` describing that completion, for example how the response was produced. It is delivered with the action and is not recorded in state. Hosts MUST handle a completion that omits it.
-
-Keys SHOULD be namespaced, and values MUST NOT contain secrets.
-
 ## Validation
 
 Servers SHOULD reject client-dispatched input actions when:

@@ -659,14 +659,7 @@ export interface ChatInputRequest {
   questions?: ChatInputQuestion[];
   /** Current draft or submitted answers, keyed by question ID */
   answers?: Record<string, ChatInputAnswer>;
-  /**
-   * Additional provider-specific metadata for this input request.
-   *
-   * Clients MAY look for well-known keys here to provide enhanced UI, and
-   * MUST remain able to present and answer the request from its standard
-   * fields when `_meta` is absent or unrecognized. Answer changes and
-   * completion leave it untouched. Mirrors the MCP `_meta` convention.
-   */
+  /** Additional provider-specific metadata for this input request. */
   _meta?: Record<string, unknown>;
 }
 

@@ -1726,9 +1726,7 @@ pub struct ChatInputCompletedAction {
     /// Optional final answer replacement, keyed by question ID
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<std::collections::HashMap<String, ChatInputAnswer>>,
-    /// Additional provider-specific metadata about this completion, such as how
-    /// the response was produced. It describes this action only: the reducer
-    /// does not record it in state. Mirrors the MCP `_meta` convention.
+    /// Additional provider-specific metadata about this completion.
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<JsonObject>,
 }

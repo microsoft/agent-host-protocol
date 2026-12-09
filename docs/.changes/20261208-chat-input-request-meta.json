@@ -1,6 +1,6 @@
 {
   "type": "added",
-  "message": "Add optional `_meta` to `ChatInputRequest` and the `chat/inputCompleted` action so hosts and clients can attach provider-specific context to an input request and to its completion. Read more in [Elicitation \u2014 Metadata](https://microsoft.github.io/agent-host-protocol/guide/elicitation#metadata).",
+  "message": "Add optional `_meta` to `ChatInputRequest` and the `chat/inputCompleted` action so hosts and clients can attach provider-specific context to an input request and to its completion.",
   "issues": [
     763
   ]

@@ -3767,7 +3767,7 @@
         "_meta": {
           "type": "object",
           "additionalProperties": {},
-          "description": "Additional provider-specific metadata for this input request.\n\nClients MAY look for well-known keys here to provide enhanced UI, and\nMUST remain able to present and answer the request from its standard\nfields when `_meta` is absent or unrecognized. Answer changes and\ncompletion leave it untouched. Mirrors the MCP `_meta` convention."
+          "description": "Additional provider-specific metadata for this input request."
         }
       },
       "required": [

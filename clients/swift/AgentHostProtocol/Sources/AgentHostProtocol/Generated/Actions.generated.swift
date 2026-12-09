@@ -1834,9 +1834,7 @@ public struct ChatInputCompletedAction: Codable, Sendable, Equatable {
     public var response: ChatInputResponseKind
     /// Optional final answer replacement, keyed by question ID
     public var answers: [String: ChatInputAnswer]?
-    /// Additional provider-specific metadata about this completion, such as how
-    /// the response was produced. It describes this action only: the reducer
-    /// does not record it in state. Mirrors the MCP `_meta` convention.
+    /// Additional provider-specific metadata about this completion.
     public var meta: [String: AnyCodable]?
 
     enum CodingKeys: String, CodingKey {

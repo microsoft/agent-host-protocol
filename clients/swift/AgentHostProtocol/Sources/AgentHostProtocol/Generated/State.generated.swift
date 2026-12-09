@@ -3892,11 +3892,6 @@ public struct ChatInputRequest: Codable, Sendable, Equatable {
     /// Current draft or submitted answers, keyed by question ID
     public var answers: [String: ChatInputAnswer]?
     /// Additional provider-specific metadata for this input request.
-    ///
-    /// Clients MAY look for well-known keys here to provide enhanced UI, and
-    /// MUST remain able to present and answer the request from its standard
-    /// fields when `_meta` is absent or unrecognized. Answer changes and
-    /// completion leave it untouched. Mirrors the MCP `_meta` convention.
     public var meta: [String: AnyCodable]?
 
     enum CodingKeys: String, CodingKey {
