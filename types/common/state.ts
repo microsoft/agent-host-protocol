@@ -17,6 +17,8 @@ import type { ChatState } from '../channels-chat/state.js';
 import type { CanvasState } from '../channels-canvas/state.js';
 import type { AutomationState } from '../channels-automation/state.js';
 import type { AutomationRunState } from '../channels-automation-run/state.js';
+import type { SearchState } from '../channels-search/state.js';
+import type { AhpErrorCode } from './errors.js';
 
 // ─── Type Aliases ────────────────────────────────────────────────────────────
 
@@ -29,11 +31,11 @@ export type URI = string;
  * Limits on data that one peer receives on a windowed subscription.
  *
  * All sizes are UTF-16 bytes: two bytes for each UTF-16 code unit of a JSON-RPC
- * message's complete text, as sent. For a `channel/frame` fragment, this
+ * message's complete text, as sent. For a `channel/frame` notification, this
  * includes its envelope and escape characters. The same size is used for the
- * window, credit, and `maximumFrameBytes`. There is no negotiated limit on the
+ * window, credit, and `maxFrameBytes`. There is no negotiated limit on the
  * size of a complete data message. Outstanding data is always less than
- * `windowBytes + maximumFrameBytes`.
+ * `windowBytes + maxFrameBytes`.
  *
  * @category Common Types
  * @stability 1.0
@@ -42,10 +44,10 @@ export type URI = string;
 export interface ChannelReceiveLimits {
   /**
    * The target amount of outstanding data. This is a soft target.
-   * The sender MUST NOT send a data message or fragment while outstanding data
-   * is equal to or greater than this value. The last message or fragment sent
+   * The sender MUST NOT send a data message or frame while outstanding data
+   * is equal to or greater than this value. The last message or frame sent
    * before the window is full can go past it, so a message that fits within
-   * `maximumFrameBytes` can be sent whole even when it is larger than the
+   * `maxFrameBytes` can be sent whole even when it is larger than the
    * remaining credit.
    * @integer
    * @minimum 1
@@ -56,12 +58,12 @@ export interface ChannelReceiveLimits {
    * The largest JSON-RPC message that the sender can send for a data message.
    * This is a hard limit, and MUST be at least 1024. For a `channel/frame`
    * notification, it includes the envelope and escape characters. A larger data
-   * message MUST be split into smaller messages or sent in fragments.
+   * message MUST be split into smaller messages or sent in frames.
    * @integer
    * @minimum 1024
    * @maximum 9007199254740991
    */
-  maximumFrameBytes: number;
+  maxFrameBytes: number;
 }
 
 /**
@@ -439,6 +441,14 @@ export interface UsageInfo {
 export interface ErrorInfo {
   /** Error type identifier */
   errorType: string;
+  /**
+   * The {@link AhpErrorCodes} value for this error, when one applies. For
+   * example, a turn whose registered model source can't serve it ends with
+   * `ModelSourceUnavailable`.
+   *
+   * @stability 1.0
+   */
+  errorCode?: AhpErrorCode;
   /** Human-readable error message */
   message: string;
   /** Stack trace */
@@ -466,7 +476,7 @@ export interface Snapshot {
    * new kinds of state; a client MUST NOT fail on a state that it does not
    * recognize, and ignores that snapshot.
    */
-  state: RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | EmptyState;
+  state: RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | SearchState | EmptyState;
   /** The `serverSeq` at which this snapshot was taken. Subsequent actions will have `serverSeq > fromSeq`. */
   fromSeq: number;
 }

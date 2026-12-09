@@ -53,6 +53,7 @@ public actor MultiHostStateMirror {
     public private(set) var automationCatalogs: [HostId: AutomationState] = [:]
     public private(set) var automations: [HostedResourceKey: AutomationEntry] = [:]
     public private(set) var automationRuns: [HostedResourceKey: AutomationRunState] = [:]
+    public private(set) var searches: [HostedResourceKey: SearchState] = [:]
 
     public init() {}
 
@@ -95,25 +96,25 @@ public actor MultiHostStateMirror {
             canvases[key] = canvasReducer(state: canvas, action: action)
             return
         }
+        if channel.hasPrefix("ahp-search:"), let search = searches[key] {
+            searches[key] = searchReducer(state: search, action: action)
+            return
+        }
         if channel.hasPrefix("ahp-terminal:"), var terminal = terminals[key] {
             terminal = terminalReducer(state: terminal, action: action)
             terminals[key] = terminal
             return
         }
-        if changesets[key] != nil {
-            // Changesets are also seeded by `applySnapshot` and currently
-            // mutated only when fresh snapshots arrive.
+        if let changeset = changesets[key] {
+            changesets[key] = changesetReducer(state: changeset, action: action)
             return
         }
-        if annotations[key] != nil {
-            // Annotations are also seeded by `applySnapshot` and currently
-            // mutated only when fresh snapshots arrive.
+        if let annotationState = annotations[key] {
+            annotations[key] = annotationsReducer(state: annotationState, action: action)
             return
         }
-        if resourceWatches[key] != nil {
-            // Resource watches are descriptor-only and never mutated by
-            // actions — `resourceWatch/changed` is an event channel, not
-            // a reducer input. The slot is seeded by `applySnapshot`.
+        if let watch = resourceWatches[key] {
+            resourceWatches[key] = resourceWatchReducer(state: watch, action: action)
             return
         }
         if channel == "ahp-automations://", var catalog = automationCatalogs[host] {
@@ -158,6 +159,8 @@ public actor MultiHostStateMirror {
             setAutomationCatalog(host: host, catalog: state)
         case .automationRun(let state):
             automationRuns[key] = state
+        case .search(let state):
+            searches[key] = state
         }
     }
 
@@ -174,6 +177,7 @@ public actor MultiHostStateMirror {
         automationCatalogs.removeValue(forKey: host)
         automations = automations.filter { $0.key.hostId != host }
         automationRuns = automationRuns.filter { $0.key.hostId != host }
+        searches = searches.filter { $0.key.hostId != host }
     }
 
     /// Reset every host's state.
@@ -189,6 +193,7 @@ public actor MultiHostStateMirror {
         automationCatalogs.removeAll()
         automations.removeAll()
         automationRuns.removeAll()
+        searches.removeAll()
     }
 
     private func setAutomationCatalog(host: HostId, catalog: AutomationState) {

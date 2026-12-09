@@ -298,6 +298,9 @@ public readonly struct AuthenticateTargetKind : IEquatable<AuthenticateTargetKin
 
     public static readonly AuthenticateTargetKind McpServer = new AuthenticateTargetKind("mcpServer");
 
+    /// <summary>A {@link ModelSourceAuthenticateTarget}.</summary>
+    public static readonly AuthenticateTargetKind ModelSource = new AuthenticateTargetKind("modelSource");
+
     /// <inheritdoc />
     public bool Equals(AuthenticateTargetKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
 
@@ -326,6 +329,59 @@ internal sealed class AuthenticateTargetKindConverter : JsonConverter<Authentica
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, AuthenticateTargetKind value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.</summary>
+[JsonConverter(typeof(AutomationProblemSeverityConverter))]
+public readonly struct AutomationProblemSeverity : IEquatable<AutomationProblemSeverity>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public AutomationProblemSeverity(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The host would reject the definition on create or update.</summary>
+    public static readonly AutomationProblemSeverity Error = new AutomationProblemSeverity("error");
+
+    /// <summary>The host would accept the definition, but the user should be informed.</summary>
+    public static readonly AutomationProblemSeverity Warning = new AutomationProblemSeverity("warning");
+
+    /// <inheritdoc />
+    public bool Equals(AutomationProblemSeverity other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is AutomationProblemSeverity other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(AutomationProblemSeverity left, AutomationProblemSeverity right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(AutomationProblemSeverity left, AutomationProblemSeverity right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="AutomationProblemSeverity"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class AutomationProblemSeverityConverter : JsonConverter<AutomationProblemSeverity>
+{
+    /// <inheritdoc />
+    public override AutomationProblemSeverity Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new AutomationProblemSeverity(reader.GetString() ?? throw new JsonException("AutomationProblemSeverity expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, AutomationProblemSeverity value, JsonSerializerOptions options)
         => writer.WriteStringValue(value.Value);
 }
 
@@ -361,6 +417,15 @@ public sealed record CreateTcpConnectionParams
 
     /// <summary>The destination port.</summary>
     public long Port { get; init; }
+}
+
+/// <summary>Result of the `createTcpConnection` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record CreateTcpConnectionResult
+{
 }
 
 /// <summary>Establishes a new connection and negotiates the protocol version.
@@ -521,8 +586,16 @@ public sealed record InitializeResult
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public TcpConnectionsCapability? TcpConnections { get; init; }
 
-    /// <summary>Present when chats in one session may be backed by different agents
-    /// (see {@link CreateChatParams.provider} and {@link ChatState.provider}).
+    /// <summary>Present when the host supports `createSearch`, which searches files,
+    /// sessions, and chats and streams the results on an `ahp-search:` channel.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SearchCapability? Search { get; init; }
+
+    /// <summary>Present when chats in one session may be backed by different agent
+    /// providers (see {@link CreateChatParams.provider} and
+    /// {@link ChatState.provider}).
     /// Clients MUST NOT send `CreateChatParams.provider` without it.
     ///
     /// Stability: 1.0 - Early development.</summary>
@@ -579,6 +652,45 @@ public sealed record ClientCapabilities
     /// App-bearing tool calls as ordinary MCP tool calls.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? McpApps { get; init; }
+
+    /// <summary>Client understands {@link DeferredTurn} entries in
+    /// {@link ChatState.turns | `ChatState.turns`} and can request their responses with
+    /// {@link FetchDeferredTurnsParams | `fetchDeferredTurns`}.
+    ///
+    /// Hosts MAY then defer any completed turn they send this client. Hosts
+    /// MUST NOT send deferred turns to clients that omit this capability.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DeferredTurnsCapability? DeferredTurns { get; init; }
+
+    /// <summary>Client understands repository-scoped changesets. It reads
+    /// {@link SessionState.repositories} and {@link ChatState.repositories}, and
+    /// expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+    ///
+    /// Hosts MUST NOT advertise templates with this variable to clients that
+    /// omit this capability. Those clients keep receiving static `branch` and
+    /// `uncommitted` changesets. A client that declares it, connected to a host
+    /// that doesn't list `repositories`, uses the static changesets too.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RepositoryChangesetsCapability? RepositoryChangesets { get; init; }
+}
+
+/// <summary>Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record DeferredTurnsCapability
+{
+}
+
+/// <summary>Presence-only client capability for
+/// {@link ClientCapabilities.repositoryChangesets}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record RepositoryChangesetsCapability
+{
 }
 
 /// <summary>Automation features supported by this host authority.
@@ -600,6 +712,10 @@ public sealed record AutomationCapabilities
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AutomationScheduleCapabilities? Schedules { get; init; }
 
+    /// <summary>Present when definitions may contain {@link AutomationOneTimeTrigger | one-time triggers}.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationOneTimeCapability? OneTime { get; init; }
+
     /// <summary>Present when clients may request cancellation of `pending` or `running`
     /// automation runs.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -615,6 +731,16 @@ public sealed record AutomationCapabilities
     /// client plugins for the host to capture.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AutomationCustomizationsCapability? Customizations { get; init; }
+
+    /// <summary>Present when definitions may set {@link AutomationDefinition.target}.
+    /// Absence means each run creates a session.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationTargetsCapabilities? Targets { get; init; }
+
+    /// <summary>Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+    /// for side-effect-free validation and normalization of prospective automation definitions.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationValidateCapability? Validate { get; init; }
 }
 
 /// <summary>Presence capability for {@link AutomationCreateRequestedAction |
@@ -623,6 +749,14 @@ public sealed record AutomationCapabilities
 /// The empty object means "supported"; fields are reserved for future
 /// create-specific options.</summary>
 public sealed record AutomationCreateCapability
+{
+}
+
+/// <summary>Presence capability for {@link ValidateAutomationParams | `validateAutomation`}.
+///
+/// The empty object means "supported"; fields are reserved for future
+/// validation options.</summary>
+public sealed record AutomationValidateCapability
 {
 }
 
@@ -654,6 +788,44 @@ public sealed record AutomationRunCancellationCapability
 /// The empty object means "supported"; fields are reserved for future
 /// capture options and limits.</summary>
 public sealed record AutomationCustomizationsCapability
+{
+}
+
+/// <summary>Run targets supported for {@link AutomationDefinition.target}.
+/// {@link AutomationNewSessionTarget} is always supported.</summary>
+public sealed record AutomationTargetsCapabilities
+{
+    /// <summary>Present when {@link AutomationDefinition.target} may be an
+    /// {@link AutomationPreviousSessionTarget}. Clients SHOULD NOT author that
+    /// target when this is absent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationPreviousSessionTargetCapability? PreviousSession { get; init; }
+
+    /// <summary>Present when {@link AutomationDefinition.target} may be an
+    /// {@link AutomationChatTarget}. Clients SHOULD NOT author that target when
+    /// this is absent.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationChatTargetCapability? Chat { get; init; }
+}
+
+/// <summary>Presence capability for {@link AutomationPreviousSessionTarget}.
+///
+/// The empty object means "supported"; fields are reserved for future
+/// options.</summary>
+public sealed record AutomationPreviousSessionTargetCapability
+{
+}
+
+/// <summary>Presence capability for {@link AutomationChatTarget}.
+///
+/// The empty object means "supported"; fields are reserved for future
+/// options.</summary>
+public sealed record AutomationChatTargetCapability
+{
+}
+
+/// <summary>Presence capability for {@link AutomationOneTimeTrigger | one-time triggers}.</summary>
+public sealed record AutomationOneTimeCapability
 {
 }
 
@@ -844,7 +1016,13 @@ public sealed record SubscribeView
     /// host MUST return all retained turns. When older turns remain available, the
     /// returned {@link ChatState} carries `turnsNextCursor`; clients pass that
     /// cursor to `fetchTurns` to ask the host to page more turns into the chat
-    /// state.</summary>
+    /// state.
+    ///
+    /// Clients that declare
+    /// {@link ClientCapabilities.deferredTurns | `deferredTurns`} SHOULD omit this
+    /// field and read history through deferred turns instead.
+    ///
+    /// Stability: 3 - Legacy.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public long? Turns { get; init; }
 }
@@ -1066,14 +1244,16 @@ public sealed record CreateChatParams
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Title { get; init; }
 
-    /// <summary>Agent provider ID for the new chat. Absent means the session's provider.
+    /// <summary>Agent provider ID for the new chat. Absent means the session's agent
+    /// provider.
     ///
     /// Requires {@link InitializeResult.multipleChatProviders}. Hosts reject with
-    /// `InvalidParams` a provider that is not in the root state's `agents` or
-    /// whose agent does not advertise `multipleChats`. Forks and side chats
+    /// `InvalidParams` an agent provider that is not in the root state's `agents`
+    /// or that does not advertise `multipleChats`. Forks and side chats
     /// (`source` present) continue the source chat's history, so they always use
-    /// the source chat's agent: absent means that agent, and a different value is
-    /// rejected. Agent capability checks for this request use the chat's agent.
+    /// the source chat's agent provider: absent means that agent provider, and a
+    /// different value is rejected. Agent capability checks for this request use
+    /// the chat's agent provider.
     ///
     /// Stability: 1.0 - Early development.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -1091,6 +1271,47 @@ public sealed record DisposeChatParams
     [JsonPropertyName("_meta")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Meta { get; init; }
+}
+
+/// <summary>Requests the full responses of a range of {@link DeferredTurn | deferred
+/// turns} in a chat state.
+///
+/// The range runs from `turnId` through `endTurnId`, inclusive, in
+/// {@link ChatState.turns | `ChatState.turns`} order. The command result does
+/// not carry turns. Instead, before responding, the host MUST dispatch
+/// `chat/turnsMaterialized` to replace every deferred turn in the range in place
+/// with its full {@link MaterializedTurn}. Full turns in the range are left unchanged.
+///
+/// The host MUST reject the request with `InvalidParams` if `turnId` or
+/// `endTurnId` is not in the chat state, or if `endTurnId` precedes `turnId`.
+/// Hosts MAY also reject ranges that exceed an implementation-defined size limit
+/// with `InvalidParams`.
+///
+/// Requires {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record FetchDeferredTurnsParams
+{
+    /// <summary>Chat URI</summary>
+    public required string Channel { get; init; }
+
+    /// <summary>Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
+
+    /// <summary>ID of the first turn in the range.</summary>
+    public required string TurnId { get; init; }
+
+    /// <summary>ID of the last turn in the range, inclusive. Omit to request only `turnId`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EndTurnId { get; init; }
+}
+
+/// <summary>Result of the `fetchDeferredTurns` command.</summary>
+public sealed record FetchDeferredTurnsResult
+{
 }
 
 /// <summary>Moves a chat within or into an existing session.</summary>
@@ -1142,12 +1363,12 @@ public sealed record ChatMoveToNewSessionDestination
 /// Rejection leaves ownership, catalog order, chat state, and root summaries
 /// unchanged.
 ///
-/// A moved chat keeps its agent. After the move the host reports
+/// A moved chat keeps its agent provider. After the move the host reports
 /// {@link ChatState.provider | `provider`} on the chat whenever it differs from
-/// the destination session's provider, including when the chat had none
+/// the destination session's agent provider, including when the chat had none
 /// because it matched its old session. Hosts MAY refuse, as an unsupported
 /// destination, a move they cannot support, such as one that changes whether
-/// the chat's agent matches its session's.
+/// the chat's agent provider matches its session's.
 ///
 /// A moved chat's `config.values` move with it unchanged. If a move changes
 /// whether the chat needs its own `config.schema`, the host sets or clears it,
@@ -1429,8 +1650,18 @@ public sealed record DirectoryEntry
     /// <summary>Base name of the entry</summary>
     public required string Name { get; init; }
 
-    /// <summary>Whether the entry is a file or directory</summary>
+    /// <summary>Whether the entry is a file or directory.
+    ///
+    /// For a symbolic link (`isSymlink: true`), this reports the resolved target
+    /// kind when known and permitted by the receiver's access policy, or `'file'`
+    /// as a non-expandable fallback when the target was not inspected or could
+    /// not be resolved or accessed.</summary>
     public required string Type { get; init; }
+
+    /// <summary>Whether the entry is a symbolic link. Callers that need target resolution
+    /// or canonical URIs SHOULD use `resourceResolve`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsSymlink { get; init; }
 }
 
 /// <summary>Copies a resource from one URI to another on the server's filesystem.
@@ -1738,6 +1969,42 @@ public sealed record CreateResourceWatchResult
     public required string Channel { get; init; }
 }
 
+/// <summary>Starts a search on the host.
+///
+/// The client chooses the channel URI and then subscribes to it to receive the
+/// search's {@link SearchState} and its results. The client replaces the query
+/// by dispatching {@link SearchQueryChangedAction | `search/queryChanged`},
+/// and cancels the search by unsubscribing.
+///
+/// The client MUST NOT send this command unless `InitializeResult.search` is
+/// present, and MUST NOT include a target whose kind is not listed in
+/// {@link SearchCapability.targets}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record CreateSearchParams
+{
+    /// <summary>The client-chosen URI for the new channel, for example `ahp-search:/&lt;uuid&gt;`.</summary>
+    public required string Channel { get; init; }
+
+    /// <summary>Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
+
+    /// <summary>What to search for and where.</summary>
+    public required SearchQuery Query { get; init; }
+}
+
+/// <summary>Result of the `createSearch` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record CreateSearchResult
+{
+}
+
 /// <summary>Requests that the host load older historical turns into a chat state.
 ///
 /// The command result does not carry turns. Instead, before responding, the host
@@ -1747,7 +2014,16 @@ public sealed record CreateResourceWatchResult
 ///
 /// Before applying any operation that references a turn outside the currently
 /// loaded window, the host MUST eagerly load enough older turns into state for
-/// that operation to reduce against valid state.</summary>
+/// that operation to reduce against valid state.
+///
+/// Hosts MAY load turns as {@link DeferredTurn | deferred} for clients that
+/// declared {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// Tail-window paging is legacy. It remains supported for 1.x clients, but new
+/// clients SHOULD declare `deferredTurns` and read history with
+/// {@link FetchDeferredTurnsParams | `fetchDeferredTurns`} instead.
+///
+/// Stability: 3 - Legacy.</summary>
 public sealed record FetchTurnsParams
 {
     /// <summary>Chat URI</summary>
@@ -1768,7 +2044,9 @@ public sealed record FetchTurnsParams
     public string? Cursor { get; init; }
 }
 
-/// <summary>Result of the `fetchTurns` command.</summary>
+/// <summary>Result of the `fetchTurns` command.
+///
+/// Stability: 3 - Legacy.</summary>
 public sealed record FetchTurnsResult
 {
 }
@@ -1813,14 +2091,30 @@ public sealed record McpServerAuthenticateTarget
     public required string CustomizationId { get; init; }
 }
 
+/// <summary>A registered model source. The host applies the credential only to that
+/// source, and publishes the request's `accountId` as the source's
+/// `ModelSource.accountId`.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceAuthenticateTarget
+{
+    public AuthenticateTargetKind Kind { get; init; } = AuthenticateTargetKind.ModelSource;
+
+    /// <summary>The source's `ModelSource.id`.</summary>
+    public required string ModelSourceId { get; init; }
+}
+
 /// <summary>Pushes a Bearer token for a protected resource. The `resource` field MUST
 /// match a protected-resource identifier the client has discovered from the
 /// server — whether declared statically in `AgentInfo.protectedResources`,
 /// or discovered dynamically from a live `McpServerAuthRequiredState.resource`
-/// or `ToolCallAuthRequiredState.auth.resource` (both surfaced only once the
-/// corresponding MCP server or tool call actually challenges for auth).
+/// or `ToolCallAuthRequiredState.auth.resource` (each surfaced only once the
+/// corresponding MCP server or tool call actually challenges for auth), or
+/// from a registered model source's `ModelSource.credentialResource`.
 /// Servers MUST accept any `resource` value they have themselves advertised
-/// through one of these three mechanisms.
+/// through one of these mechanisms, subject to the `target` rules. A
+/// `modelSource` target takes only the source's current
+/// `credentialResource.resource`.
 ///
 /// Tokens are delivered using [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750)
 /// (Bearer Token Usage) semantics. The client obtains the token from the
@@ -1839,7 +2133,8 @@ public sealed record AuthenticateParams
     /// <summary>The protected resource identifier. MUST match a `resource` value the
     /// server has advertised — via `ProtectedResourceMetadata` in
     /// `AgentInfo.protectedResources`, or via a live
-    /// `McpServerAuthRequiredState.resource` / `ToolCallAuthRequiredState.auth.resource`.</summary>
+    /// `McpServerAuthRequiredState.resource`, `ToolCallAuthRequiredState.auth.resource`,
+    /// or `ModelSource.credentialResource`.</summary>
     public required string Resource { get; init; }
 
     /// <summary>Bearer token obtained from the resource's authorization server</summary>
@@ -1870,15 +2165,22 @@ public sealed record AuthenticateParams
 
     /// <summary>Optional consumer of the token. Clients SHOULD include this when answering
     /// a specific MCP server's `McpServerAuthRequiredState` or
-    /// `ToolCallAuthRequiredState` challenge, and omit it for provider-level
+    /// `ToolCallAuthRequiredState` challenge, MUST include it when delivering a
+    /// registered model source's credential, and omit it for provider-level
     /// resources (`AgentInfo.protectedResources` or `AuthRequired` -32007 data).
     ///
-    /// When present, the host MUST apply the token only to that MCP server in
-    /// that session, never to sibling servers, other sessions, or agent-level
-    /// resources, even if they share the resource and scopes. `resource` MUST
-    /// still equal that server's advertised `McpAuthRequirement.resource.resource`.
-    /// The host MUST reject an unknown session or customization, or a
-    /// customization that is not an MCP server, with `InvalidParams` (-32602).
+    /// For an `mcpServer` target, the host MUST apply the token only to that MCP
+    /// server in that session, never to sibling servers, other sessions, or
+    /// agent-level resources, even if they share the resource and scopes.
+    /// `resource` MUST still equal that server's advertised
+    /// `McpAuthRequirement.resource.resource`. The host MUST reject an unknown
+    /// session or customization, or a customization that is not an MCP server,
+    /// with `InvalidParams` (-32602).
+    ///
+    /// A registered model source takes its credential only through a
+    /// `modelSource` target, and the host rejects an untargeted `resource` that
+    /// matches only model source challenges with `InvalidParams` (-32602). See
+    /// [Model source credentials](/specification/authentication#model-source-credentials).
     ///
     /// Without a target, resource/scope matching is unchanged; the token may
     /// satisfy every matching pending challenge. Older hosts ignore this field.</summary>
@@ -1891,6 +2193,13 @@ public sealed record AuthenticateParams
     /// see {@link /specification/authentication#account-selection-hints | Account selection hints}.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AccountId { get; init; }
+
+    /// <summary>Optional OpenID Connect ID Token issued with `token`, forwarded unchanged
+    /// (`id_token` in an OpenID Connect token response). Lets the host read
+    /// identity claims that the opaque access token and `accountId` do not expose.
+    /// see {@link /specification/authentication#id-tokens | ID tokens}.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IdToken { get; init; }
 }
 
 /// <summary>Result of the `authenticate` command.
@@ -2289,6 +2598,73 @@ public sealed record FetchAutomationRunsResult
 {
 }
 
+/// <summary>A single validation finding reported by
+/// {@link ValidateAutomationParams | `validateAutomation`}.</summary>
+public sealed record AutomationProblem
+{
+    /// <summary>Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+    /// for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+    /// to the definition as a whole rather than a specific field.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Path { get; init; }
+
+    /// <summary>User-facing explanation of the problem.</summary>
+    public required StringOrMarkdown Message { get; init; }
+
+    /// <summary>Whether this finding blocks saving or is advisory.</summary>
+    public AutomationProblemSeverity Severity { get; init; }
+}
+
+/// <summary>Validate and normalize a prospective automation definition without side
+/// effects.
+///
+/// Clients call this command only when the host advertises
+/// {@link AutomationCapabilities.validate}. Validation persists nothing,
+/// captures no {@link AutomationSessionTemplate.customizations | customizations},
+/// and creates no runs.
+///
+/// Hosts SHOULD run the same normalization and validation checks they run for
+/// {@link AutomationCreateRequestedAction | `automation/createRequested`} and
+/// {@link AutomationUpdateRequestedAction | `automation/updateRequested`}, so a
+/// definition with no {@link AutomationProblemSeverity.Error | error} problems
+/// is accepted unless underlying state changes in between. When
+/// {@link ValidateAutomationParams.automation | `automation`} is provided and
+/// does not exist, the host MUST return `NotFound`.</summary>
+public sealed record ValidateAutomationParams
+{
+    /// <summary>Validation is scoped to the catalogue channel.</summary>
+    public required string Channel { get; init; }
+
+    /// <summary>Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
+
+    /// <summary>Complete prospective automation definition to validate.</summary>
+    public required AutomationDefinition Definition { get; init; }
+
+    /// <summary>Existing {@link AutomationEntry.resource} being edited, if any.
+    /// Omit when validating a definition for a new automation.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Automation { get; init; }
+}
+
+/// <summary>Normalized definition and validation findings returned by
+/// {@link ValidateAutomationParams | `validateAutomation`}.</summary>
+public sealed record ValidateAutomationResult
+{
+    /// <summary>The definition as the host would store it, after applying the same
+    /// normalization it applies on create or update (for example, normalizing
+    /// event-trigger titles and descriptions or updating
+    /// {@link AutomationChatTarget.session}).</summary>
+    public required AutomationDefinition Definition { get; init; }
+
+    /// <summary>Validation findings for {@link ValidateAutomationResult.definition}.
+    /// Empty when the host would accept the definition without warnings.</summary>
+    public required List<AutomationProblem> Problems { get; init; }
+}
+
 // ─── AuthenticateTarget Union ─────────────────────────────────────────
 
 /// <summary>AuthenticateTarget identifies the consumer of an authentication token.</summary>
@@ -2311,6 +2687,7 @@ internal sealed class AuthenticateTargetConverter : UnionConverter<AuthenticateT
             variants: new Dictionary<string, Type>
             {
         ["mcpServer"] = typeof(McpServerAuthenticateTarget),
+        ["modelSource"] = typeof(ModelSourceAuthenticateTarget),
             },
             allowUnknown: true)
     {

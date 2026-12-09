@@ -15,7 +15,7 @@ import type { ServerNotificationMap } from '../messages.js';
  *
  * Formatted as a [SemVer](https://semver.org) `MAJOR.MINOR.PATCH` string.
  */
-export const PROTOCOL_VERSION = '1.1.0';
+export const PROTOCOL_VERSION = '1.2.0';
 
 /**
  * Every protocol version a client built from this source tree is willing
@@ -129,6 +129,7 @@ export const ACTION_INTRODUCED_IN: { readonly [K in StateAction['type']]: string
   [ActionType.SessionIsArchivedChanged]: '0.1.0',
   [ActionType.SessionActivityChanged]: '0.1.0',
   [ActionType.SessionChangesetsChanged]: '0.2.0',
+  [ActionType.SessionRepositoriesChanged]: '1.2.0',
   [ActionType.SessionConfigChanged]: '0.1.0',
   [ActionType.SessionMetaChanged]: '0.1.0',
   [ActionType.ChatTurnStarted]: '0.4.0',
@@ -152,6 +153,7 @@ export const ACTION_INTRODUCED_IN: { readonly [K in StateAction['type']]: string
   [ActionType.ChatBackgroundWorkRemoved]: '0.9.0',
   [ActionType.ChatMovableChanged]: '0.9.0',
   [ActionType.ChatChangesetsChanged]: '0.9.0',
+  [ActionType.ChatRepositoriesChanged]: '1.2.0',
   [ActionType.ChatCanvasesChanged]: '0.10.0',
   [ActionType.CanvasStateChanged]: '0.10.0',
   [ActionType.ChatWorkingDirectorySet]: '0.7.0',
@@ -171,6 +173,7 @@ export const ACTION_INTRODUCED_IN: { readonly [K in StateAction['type']]: string
   [ActionType.ChatInputCompleted]: '0.4.0',
   [ActionType.ChatTruncated]: '0.4.0',
   [ActionType.ChatTurnsLoaded]: '0.5.1',
+  [ActionType.ChatTurnsMaterialized]: '1.1.0',
   [ActionType.ChangesetStatusChanged]: '0.2.0',
   [ActionType.ChangesetFileSet]: '0.2.0',
   [ActionType.ChangesetFileRemoved]: '0.2.0',
@@ -186,6 +189,9 @@ export const ACTION_INTRODUCED_IN: { readonly [K in StateAction['type']]: string
   [ActionType.AnnotationsEntryRemoved]: '0.4.0',
   [ActionType.RootTerminalsChanged]: '0.1.0',
   [ActionType.RootConfigChanged]: '0.1.0',
+  [ActionType.RootModelSourceRegisterRequested]: '1.2.0',
+  [ActionType.RootModelSourceSet]: '1.2.0',
+  [ActionType.RootModelSourceRemoved]: '1.2.0',
   [ActionType.TerminalData]: '0.1.0',
   [ActionType.TerminalInput]: '0.1.0',
   [ActionType.TerminalResized]: '0.1.0',
@@ -198,6 +204,9 @@ export const ACTION_INTRODUCED_IN: { readonly [K in StateAction['type']]: string
   [ActionType.TerminalCommandExecuted]: '0.1.0',
   [ActionType.TerminalCommandFinished]: '0.1.0',
   [ActionType.ResourceWatchChanged]: '0.2.0',
+  [ActionType.SearchQueryChanged]: '1.2.0',
+  [ActionType.SearchResultsChanged]: '1.2.0',
+  [ActionType.SearchLifecycleChanged]: '1.2.0',
   [ActionType.AutomationCreateRequested]: '0.8.0',
   [ActionType.AutomationUpdateRequested]: '0.8.0',
   [ActionType.AutomationSet]: '0.8.0',

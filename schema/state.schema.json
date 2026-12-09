@@ -7,24 +7,24 @@
   "$defs": {
     "ChannelReceiveLimits": {
       "type": "object",
-      "description": "Limits on data that one peer receives on a windowed subscription.\n\nAll sizes are UTF-16 bytes: two bytes for each UTF-16 code unit of a JSON-RPC\nmessage's complete text, as sent. For a `channel/frame` fragment, this\nincludes its envelope and escape characters. The same size is used for the\nwindow, credit, and `maximumFrameBytes`. There is no negotiated limit on the\nsize of a complete data message. Outstanding data is always less than\n`windowBytes + maximumFrameBytes`.\n\nStability: 1.0 - Early development.",
+      "description": "Limits on data that one peer receives on a windowed subscription.\n\nAll sizes are UTF-16 bytes: two bytes for each UTF-16 code unit of a JSON-RPC\nmessage's complete text, as sent. For a `channel/frame` notification, this\nincludes its envelope and escape characters. The same size is used for the\nwindow, credit, and `maxFrameBytes`. There is no negotiated limit on the\nsize of a complete data message. Outstanding data is always less than\n`windowBytes + maxFrameBytes`.\n\nStability: 1.0 - Early development.",
       "properties": {
         "windowBytes": {
           "type": "integer",
-          "description": "The target amount of outstanding data. This is a soft target.\nThe sender MUST NOT send a data message or fragment while outstanding data\nis equal to or greater than this value. The last message or fragment sent\nbefore the window is full can go past it, so a message that fits within\n`maximumFrameBytes` can be sent whole even when it is larger than the\nremaining credit.",
+          "description": "The target amount of outstanding data. This is a soft target.\nThe sender MUST NOT send a data message or frame while outstanding data\nis equal to or greater than this value. The last message or frame sent\nbefore the window is full can go past it, so a message that fits within\n`maxFrameBytes` can be sent whole even when it is larger than the\nremaining credit.",
           "minimum": 1,
           "maximum": 9007199254740991
         },
-        "maximumFrameBytes": {
+        "maxFrameBytes": {
           "type": "integer",
-          "description": "The largest JSON-RPC message that the sender can send for a data message.\nThis is a hard limit, and MUST be at least 1024. For a `channel/frame`\nnotification, it includes the envelope and escape characters. A larger data\nmessage MUST be split into smaller messages or sent in fragments.",
+          "description": "The largest JSON-RPC message that the sender can send for a data message.\nThis is a hard limit, and MUST be at least 1024. For a `channel/frame`\nnotification, it includes the envelope and escape characters. A larger data\nmessage MUST be split into smaller messages or sent in frames.",
           "minimum": 1024,
           "maximum": 9007199254740991
         }
       },
       "required": [
         "windowBytes",
-        "maximumFrameBytes"
+        "maxFrameBytes"
       ]
     },
     "ChannelFlowControl": {
@@ -454,6 +454,10 @@
           "type": "string",
           "description": "Error type identifier"
         },
+        "errorCode": {
+          "$ref": "#/$defs/AhpErrorCode",
+          "description": "The {@link AhpErrorCodes} value for this error, when one applies. For\nexample, a turn whose registered model source can't serve it ends with\n`ModelSourceUnavailable`.\n\nStability: 1.0 - Early development."
+        },
         "message": {
           "type": "string",
           "description": "Human-readable error message"
@@ -514,6 +518,9 @@
               "$ref": "#/$defs/AutomationRunState"
             },
             {
+              "$ref": "#/$defs/SearchState"
+            },
+            {
               "$ref": "#/$defs/EmptyState"
             }
           ],
@@ -560,6 +567,13 @@
         "config": {
           "$ref": "#/$defs/RootConfigState",
           "description": "Agent host configuration schema and current values"
+        },
+        "modelSources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelSource"
+          },
+          "description": "Model sources on this host, keyed by `id`: the sources agents offer\nmodels from, including ones clients registered. Clients use them to\nlabel and group each agent's {@link AgentInfo.models}.\n\nStability: 1.0 - Early development."
         },
         "_meta": {
           "type": "object",
@@ -610,6 +624,18 @@
         "capabilities": {
           "$ref": "#/$defs/AgentCapabilities",
           "description": "Static capabilities the agent advertises about itself. Clients use these\nto gate features (multi-chat, fork) instead of switching on the provider\nid."
+        },
+        "icons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Icon"
+          },
+          "description": "Icons for UI display, such as in an agent picker."
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional implementation-defined metadata for this agent.\nMUST NOT contain a credential.\n\nClients MAY look for well-known keys here to provide enhanced UI."
         }
       },
       "required": [
@@ -630,6 +656,10 @@
         "multipleWorkingDirectories": {
           "$ref": "#/$defs/MultipleWorkingDirectoriesCapability",
           "description": "The session's agent can be granted tool access to more than one working\ndirectory. The directories are treated as equal peers except where the\nagent advertises a protected primary-slot option (some backends pin or\nreplace their first directory as a process root).\n\nWhen absent, clients MUST NOT mutate a session's or chat's working-directory\nset and MUST NOT set more than one entry in\n{@link CreateSessionParams.workingDirectories}."
+        },
+        "modelSourceRegistration": {
+          "$ref": "#/$defs/ModelSourceRegistrationCapability",
+          "description": "The agent serves models from registered model sources, in the listed\ndefinition formats.\n\nStability: 1.0 - Early development."
         }
       }
     },
@@ -666,7 +696,7 @@
       "properties": {
         "id": {
           "type": "string",
-          "description": "Model identifier"
+          "description": "Model identifier, unique within the agent's {@link AgentInfo.models}.\nWhen several model sources serve the same upstream model, the host gives\neach entry its own ID. A host SHOULD keep a model's ID across catalog\nupdates and MUST NOT reuse an ID for a different source or upstream model."
         },
         "provider": {
           "type": "string",
@@ -708,6 +738,10 @@
         "vendor": {
           "type": "string",
           "description": "Vendor of this model as the provider reports it, for example `Anthropic`\nor `Azure OpenAI`. This is sometimes the company that serves the model\nrather than the one that built it. Not the same as {@link provider},\nwhich names the agent provider that owns this model. Absent when the\nprovider does not report a vendor. Providers MAY send any value; clients\nSHOULD fall back to a generic presentation for values they do not\nrecognize."
+        },
+        "modelSourceId": {
+          "type": "string",
+          "description": "The source this model comes from: the {@link ModelSource.id} of an entry\nin {@link RootState.modelSources} whose `provider` is this model's\n{@link provider}."
         }
       },
       "required": [
@@ -736,6 +770,185 @@
         "id"
       ]
     },
+    "ModelSourceRegistrationCapability": {
+      "type": "object",
+      "description": "Options for the {@link AgentCapabilities.modelSourceRegistration} capability.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "formats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelSourceFormatInfo"
+          },
+          "description": "Definition formats the agent reads, most preferred first."
+        }
+      },
+      "required": [
+        "formats"
+      ]
+    },
+    "ModelSourceFormatInfo": {
+      "type": "object",
+      "description": "A definition format an agent reads. An object so it can grow, for example\nwith a JSON Schema for the format's definitions.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "format": {
+          "type": "string",
+          "description": "A {@link ModelSourceRegistration.format} value."
+        }
+      },
+      "required": [
+        "format"
+      ]
+    },
+    "ModelSource": {
+      "type": "object",
+      "description": "A source that an agent provider offers models from, such as a service,\nsubscription, or endpoint. The host lists the sources an agent provides\nitself, and clients can register more with a definition.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Host-unique ID, chosen by whoever registers the source. Also the\n{@link SessionModelInfo.modelSourceId} of its models."
+        },
+        "provider": {
+          "type": "string",
+          "description": "Agent provider whose agent serves the source's models."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Human-readable name."
+        },
+        "icons": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Icon"
+          },
+          "description": "Icons for UI display."
+        },
+        "registration": {
+          "$ref": "#/$defs/ModelSourceRegistration",
+          "description": "How the source was registered. Absent on a source the agent provides\nitself."
+        },
+        "state": {
+          "$ref": "#/$defs/ModelSourceState",
+          "description": "The source's status."
+        },
+        "credentialResource": {
+          "$ref": "#/$defs/ProtectedResourceMetadata",
+          "description": "RFC 9728 metadata for the endpoint a registered source's credential is\nfor. Present whenever the source takes a credential, in every state, so\nany client can deliver or rotate one.\n\n`credentialResource.resource` is the endpoint URL as the definition\nnames it, in any scheme the agent supports (for example\n`http://localhost:11434/v1`). It's the value a client passes back as\n`authenticate({ resource })`."
+        },
+        "accountId": {
+          "type": "string",
+          "description": "The {@link AuthenticateParams.accountId} sent with the credential the\nhost most recently accepted."
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional implementation-defined metadata for this model source.\nMUST NOT contain a credential."
+        }
+      },
+      "required": [
+        "id",
+        "provider",
+        "displayName",
+        "state"
+      ]
+    },
+    "ModelSourceRegistration": {
+      "type": "object",
+      "description": "How a client, or the host from its own configuration, registered a model\nsource.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "format": {
+          "type": "string",
+          "description": "The format of `definition`: the `format` of one of the agent's\n{@link ModelSourceRegistrationCapability.formats}.\n\nAgents choose the formats they read. Some may read these common names:\n\n- `'openaiCompatible'`: an endpoint that implements OpenAI's API.\n- `'anthropic'`: an endpoint that implements Anthropic's Messages API.\n- `'azureOpenai'`: an Azure OpenAI deployment.\n- `'gemini'`: Google's Gemini API.\n\nOther formats are named with a namespace, such as\n`example.com/model-source@1`, so they don't collide."
+        },
+        "definition": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "How to reach the source, in `format`: endpoint, wire API, models, and so\non. The agent reads it. Every client can read it, so it MUST NOT contain\na credential.\n\nAn agent that reads one of the common format names might expect a shape\nlike `{ endpoint, wireApi?, apiVersion?, models? }`, where `endpoint` is\nthe API's base URI and each `models` entry is `{ id, name?,\nmaxContextWindow?, maxOutputTokens?, supportsVision?, supportsTools? }`,\nnamed as in {@link SessionModelInfo}."
+        }
+      },
+      "required": [
+        "format",
+        "definition"
+      ]
+    },
+    "ModelSourceStartingState": {
+      "type": "object",
+      "description": "The agent is reading and validating the definition, or listing the\nsource's models again after a credential change.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "starting"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "ModelSourceReadyState": {
+      "type": "object",
+      "description": "The source is usable, and its models are in the catalog of the agent named\nby the model source's `provider`. They stay listed through later `starting`\nand `authRequired` states.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "ready"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "ModelSourceAuthRequirement": {
+      "type": "object",
+      "description": "Why a model source needs a credential before it can be ready. Deliberately\ncarries no credential. The endpoint the credential is for is the\nmodel source's {@link ModelSource.credentialResource}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/ModelSourceAuthRequiredReason",
+          "description": "Why a credential is needed."
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable hint the host writes, for example \"The endpoint rejected\nthe API key.\""
+        }
+      },
+      "required": [
+        "reason"
+      ]
+    },
+    "ModelSourceAuthRequiredState": {
+      "type": "object",
+      "description": "The source needs a credential before it can be used. A client answers with\n`authenticate`, the model source's `credentialResource.resource`, and a\n{@link ModelSourceAuthenticateTarget}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/ModelSourceAuthRequiredReason",
+          "description": "Why a credential is needed."
+        },
+        "description": {
+          "type": "string",
+          "description": "Human-readable hint the host writes, for example \"The endpoint rejected\nthe API key.\""
+        },
+        "kind": {
+          "const": "authRequired"
+        }
+      },
+      "required": [
+        "reason",
+        "kind"
+      ]
+    },
+    "ModelSourceErrorState": {
+      "type": "object",
+      "description": "The source failed, or the host declined it, for example by policy.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "error"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorInfo",
+          "description": "Error details the host writes. MUST NOT contain the credential."
+        }
+      },
+      "required": [
+        "kind",
+        "error"
+      ]
+    },
     "RootConfigState": {
       "type": "object",
       "description": "Live agent-host configuration metadata.\n\nThe schema describes the available configuration properties and the values\ncontain the current value for each resolved property.",
@@ -757,7 +970,7 @@
     },
     "AutomationSessionOrigin": {
       "type": "object",
-      "description": "Provenance recorded on a session created for an automation run.\n\nThe links let clients navigate from an ordinary session to the task-level\nrun and its durable definition. The session channel remains authoritative\nfor this session's transcript, tools, confirmations, and changes.",
+      "description": "Provenance recorded on a session created for an automation run. Runs that\nlater continue the session don't change it.\n\nThe links let clients navigate from an ordinary session to the task-level\nrun and its durable definition. The session channel remains authoritative\nfor this session's transcript, tools, confirmations, and changes.",
       "properties": {
         "kind": {
           "const": "automation"
@@ -912,6 +1125,13 @@
             "$ref": "#/$defs/Changeset"
           },
           "description": "Catalogue of changesets the server can produce for this session. Each\nentry advertises a subscribable view of file changes (uncommitted,\nsession-wide, per-turn, etc.) and the URI template the client expands\nbefore subscribing. See {@link Changeset} for the full shape and\n{@link /guide/changesets | Changesets} for an overview of the model."
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Repository"
+          },
+          "description": "Git repositories this session works in. Clients expand the\n`{repositoryId}` variable of a {@link Changeset.uriTemplate} with an\nentry's {@link Repository.id}.\n\nThe repository of the first working directory comes first, and clients\nuse the first entry as the default selection. Absent means the host\ndoesn't report repositories; empty means the session has none. Updated\nwith `session/repositoriesChanged`.\n\nStability: 1.0 - Early development."
         },
         "inputNeeded": {
           "type": "array",
@@ -2558,7 +2778,7 @@
         },
         "provider": {
           "type": "string",
-          "description": "Agent provider ID backing this chat. Absent means the session's\n{@link SessionMetadata.provider | `provider`}; hosts set it when it\ndiffers. The chat's agent never changes, but `provider` is reported\nrelative to its session, so `chat/moved` may set or clear it. Like\n`resource`, it is omitted from `session/chatUpdated` changes. Forks and\nside chats use the source chat's agent.\n\nStability: 1.0 - Early development."
+          "description": "Agent provider ID backing this chat. Absent means the session's\n{@link SessionMetadata.provider | agent provider}; hosts set it when it\ndiffers. The chat's agent provider never changes, but `provider` is\nreported relative to its session, so `chat/moved` may set or clear it.\n`session/chatUpdated` does not carry it. Forks and side chats use the\nsource chat's agent provider.\n\nStability: 1.0 - Early development."
         },
         "workingDirectories": {
           "type": "array",
@@ -2573,6 +2793,13 @@
             "$ref": "#/$defs/Changeset"
           },
           "description": "Catalogue of changesets the server can produce for this chat. Each entry\nadvertises a subscribable view of file changes scoped to the chat's\neffective working directories and the URI template the client expands\nbefore subscribing. See {@link Changeset} for the full shape and\n{@link /guide/changesets | Changesets} for an overview of the model.\n\nThis catalogue is intentionally absent from {@link ChatSummary}; clients\nobtain it by subscribing to the chat channel."
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Repository"
+          },
+          "description": "The repositories of the owning session's\n{@link SessionState.repositories | `repositories`} that this chat's\neffective working directories contain, with the same ids. The repository\nof the chat's first effective working directory comes first, and clients\nuse the first entry as the default selection. Absent means the host\ndoesn't report repositories; empty means the chat has none. Updated with\n`chat/repositoriesChanged`.\n\nLike {@link ChatState.changesets | changesets}, this is intentionally\nabsent from {@link ChatSummary}.\n\nStability: 1.0 - Early development."
         },
         "backgroundWork": {
           "type": "array",
@@ -2597,11 +2824,11 @@
           "items": {
             "$ref": "#/$defs/Turn"
           },
-          "description": "Completed turns"
+          "description": "Completed turns, oldest first.\n\nEntries may be {@link DeferredTurn | deferred} only for clients that\ndeclared {@link ClientCapabilities.deferredTurns | `deferredTurns`}."
         },
         "turnsNextCursor": {
           "type": "string",
-          "description": "Cursor for loading older completed turns into this chat state.\n\nPresence means `turns` is a tail window and more historical turns are\navailable. Pass this opaque cursor to `fetchTurns`; the host MUST insert\nthe loaded turns into state and update or clear this cursor before\nresponding. Absence means the state contains all retained turns."
+          "description": "Cursor for loading older completed turns into this chat state.\n\nPresence means `turns` is a tail window and more historical turns are\navailable. Pass this opaque cursor to `fetchTurns`; the host MUST insert\nthe loaded turns into state and update or clear this cursor before\nresponding. Absence means the state contains all retained turns.\n\nHosts SHOULD NOT set this for clients that declared\n{@link ClientCapabilities.deferredTurns | `deferredTurns`}. Instead, they\nSHOULD send every retained turn and defer the ones the client doesn't need\nyet.\n\nStability: 3 - Legacy."
         },
         "activeTurn": {
           "$ref": "#/$defs/ActiveTurn",
@@ -2824,7 +3051,7 @@
       "properties": {
         "schema": {
           "$ref": "#/$defs/SessionConfigSchema",
-          "description": "Config schema for this chat's `chatMutable` properties. Absent means the\nsession's schema. Hosts set it, as the chat's own schema, when the chat's\n{@link ChatState.provider | `provider`} differs from the session's; when\npresent, clients use it instead of the session's schema.\n\nStability: 1.0 - Early development."
+          "description": "Config schema for this chat's `chatMutable` properties. Absent means the\nsession's schema. Hosts set it, as the chat's own schema, when the chat's\n{@link ChatState.provider | agent provider} differs from the session's; when\npresent, clients use it instead of the session's schema.\n\nStability: 1.0 - Early development."
         },
         "values": {
           "type": "object",
@@ -3301,9 +3528,9 @@
         "state"
       ]
     },
-    "Turn": {
+    "TurnBase": {
       "type": "object",
-      "description": "A completed request/response cycle.",
+      "description": "Fields shared by {@link MaterializedTurn} and {@link DeferredTurn}.",
       "properties": {
         "id": {
           "type": "string",
@@ -3321,13 +3548,6 @@
           "$ref": "#/$defs/Message",
           "description": "The message that initiated the turn"
         },
-        "responseParts": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ResponsePart"
-          },
-          "description": "All response content in stream order: text, tool calls, reasoning, and content refs.\n\nConsumers should derive display text by concatenating markdown parts,\nand find tool calls by filtering for `ToolCall` parts."
-        },
         "usage": {
           "$ref": "#/$defs/UsageInfo",
           "description": "Token usage info"
@@ -3340,8 +3560,96 @@
       "required": [
         "id",
         "message",
-        "responseParts",
         "state"
+      ]
+    },
+    "MaterializedTurn": {
+      "type": "object",
+      "description": "A completed request/response cycle, including its full response.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Turn identifier"
+        },
+        "startedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp when this turn started."
+        },
+        "duration": {
+          "type": "number",
+          "description": "Turn duration in milliseconds."
+        },
+        "message": {
+          "$ref": "#/$defs/Message",
+          "description": "The message that initiated the turn"
+        },
+        "usage": {
+          "$ref": "#/$defs/UsageInfo",
+          "description": "Token usage info"
+        },
+        "state": {
+          "$ref": "#/$defs/TurnState",
+          "description": "How the turn ended"
+        },
+        "isDeferred": {
+          "type": "boolean",
+          "const": false,
+          "description": "Absent or `false`: this turn carries its full response."
+        },
+        "responseParts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ResponsePart"
+          },
+          "description": "All response content in stream order: text, tool calls, reasoning, and content refs.\n\nConsumers should derive display text by concatenating markdown parts,\nand find tool calls by filtering for `ToolCall` parts."
+        }
+      },
+      "required": [
+        "id",
+        "message",
+        "state",
+        "responseParts"
+      ]
+    },
+    "DeferredTurn": {
+      "type": "object",
+      "description": "A completed turn whose response the host has not sent yet.\n\nThe turn keeps its position in {@link ChatState.turns}, so clients can show\nthe initiating message and outcome without downloading the response.\nRequest the response with {@link FetchDeferredTurnsParams | `fetchDeferredTurns`};\nthe host replaces the entry in place with a {@link MaterializedTurn} via\n{@link ChatTurnsMaterializedAction | `chat/turnsMaterialized`}.\n\nHosts MUST NOT send a `DeferredTurn` to a client that did not declare\n{@link ClientCapabilities.deferredTurns | `deferredTurns`}, in a snapshot,\naction, or command result. Those clients receive the corresponding\n{@link MaterializedTurn}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Turn identifier"
+        },
+        "startedAt": {
+          "type": "string",
+          "description": "ISO 8601 timestamp when this turn started."
+        },
+        "duration": {
+          "type": "number",
+          "description": "Turn duration in milliseconds."
+        },
+        "message": {
+          "$ref": "#/$defs/Message",
+          "description": "The message that initiated the turn"
+        },
+        "usage": {
+          "$ref": "#/$defs/UsageInfo",
+          "description": "Token usage info"
+        },
+        "state": {
+          "$ref": "#/$defs/TurnState",
+          "description": "How the turn ended"
+        },
+        "isDeferred": {
+          "type": "boolean",
+          "const": true,
+          "description": "Marks a turn without `responseParts`."
+        }
+      },
+      "required": [
+        "id",
+        "message",
+        "state",
+        "isDeferred"
       ]
     },
     "ActiveTurn": {
@@ -3762,8 +4070,9 @@
           "description": "Producer-recorded ISO 8601 start of this reasoning interval; absent when unknown."
         },
         "duration": {
-          "type": "number",
-          "description": "Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; absent while unfinished or unknown. Clients MUST NOT derive it from their own clock."
+          "type": "integer",
+          "description": "Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; absent while unfinished or unknown. Clients MUST NOT derive it from their own clock.",
+          "minimum": 0
         }
       },
       "required": [
@@ -4803,7 +5112,7 @@
           "type": "string",
           "description": "Provider-supplied status text, when available."
         },
-        "url": {
+        "uri": {
           "$ref": "#/$defs/URI",
           "description": "Absolute URI of the canvas's live content, typically an HTTP(S) URL;\nabsent when the live source is unavailable. Hosts MUST clear this field\nwhen the provider becomes unavailable.\n\nA client that can't load this URI directly, for example because it is a\nloopback address in the host's environment or uses a scheme that the\nclient doesn't load, reads it with `resourceRead`. The client resolves the\nrelative references in its content and reads them the same way. Hosts\nSHOULD serve reads of this URI, and of other URLs on its origin when it is\nan HTTP(S) URL, to clients that can subscribe to the canvas. The provider\nchooses the URI, so the host decides which sources it is willing to read.\n\nSource URIs MUST be redacted from diagnostic logs and MUST NOT be reused\nfrom persisted state after a provider or host restart."
         }
@@ -5038,6 +5347,24 @@
         "isComplete"
       ]
     },
+    "Repository": {
+      "type": "object",
+      "description": "A Git repository that a session or chat works in.\n\nListed in {@link SessionState.repositories} and\n{@link ChatState.repositories}. Clients expand the `{repositoryId}`\nvariable of a {@link Changeset.uriTemplate} with {@link Repository.id}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Opaque host-issued identifier. The host persists it with the session, so\nit stays the same across host and client restarts, and when the\nrepository moves into a worktree. The host never reuses it for another\nrepository of the same session. MUST NOT contain `/`."
+        },
+        "root": {
+          "$ref": "#/$defs/URI",
+          "description": "Current repository root: the worktree root when the session works in a\nworktree. Lets clients match {@link Repository.id} to repository data\nthey already have. Clients MUST NOT use it as an identity."
+        }
+      },
+      "required": [
+        "id",
+        "root"
+      ]
+    },
     "Changeset": {
       "type": "object",
       "description": "Catalogue entry describing one changeset the server can produce for a\nsession or chat.\n\nCatalogue entries are intentionally lightweight — just enough to render a\nchip or list row without subscribing. Full per-changeset detail\n({@link ChangesetState}) lives on the subscribable URI obtained by\nexpanding {@link uriTemplate}.",
@@ -5048,7 +5375,7 @@
         },
         "uriTemplate": {
           "type": "string",
-          "description": "RFC 6570 URI template. Clients parse the variables directly out of the\ntemplate using the standard `{name}` syntax — they are not redeclared\nhere.\n\nOnly the following template shapes are defined by this protocol; any\nother variable name MUST be ignored by clients (there is no\nprotocol-defined way to obtain values for unknown variables):\n\n| Variables in template                       | Meaning                                                                              |\n| ------------------------------------------- | ------------------------------------------------------------------------------------ |\n| _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |\n| `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |\n| `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |\n\nFuture protocol versions MAY add new well-known variables."
+          "description": "RFC 6570 URI template. Clients parse the variables directly out of the\ntemplate using the standard `{name}` syntax — they are not redeclared\nhere.\n\nOnly the following template shapes are defined by this protocol; any\nother variable name MUST be ignored by clients (there is no\nprotocol-defined way to obtain values for unknown variables):\n\n| Variables in template                       | Meaning                                                                              |\n| ------------------------------------------- | ------------------------------------------------------------------------------------ |\n| _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |\n| `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |\n| `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |\n| `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |\n\nHosts MUST NOT advertise `{repositoryId}` to clients that don't declare\n{@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.\n\nFuture protocol versions MAY add new well-known variables."
         },
         "description": {
           "type": "string",
@@ -5056,7 +5383,7 @@
         },
         "changeKind": {
           "type": "string",
-          "description": "Advisory hint describing what kind of changeset this is, so clients can\ngroup, sort, or render an appropriate icon without parsing\n{@link uriTemplate}. Recognized values include:\n\n- `'session'`: a static, session-wide changeset covering all changes the\n  agent has produced in this session.\n- `'branch'`: changes relative to a base branch (e.g. a feature branch\n  diffed against `main`).\n- `'uncommitted'`: the workspace's current uncommitted changes.\n- `'turn'`: changes produced by a single turn. Typically paired with a\n  `{turnId}` variable in {@link uriTemplate}.\n- `'compare-turns'`: a diff between two turns. Typically paired with\n  `{originalTurnId}` and `{modifiedTurnId}` variables in\n  {@link uriTemplate}.\n\nImplementations MAY provide additional values; clients SHOULD fall back\nto a reasonable default when an unknown value is encountered."
+          "description": "Advisory hint describing what kind of changeset this is, so clients can\ngroup, sort, or render an appropriate icon without parsing\n{@link uriTemplate}. Recognized values include:\n\n- `'session'`: a static, session-wide changeset covering all changes the\n  agent has produced in this session.\n- `'branch'`: changes relative to a base branch (e.g. a feature branch\n  diffed against `main`).\n- `'uncommitted'`: the workspace's current uncommitted changes.\n- `'turn'`: changes produced by a single turn. Typically paired with a\n  `{turnId}` variable in {@link uriTemplate}.\n- `'compare-turns'`: a diff between two turns. Typically paired with\n  `{originalTurnId}` and `{modifiedTurnId}` variables in\n  {@link uriTemplate}.\n\nWhen the advertising session or chat lists `repositories` and the client\ndeclared\n{@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},\nthe host MUST advertise `'branch'` and `'uncommitted'` once each, with a\n`{repositoryId}` variable, rather than once per repository.\n\nImplementations MAY provide additional values; clients SHOULD fall back\nto a reasonable default when an unknown value is encountered."
         },
         "capabilities": {
           "$ref": "#/$defs/ChangesetCapabilities",
@@ -5082,7 +5409,7 @@
     },
     "ChangesetState": {
       "type": "object",
-      "description": "Full state for a single changeset, returned when a client subscribes to\nan expanded changeset URI.\n\nThe client already knows the URI it subscribed to, so this state does\nnot redundantly carry it (or the catalogue's `id`, `label`, etc.).\nAggregate counts (`additions`, `deletions`, `files`) are likewise\nomitted: clients trivially compute them from `files[].edit.diff`.",
+      "description": "Full state for a single changeset, returned when a client subscribes to\nan expanded changeset URI.\n\nThe client already knows the URI it subscribed to, so this state does\nnot redundantly carry it (or the catalogue's `id`, `label`, etc.).\nAggregate counts (`additions`, `deletions`, `files`) are likewise\nomitted: clients trivially compute them from `files[].edit.diff`.\n\nWhen the URI was expanded with a {@link Repository.id}, the state covers\nthat repository only: `files` and `operations` are about it alone, so an\noperation such as a commit acts on it alone. If the id isn't in the\nadvertising session's or chat's current `repositories`, the host sets\n`status` to {@link ChangesetStatus.Error | Error}, with `error.errorType`\n`'repositoryNotFound'` and `error.errorCode`\n{@link AhpErrorCodes.RepositoryNotFound | RepositoryNotFound}, and keeps\nthe subscription open; the client picks another repository from the\ncurrent list.",
       "properties": {
         "status": {
           "$ref": "#/$defs/ChangesetStatus",
@@ -5137,9 +5464,9 @@
           "type": "string",
           "description": "Optional host-issued token for this reviewable change, which clients MAY\necho in {@link ChangesetOperationTarget.nonce}.\nHosts SHOULD update a published nonce whenever contents of the file change."
         },
-        "isEditing": {
-          "type": "boolean",
-          "description": "Whether the host reports an ongoing edit to this file.\nThis is advisory; false or absent does not guarantee that modifying the file is safe."
+        "status": {
+          "$ref": "#/$defs/ChangesetFileStatus",
+          "description": "Host-reported activity on this file, as a bitset of\n{@link ChangesetFileStatus} flags. Absent or `0` means no activity is\nreported. This is advisory; the absence of\n{@link ChangesetFileStatus.Editing} does not guarantee that modifying the\nfile is safe."
         }
       },
       "required": [
@@ -5454,6 +5781,32 @@
         "schedule"
       ]
     },
+    "AutomationOneTimeTrigger": {
+      "type": "object",
+      "description": "Starts one run at a fixed time evaluated by the host.\n\nThe trigger fires at most once for a given {@link runAt}. Updating\n{@link runAt} moves the occurrence to the new time; the previous time no\nlonger fires.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Identifier unique and stable within this automation definition. Recorded in\n{@link AutomationTriggeredRunOrigin.triggerId} when this trigger creates a\nrun."
+        },
+        "kind": {
+          "const": "oneTime"
+        },
+        "runAt": {
+          "type": "string",
+          "description": "Scheduled run timestamp in ISO 8601 format."
+        },
+        "misfirePolicy": {
+          "$ref": "#/$defs/AutomationMisfirePolicy",
+          "description": "Policy when {@link runAt} passes while automatic execution is unavailable.\nOmission is equivalent to {@link AutomationMisfirePolicy.RunOnce}."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "runAt"
+      ]
+    },
     "AutomationEventTrigger": {
       "type": "object",
       "description": "Starts runs from events understood by the owning host.\n\nEvent trigger types, events, and configuration are discovered through\n{@link ListAutomationTriggerDefinitionsParams |\nlistAutomationTriggerDefinitions}. The saved trigger includes the matching\nhuman-readable metadata so it remains displayable without repeating\ndiscovery.",
@@ -5533,6 +5886,52 @@
         "date"
       ]
     },
+    "AutomationNewSessionTarget": {
+      "type": "object",
+      "description": "Each run creates a session from {@link AutomationDefinition.session}.",
+      "properties": {
+        "kind": {
+          "const": "newSession"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "AutomationPreviousSessionTarget": {
+      "type": "object",
+      "description": "Each run continues the session of the automation's previous run, so a\nrecurring automation keeps one conversation.\n\nThe previous run's session is the\n{@link AutomationRunState.primarySession | primary session} of the most\nrecently created earlier run of this automation that has one, even if that\nrun was pruned from {@link AutomationEntry.runs}. The host decides whether\nthat session is still usable. A session that was removed or archived, that\nhas no {@link SessionState.defaultChat | default chat}, or that the\nautomation may no longer drive, is never usable. The host MAY also treat a\nsession as unusable when it can't honor the current template, for example\nafter its agent provider, working directories, or configuration changed.\nWhen there is no usable session, the run creates one from\n{@link AutomationDefinition.session}, as with\n{@link AutomationNewSessionTarget}, and later runs continue that session.\nThe host resolves targets and starts turns in run creation order, so\noverlapping runs share one session instead of each creating one.\n\nWhen a run reuses a session, the host:\n\n- links the session to the run with\n  {@link AutomationRunSessionSetAction | `automationRun/sessionSet`} and\n  makes it the run's primary session before delivering the message;\n- adds {@link AutomationDefinition.message} to the session's default chat\n  as a {@link PendingMessageKind.Queued | queued} pending message, so it\n  never steers an active turn and starts a turn once the chat is idle;\n- does not reapply {@link AutomationDefinition.session}, so the session\n  keeps its agent provider, configuration, and working directories. The\n  template's `model` and `agent` still apply to the queued message, as for\n  every run. The host MAY update the session's copies of the automation's\n  customizations to match {@link AutomationEntry.customizations}.\n\nThe run stays `pending` while its message waits and becomes `running` when\na turn starts from it. It ends with the outcome of that turn. If its\nqueued message is withdrawn without a turn starting from it, the run is\n`cancelled`. Cancelling the run removes its queued message or cancels its\nturn, and never affects other turns in the session. If the session becomes\nunusable before a turn starts from the message, the host removes the queued\nmessage, if its chat still exists, and the run fails.\n\n{@link SessionMetadata.origin} keeps naming the run that created the\nsession.",
+      "properties": {
+        "kind": {
+          "const": "previousSession"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "AutomationChatTarget": {
+      "type": "object",
+      "description": "Each run sends its message to one existing chat, such as the conversation\nin which a user asked for a recurring check.\n\nThe host MUST reject a create or update request whose chat doesn't exist or\nthat the automation may not drive. When it accepts one, it sets\n{@link AutomationChatTarget.session | `session`} to the session that\ncurrently owns the chat, replacing any submitted value.\n\nEach run delivers its message the way an\n{@link AutomationPreviousSessionTarget} run does when it reuses a session,\nwith the same run lifecycle: the host links the session to the run, makes it\nthe run's primary session, and adds {@link AutomationDefinition.message} to\nthe chat as a {@link PendingMessageKind.Queued | queued} pending message.\nThe run never creates a session, and the host applies only the template's\n`model` and `agent`, to the queued message. It does not change the\nsession's agent provider, configuration, working directories, or\ncustomizations.\n\nIf the chat no longer exists, or the automation may no longer drive it, the\nrun fails. When that happens after the message was queued, the host first\nremoves the queued message, if the chat still exists.",
+      "properties": {
+        "kind": {
+          "const": "chat"
+        },
+        "session": {
+          "$ref": "#/$defs/URI",
+          "description": "Session that currently owns {@link AutomationChatTarget.chat}. The host\nmaintains it: when the chat moves to another session, the host updates\nthe definition and publishes it with\n{@link AutomationSetAction | `automation/set`}."
+        },
+        "chat": {
+          "$ref": "#/$defs/URI",
+          "description": "Chat that receives each run's message."
+        }
+      },
+      "required": [
+        "kind",
+        "session",
+        "chat"
+      ]
+    },
     "AutomationTriggerEventDefinition": {
       "type": "object",
       "description": "Describes one host-defined trigger event.",
@@ -5591,7 +5990,7 @@
     },
     "AutomationSessionTemplate": {
       "type": "object",
-      "description": "Template from which the host creates a fresh session for each automation run.\n\nThe host revalidates every selection when the run starts. Definitions never\ncarry credentials, confirmation decisions, or durable permission grants.",
+      "description": "Template from which the host creates a session for an automation run.\n{@link AutomationDefinition.target} decides whether a run creates one. In a\nsession a run continues, only {@link AutomationSessionTemplate.model |\n`model`} and {@link AutomationSessionTemplate.agent | `agent`} apply, to the\nrun's message.",
       "properties": {
         "provider": {
           "type": "string",
@@ -5622,13 +6021,13 @@
           "items": {
             "$ref": "#/$defs/ClientPluginCustomization"
           },
-          "description": "Client plugins to make available in every run session, in the same\npublished shape as\n{@link SessionActiveClient.customizations | `activeClients[].customizations`}.\nEntries are keyed by `id`.\n\nRuns usually start when no client is connected, so the host does not\nresolve these URIs at run time. Instead, when it accepts a\n{@link AutomationCreateRequestedAction | `automation/createRequested`} or\n{@link AutomationUpdateRequestedAction | `automation/updateRequested`}\nthat adds an entry or changes an entry's `uri` or `nonce`, the host\ncaptures a host-owned copy of the plugin. For client-served URIs such as\n`virtual://…`, it reads the contents from the dispatching client with\nserver→client `resource*` requests. If a capture fails, the host rejects\nthe whole action. Entries whose `id`, `uri`, and `nonce` are unchanged keep\ntheir existing copy, so any client can re-submit a template it received\nwithout being able to serve the plugin itself. The resulting copies are\nreported in {@link AutomationEntry.customizations}.\n\nThe host MAY share one stored copy between entries with equal `uri` and\n`nonce`, including across automations; this is not observable to clients.\n\nClients MUST NOT set this field unless the host advertises\n{@link AutomationCapabilities.customizations}."
+          "description": "Client plugins to make available in every session a run creates, in the same\npublished shape as\n{@link SessionActiveClient.customizations | `activeClients[].customizations`}.\nEntries are keyed by `id`.\n\nRuns usually start when no client is connected, so the host does not\nresolve these URIs at run time. Instead, when it accepts a\n{@link AutomationCreateRequestedAction | `automation/createRequested`} or\n{@link AutomationUpdateRequestedAction | `automation/updateRequested`}\nthat adds an entry or changes an entry's `uri` or `nonce`, the host\ncaptures a host-owned copy of the plugin. For client-served URIs such as\n`virtual://…`, it reads the contents from the dispatching client with\nserver→client `resource*` requests. If a capture fails, the host rejects\nthe whole action. Entries whose `id`, `uri`, and `nonce` are unchanged keep\ntheir existing copy, so any client can re-submit a template it received\nwithout being able to serve the plugin itself. The resulting copies are\nreported in {@link AutomationEntry.customizations}.\n\nThe host MAY share one stored copy between entries with equal `uri` and\n`nonce`, including across automations; this is not observable to clients.\n\nClients MUST NOT set this field unless the host advertises\n{@link AutomationCapabilities.customizations}."
         }
       }
     },
     "AutomationDefinition": {
       "type": "object",
-      "description": "Durable, client-editable definition of an automation.\n\nA definition combines the initial automation message, the session template\nused for each run, and zero or more automatic triggers. Run history,\ntimestamps, and currently allowed operations live on\n{@link AutomationEntry} rather than in the definition.",
+      "description": "Durable, client-editable definition of an automation.\n\nA definition combines the message each run sends, the session template, the\nrun target, and zero or more automatic triggers. Run history,\ntimestamps, and currently allowed operations live on\n{@link AutomationEntry} rather than in the definition.",
       "properties": {
         "title": {
           "type": "string",
@@ -5636,11 +6035,11 @@
         },
         "message": {
           "$ref": "#/$defs/Message",
-          "description": "Initial message sent to every newly created run session. Its\n{@link Message.origin} kind MUST be {@link MessageKind.Automation}."
+          "description": "Message each run sends (see {@link AutomationDefinition.target}). Its\n{@link Message.origin} kind MUST be {@link MessageKind.Automation}."
         },
         "session": {
           "$ref": "#/$defs/AutomationSessionTemplate",
-          "description": "Template used to create fresh sessions for each run."
+          "description": "Template for the sessions runs create. Its model and agent also apply to\na run's turn in a continued session."
         },
         "enabled": {
           "type": "boolean",
@@ -5696,6 +6095,10 @@
           "type": "object",
           "additionalProperties": {},
           "description": "Opaque implementation-defined metadata. Clients MUST preserve unknown\nentries when updating the definition."
+        },
+        "target": {
+          "$ref": "#/$defs/AutomationTarget",
+          "description": "Where each run sends {@link AutomationDefinition.message}. Absence means\n{@link AutomationTargetKind.NewSession}."
         }
       },
       "required": [
@@ -5720,7 +6123,7 @@
         },
         "nextRunAt": {
           "type": "string",
-          "description": "Earliest schedule occurrence awaiting evaluation, as an ISO 8601 timestamp. It may be in the past while catch-up is pending."
+          "description": "Earliest schedule or one-time occurrence awaiting evaluation, as an ISO 8601 timestamp. It may be in the past while catch-up is pending."
         },
         "runCount": {
           "type": "number",
@@ -5749,7 +6152,7 @@
           "items": {
             "$ref": "#/$defs/PluginCustomization"
           },
-          "description": "Host-owned copies of the plugins in\n{@link AutomationSessionTemplate.customizations}, one per template entry\nwith the same `id`. Absent when the template has no customizations.\n\nEach copy's `uri` identifies the captured contents, which clients can\nbrowse with `resourceRead`. `children` and `load` report what the host\nfound in that copy, independent of whether the originating client is\nconnected. `clientId` is absent because the copy no longer depends on a\nclient.\n\nEvery run session receives these plugins in\n{@link SessionState.customizations}, with the enablement from the\nmatching template entry."
+          "description": "Host-owned copies of the plugins in\n{@link AutomationSessionTemplate.customizations}, one per template entry\nwith the same `id`. Absent when the template has no customizations.\n\nEach copy's `uri` identifies the captured contents, which clients can\nbrowse with `resourceRead`. `children` and `load` report what the host\nfound in that copy, independent of whether the originating client is\nconnected. `clientId` is absent because the copy no longer depends on a\nclient.\n\nEvery session a run creates receives these plugins in\n{@link SessionState.customizations}, with the enablement from the\nmatching template entry."
         },
         "createdAt": {
           "type": "string",
@@ -5816,11 +6219,11 @@
         },
         "triggerId": {
           "type": "string",
-          "description": "Matches the stable {@link AutomationScheduleTrigger.id} or\n{@link AutomationEventTrigger.id} in the definition."
+          "description": "Matches the stable {@link AutomationScheduleTrigger.id},\n{@link AutomationEventTrigger.id}, or {@link AutomationOneTimeTrigger.id}\nin the definition."
         },
         "scheduledFor": {
           "type": "string",
-          "description": "Intended schedule occurrence as an ISO 8601 timestamp. Present for\nschedule triggers and normally absent for event triggers."
+          "description": "Intended schedule occurrence as an ISO 8601 timestamp. Present for\nschedule and one-time triggers and normally absent for event triggers."
         },
         "catchUp": {
           "type": "boolean",
@@ -5839,7 +6242,7 @@
     },
     "AutomationPendingRunLifecycle": {
       "type": "object",
-      "description": "A durable run exists but has not begun external execution.",
+      "description": "A durable run exists but has not begun external execution. A run that\ncontinues a session also stays pending while that session's chat runs\nanother turn (see {@link AutomationPreviousSessionTarget}).",
       "properties": {
         "status": {
           "const": "pending"
@@ -5856,7 +6259,7 @@
     },
     "AutomationRunningRunLifecycle": {
       "type": "object",
-      "description": "The run is executing linked sessions or awaiting interaction on them.\n\nLinked {@link SessionState.status} and {@link SessionState.inputNeeded}\nremain authoritative for whether user attention or client-side work is\nrequired.",
+      "description": "The run's work in linked sessions is executing or awaiting interaction.\n\nLinked {@link SessionState.status} and {@link SessionState.inputNeeded}\nremain authoritative for whether user attention or client-side work is\nrequired.",
       "properties": {
         "status": {
           "const": "running"
@@ -5897,7 +6300,7 @@
         },
         "usage": {
           "$ref": "#/$defs/UsageInfo",
-          "description": "Optional aggregate model usage across all linked sessions."
+          "description": "Optional aggregate model usage of the run's work in its linked sessions."
         }
       },
       "required": [
@@ -6031,7 +6434,7 @@
           "items": {
             "$ref": "#/$defs/URI"
           },
-          "description": "Ordered, unique session URIs belonging to this run, each matching\n{@link SessionState.resource}. Entries may represent retries, parallel\nworkers, or delegated attempts."
+          "description": "Ordered, unique session URIs belonging to this run, each matching\n{@link SessionState.resource}. Entries may represent retries, parallel\nworkers, delegated attempts, or a session continued from an earlier run."
         },
         "primarySession": {
           "$ref": "#/$defs/URI",
@@ -6055,6 +6458,477 @@
       "type": "object",
       "description": "Present when the host supports `createTcpConnection`.\n\nA client creates a connection with `createTcpConnection`, then subscribes to\nits channel with windowed delivery. A TCP channel's state is an\n{@link EmptyState}; its data is sent in `tcp/data` and `tcp/eof`\nnotifications. TCP connections do not survive the loss of the AHP connection.\n\nStability: 1.0 - Early development.",
       "properties": {}
+    },
+    "SearchCapability": {
+      "type": "object",
+      "description": "Present when the host supports `createSearch`.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SearchTargetKind"
+          },
+          "description": "The target kinds the host can search. A client MUST NOT send a\n{@link SearchTarget} whose kind is not listed here."
+        }
+      },
+      "required": [
+        "targets"
+      ]
+    },
+    "SearchQuery": {
+      "type": "object",
+      "description": "What a search looks for and where.\n\nThe client sends a query in `createSearch` and replaces it with\n{@link SearchQueryChangedAction | `search/queryChanged`}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The text to search for. Its meaning depends on the target: see\n{@link SearchTarget}. An empty `text` matches nothing; the host completes\nthe search with no results."
+        },
+        "matchCase": {
+          "type": "boolean",
+          "description": "Match case. Defaults to `false`."
+        },
+        "wholeWord": {
+          "type": "boolean",
+          "description": "Match only whole words. Defaults to `false`."
+        },
+        "isRegex": {
+          "type": "boolean",
+          "description": "Treat `text` as a regular expression. Defaults to `false`."
+        },
+        "fuzzy": {
+          "type": "boolean",
+          "description": "A hint that precise matching isn't expected, for example because the\nsearch powers a quick-find picker. The host MAY then match loosely, rank\nresults by how well they match, and ignore {@link isRegex} and\n{@link wholeWord}. Defaults to `false`."
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SearchTarget"
+          },
+          "description": "Where to search. MUST contain at least one target."
+        },
+        "maxResults": {
+          "type": "integer",
+          "description": "The maximum number of results. The host MAY apply a lower limit, and\ncompletes the search with {@link SearchCompletionReason.LimitReached}\nwhen it reaches the limit that applies.",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "text",
+        "targets"
+      ]
+    },
+    "FileSearchTargetBase": {
+      "type": "object",
+      "description": "Shared fields for file search targets.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "roots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/URI"
+          },
+          "description": "The folders to search. MUST contain at least one URI."
+        },
+        "includes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Glob patterns relative to a root. When present, only matching files are searched."
+        },
+        "excludes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Glob patterns relative to a root. Matching files are not searched."
+        },
+        "includeIgnored": {
+          "type": "boolean",
+          "description": "Also search files that the host's ignore rules, such as `.gitignore`\nfiles, would otherwise skip. Defaults to `false`. `excludes` still apply."
+        }
+      },
+      "required": [
+        "roots"
+      ]
+    },
+    "FileNamesSearchTarget": {
+      "type": "object",
+      "description": "Searches file paths under {@link FileSearchTargetBase.roots}.\n\nThe host decides how to match {@link SearchQuery.text} against file paths,\nfor example with fuzzy matching, and which query options apply. Results\nare {@link FileNameSearchResult}s.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "roots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/URI"
+          },
+          "description": "The folders to search. MUST contain at least one URI."
+        },
+        "includes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Glob patterns relative to a root. When present, only matching files are searched."
+        },
+        "excludes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Glob patterns relative to a root. Matching files are not searched."
+        },
+        "includeIgnored": {
+          "type": "boolean",
+          "description": "Also search files that the host's ignore rules, such as `.gitignore`\nfiles, would otherwise skip. Defaults to `false`. `excludes` still apply."
+        },
+        "kind": {
+          "const": "fileNames"
+        }
+      },
+      "required": [
+        "roots",
+        "kind"
+      ]
+    },
+    "FileTextSearchTarget": {
+      "type": "object",
+      "description": "Searches the text content of files under {@link FileSearchTargetBase.roots}.\nResults are {@link FileTextSearchResult}s.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "roots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/URI"
+          },
+          "description": "The folders to search. MUST contain at least one URI."
+        },
+        "includes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Glob patterns relative to a root. When present, only matching files are searched."
+        },
+        "excludes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Glob patterns relative to a root. Matching files are not searched."
+        },
+        "includeIgnored": {
+          "type": "boolean",
+          "description": "Also search files that the host's ignore rules, such as `.gitignore`\nfiles, would otherwise skip. Defaults to `false`. `excludes` still apply."
+        },
+        "kind": {
+          "const": "fileText"
+        }
+      },
+      "required": [
+        "roots",
+        "kind"
+      ]
+    },
+    "SessionsSearchTarget": {
+      "type": "object",
+      "description": "Searches the host's sessions, the same sessions that `listSessions`\nreturns. The host decides which session content it matches, for example\ntitles or requests. Results are {@link SessionSearchResult}s.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "sessions"
+        }
+      },
+      "required": [
+        "kind"
+      ]
+    },
+    "ChatMessagesSearchTarget": {
+      "type": "object",
+      "description": "Searches the visible text of chat requests and responses, including the\nresponses of deferred turns. Results are\n{@link ChatMessageSearchResult}s.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "kind": {
+          "const": "chatMessages"
+        },
+        "chats": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/URI"
+          },
+          "description": "The chats to search. MUST contain at least one chat URI."
+        }
+      },
+      "required": [
+        "kind",
+        "chats"
+      ]
+    },
+    "SearchHighlight": {
+      "type": "object",
+      "description": "A matched span within {@link SearchMatch.text}: the half-open interval\n`[rangeStart, rangeEnd)` of character offsets, measured in UTF-16 code\nunits, as in {@link CompletionItem.rangeStart}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "rangeStart": {
+          "type": "integer",
+          "description": "The start of the span.",
+          "minimum": 0
+        },
+        "rangeEnd": {
+          "type": "integer",
+          "description": "The end of the span, exclusive. MUST be greater than {@link rangeStart}\nand at most the length of {@link SearchMatch.text}.",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "rangeStart",
+        "rangeEnd"
+      ]
+    },
+    "SearchMatch": {
+      "type": "object",
+      "description": "The matched text of a result, with the matched spans highlighted. The host\nchooses how much text around the match to include.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "description": "The text to display."
+        },
+        "highlights": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SearchHighlight"
+          },
+          "description": "The matched spans, in order. Spans MUST NOT overlap."
+        }
+      },
+      "required": [
+        "text",
+        "highlights"
+      ]
+    },
+    "SearchResultBase": {
+      "type": "object",
+      "description": "Shared fields for search results. Each result is one match.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/URI",
+          "description": "The resource that contains the match."
+        },
+        "match": {
+          "$ref": "#/$defs/SearchMatch",
+          "description": "The text to display, with the matched spans highlighted."
+        },
+        "score": {
+          "type": "number",
+          "description": "How well the result matches; higher is better. Scores have no fixed\nrange, and are comparable across all results of one search. Clients\nSHOULD show results in descending score order. A host that does not rank\nresults omits the score."
+        }
+      },
+      "required": [
+        "resource",
+        "match"
+      ]
+    },
+    "FileNameSearchResult": {
+      "type": "object",
+      "description": "A file whose path matches. {@link SearchResultBase.resource} is the file;\nthe match text is its path, usually relative to the root that contains it.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/URI",
+          "description": "The resource that contains the match."
+        },
+        "match": {
+          "$ref": "#/$defs/SearchMatch",
+          "description": "The text to display, with the matched spans highlighted."
+        },
+        "score": {
+          "type": "number",
+          "description": "How well the result matches; higher is better. Scores have no fixed\nrange, and are comparable across all results of one search. Clients\nSHOULD show results in descending score order. A host that does not rank\nresults omits the score."
+        },
+        "kind": {
+          "const": "fileName"
+        }
+      },
+      "required": [
+        "resource",
+        "match",
+        "kind"
+      ]
+    },
+    "FileTextSearchResult": {
+      "type": "object",
+      "description": "A match in the text of a file. {@link SearchResultBase.resource} is the\nfile; the match text is the text around the match, usually its line.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/URI",
+          "description": "The resource that contains the match."
+        },
+        "match": {
+          "$ref": "#/$defs/SearchMatch",
+          "description": "The text to display, with the matched spans highlighted."
+        },
+        "score": {
+          "type": "number",
+          "description": "How well the result matches; higher is better. Scores have no fixed\nrange, and are comparable across all results of one search. Clients\nSHOULD show results in descending score order. A host that does not rank\nresults omits the score."
+        },
+        "kind": {
+          "const": "fileText"
+        },
+        "range": {
+          "$ref": "#/$defs/TextRange",
+          "description": "The location of the match in the file."
+        }
+      },
+      "required": [
+        "resource",
+        "match",
+        "kind",
+        "range"
+      ]
+    },
+    "SessionSearchResult": {
+      "type": "object",
+      "description": "A session whose content matches. {@link SearchResultBase.resource} is the\nsession URI.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/URI",
+          "description": "The resource that contains the match."
+        },
+        "match": {
+          "$ref": "#/$defs/SearchMatch",
+          "description": "The text to display, with the matched spans highlighted."
+        },
+        "score": {
+          "type": "number",
+          "description": "How well the result matches; higher is better. Scores have no fixed\nrange, and are comparable across all results of one search. Clients\nSHOULD show results in descending score order. A host that does not rank\nresults omits the score."
+        },
+        "kind": {
+          "const": "session"
+        },
+        "title": {
+          "type": "string",
+          "description": "The session's title."
+        }
+      },
+      "required": [
+        "resource",
+        "match",
+        "kind",
+        "title"
+      ]
+    },
+    "ChatMessageSearchResult": {
+      "type": "object",
+      "description": "A match in a chat request or response. {@link SearchResultBase.resource}\nis the chat URI.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "resource": {
+          "$ref": "#/$defs/URI",
+          "description": "The resource that contains the match."
+        },
+        "match": {
+          "$ref": "#/$defs/SearchMatch",
+          "description": "The text to display, with the matched spans highlighted."
+        },
+        "score": {
+          "type": "number",
+          "description": "How well the result matches; higher is better. Scores have no fixed\nrange, and are comparable across all results of one search. Clients\nSHOULD show results in descending score order. A host that does not rank\nresults omits the score."
+        },
+        "kind": {
+          "const": "chatMessage"
+        },
+        "title": {
+          "type": "string",
+          "description": "The chat's title."
+        },
+        "turnId": {
+          "type": "string",
+          "description": "The ID of the turn that contains the match."
+        }
+      },
+      "required": [
+        "resource",
+        "match",
+        "kind",
+        "title",
+        "turnId"
+      ]
+    },
+    "SearchPendingLifecycleState": {
+      "type": "object",
+      "description": "The query changed and the host has not replaced the results yet. Clients\nMAY show the previous query's results differently, for example dimmed.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "status": {
+          "const": "pending"
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "SearchRunningLifecycleState": {
+      "type": "object",
+      "description": "The host is searching and may add more results.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "status": {
+          "const": "running"
+        }
+      },
+      "required": [
+        "status"
+      ]
+    },
+    "SearchCompletedLifecycleState": {
+      "type": "object",
+      "description": "The host found every result for the query. A host that watches the\nsearched files, sessions, or chats MAY still change the results later.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "status": {
+          "const": "completed"
+        },
+        "reason": {
+          "$ref": "#/$defs/SearchCompletionReason",
+          "description": "Why the search completed."
+        }
+      },
+      "required": [
+        "status",
+        "reason"
+      ]
+    },
+    "SearchFailedLifecycleState": {
+      "type": "object",
+      "description": "The search failed. Results found before the failure remain in\n{@link SearchState.results}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "status": {
+          "const": "failed"
+        },
+        "error": {
+          "$ref": "#/$defs/ErrorInfo",
+          "description": "Why the search failed, for example an invalid regular expression."
+        }
+      },
+      "required": [
+        "status",
+        "error"
+      ]
+    },
+    "SearchState": {
+      "type": "object",
+      "description": "Full state for one search, returned when a client subscribes to its\n`ahp-search:` URI.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "query": {
+          "$ref": "#/$defs/SearchQuery",
+          "description": "The current query."
+        },
+        "results": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SearchResult"
+          },
+          "description": "Results in the order the host found them. Sort by\n{@link SearchResultBase.score} to rank them. While {@link lifecycle} is\n{@link SearchLifecycleStatus.Pending | pending}, these are results for the\nprevious query."
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/SearchLifecycleState",
+          "description": "Where the search is in its lifecycle."
+        }
+      },
+      "required": [
+        "query",
+        "results",
+        "lifecycle"
+      ]
     },
     "StringOrMarkdown": {
       "oneOf": [
@@ -6091,6 +6965,23 @@
         }
       ],
       "description": "A primitive JSON value: a string, number, boolean, or `null`."
+    },
+    "ModelSourceState": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ModelSourceStartingState"
+        },
+        {
+          "$ref": "#/$defs/ModelSourceReadyState"
+        },
+        {
+          "$ref": "#/$defs/ModelSourceAuthRequiredState"
+        },
+        {
+          "$ref": "#/$defs/ModelSourceErrorState"
+        }
+      ],
+      "description": "Lifecycle state of a {@link ModelSource}, discriminated by\n`kind` (a {@link ModelSourceStatus} value)."
     },
     "SessionOrigin": {
       "$ref": "#/$defs/AutomationSessionOrigin",
@@ -6401,6 +7292,17 @@
       ],
       "description": "Draft, submitted, or skipped answer for one question."
     },
+    "Turn": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/MaterializedTurn"
+        },
+        {
+          "$ref": "#/$defs/DeferredTurn"
+        }
+      ],
+      "description": "A completed request/response cycle: either a {@link MaterializedTurn} with\nits full response or a {@link DeferredTurn}, discriminated by `isDeferred`."
+    },
     "MessageAttachment": {
       "oneOf": [
         {
@@ -6577,6 +7479,9 @@
         },
         {
           "$ref": "#/$defs/AutomationEventTrigger"
+        },
+        {
+          "$ref": "#/$defs/AutomationOneTimeTrigger"
         }
       ],
       "description": "An automatic trigger that can create runs for an enabled automation.\n\nManual execution is not represented as a trigger. An empty trigger list\ntherefore means the automation is manual-only."
@@ -6591,6 +7496,20 @@
         }
       ],
       "description": "One self-disable rule in {@link AutomationDefinition.disableConditions}.\nThe host disables scheduling once any rule is met (logical OR)."
+    },
+    "AutomationTarget": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/AutomationNewSessionTarget"
+        },
+        {
+          "$ref": "#/$defs/AutomationPreviousSessionTarget"
+        },
+        {
+          "$ref": "#/$defs/AutomationChatTarget"
+        }
+      ],
+      "description": "Where the runs of an automation send {@link AutomationDefinition.message}.\n\nClients SHOULD NOT author {@link AutomationPreviousSessionTarget} or\n{@link AutomationChatTarget} unless the host advertises\n{@link AutomationTargetsCapabilities.previousSession} or\n{@link AutomationTargetsCapabilities.chat}, respectively."
     },
     "AutomationRunOrigin": {
       "oneOf": [
@@ -6623,6 +7542,57 @@
       ],
       "description": "Discriminated lifecycle of an automation run."
     },
+    "SearchTarget": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FileNamesSearchTarget"
+        },
+        {
+          "$ref": "#/$defs/FileTextSearchTarget"
+        },
+        {
+          "$ref": "#/$defs/SessionsSearchTarget"
+        },
+        {
+          "$ref": "#/$defs/ChatMessagesSearchTarget"
+        }
+      ],
+      "description": "One place to search."
+    },
+    "SearchResult": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FileNameSearchResult"
+        },
+        {
+          "$ref": "#/$defs/FileTextSearchResult"
+        },
+        {
+          "$ref": "#/$defs/SessionSearchResult"
+        },
+        {
+          "$ref": "#/$defs/ChatMessageSearchResult"
+        }
+      ],
+      "description": "One search match."
+    },
+    "SearchLifecycleState": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SearchPendingLifecycleState"
+        },
+        {
+          "$ref": "#/$defs/SearchRunningLifecycleState"
+        },
+        {
+          "$ref": "#/$defs/SearchCompletedLifecycleState"
+        },
+        {
+          "$ref": "#/$defs/SearchFailedLifecycleState"
+        }
+      ],
+      "description": "Discriminated lifecycle of a search."
+    },
     "URI": {
       "type": "string",
       "description": "A URI string (e.g. `ahp-root://`, `ahp-session:/<uuid>`, or `ahp-chat:/<uuid>`)."
@@ -6636,6 +7606,10 @@
       "type": "string",
       "description": "How the server resumes sending data on a windowed subscription after\nreconnection."
     },
+    "AhpErrorCode": {
+      "type": "integer",
+      "description": "An AHP application error code, such as a value of `AhpErrorCodes`."
+    },
     "PolicyState": {
       "enum": [
         "enabled",
@@ -6644,6 +7618,16 @@
       ],
       "type": "string",
       "description": "Policy configuration state for a model."
+    },
+    "ModelSourceAuthRequiredReason": {
+      "enum": [
+        "required",
+        "expired",
+        "rejected",
+        "revoked"
+      ],
+      "type": "string",
+      "description": "Why a model source needs a credential. Specific to model sources: the\nshared `AuthRequiredReason` folds rejection and revocation into `expired`."
     },
     "SessionStatus": {
       "type": "integer",
@@ -6758,6 +7742,12 @@
       "type": "string",
       "description": "Computation lifecycle of a {@link ChangesetState}."
     },
+    "ChangesetFileStatus": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "Bitset flags describing host-reported activity on a {@link ChangesetFile}.\n\nKnown flags:\n\n- `Editing` (1): The host reports an ongoing edit to this file."
+    },
     "ChangesetOperationScope": {
       "enum": [
         "changeset",
@@ -6802,6 +7792,24 @@
       ],
       "type": "string",
       "description": "Operations the host currently permits for an automation.\n\nThe list on {@link AutomationEntry.operations} is authoritative and may\nchange over time. Clients MUST NOT infer permission from capabilities alone:\ncapabilities describe what the host implementation can support, while\noperations describe what is allowed for this particular automation now."
+    },
+    "SearchTargetKind": {
+      "enum": [
+        "fileNames",
+        "fileText",
+        "sessions",
+        "chatMessages"
+      ],
+      "type": "string",
+      "description": "Discriminant for {@link SearchTarget}."
+    },
+    "SearchCompletionReason": {
+      "enum": [
+        "exhausted",
+        "limitReached"
+      ],
+      "type": "string",
+      "description": "Why a search completed."
     }
   }
 }

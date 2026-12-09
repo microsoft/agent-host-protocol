@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Route changeset, annotations, and resource-watch action envelopes through their reducers in Rust `MultiHostStateMirror::apply_envelope` instead of silently dropping updates.",
+  "targets": ["rust"]
+}

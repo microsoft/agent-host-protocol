@@ -39,6 +39,10 @@ public enum AhpErrorCodes {
     public static let permissionDenied = -32009
     /// The target resource already exists and the operation does not allow overwriting
     public static let alreadyExists = -32010
+    /// A request or turn needs a registered model source that can't serve it
+    public static let modelSourceUnavailable = -32013
+    /// A changeset URI names a repository that the owning session or chat doesn't list
+    public static let repositoryNotFound = -32014
 }
 
 // MARK: - Error Detail Payloads

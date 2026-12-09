@@ -11,13 +11,17 @@
 use ahp::hosts::{HostId, HostSubscriptionEvent};
 use ahp::{HostedResourceKey, MultiHostStateMirror, SubscriptionEvent};
 use ahp_types::actions::{
-    ActionEnvelope, CanvasStateChangedAction, RootActiveSessionsChangedAction,
-    RootAgentsChangedAction, SessionTitleChangedAction, StateAction,
+    ActionEnvelope, AnnotationsSetAction, CanvasStateChangedAction, ChangesetFileSetAction,
+    RootActiveSessionsChangedAction, RootAgentsChangedAction, SearchLifecycleChangedAction,
+    SessionTitleChangedAction, StateAction,
 };
 use ahp_types::common::ROOT_RESOURCE_URI;
 use ahp_types::state::{
-    AgentInfo, CanvasState, RootState, SessionLifecycle, SessionState, SessionStatus,
-    SessionSummary, Snapshot, SnapshotState,
+    AgentInfo, Annotation, AnnotationOrigin, AnnotationsState, CanvasState, ChangesetFile,
+    ChangesetState, ChangesetStatus, FileEdit, RootState, SearchCompletedLifecycleState,
+    SearchCompletionReason, SearchLifecycleState, SearchPendingLifecycleState, SearchQuery,
+    SearchState, SearchTarget, SessionLifecycle, SessionState, SessionStatus, SessionSummary,
+    SessionsSearchTarget, Snapshot, SnapshotState,
 };
 
 fn agent(provider: &str) -> AgentInfo {
@@ -29,6 +33,8 @@ fn agent(provider: &str) -> AgentInfo {
         protected_resources: None,
         customizations: None,
         capabilities: None,
+        icons: None,
+        meta: None,
     }
 }
 
@@ -40,6 +46,7 @@ fn root_snapshot(agents: Vec<AgentInfo>) -> Snapshot {
             active_sessions: None,
             terminals: None,
             config: None,
+            model_sources: None,
             meta: None,
         })),
         from_seq: 0,
@@ -65,6 +72,7 @@ fn session_state(title: &str, _resource: &str) -> SessionState {
         config: None,
         customizations: None,
         changesets: None,
+        repositories: None,
         input_needed: None,
         meta: None,
     }
@@ -172,7 +180,7 @@ fn canvases_are_reduced_and_reset_per_host() {
         canvas_id: "preview".into(),
         title: None,
         status: None,
-        url: Some("https://example.test/original".into()),
+        uri: Some("https://example.test/original".into()),
     };
     let snapshot = Snapshot {
         resource: uri.into(),
@@ -187,7 +195,7 @@ fn canvases_are_reduced_and_reset_per_host() {
             channel: uri.into(),
             action: StateAction::CanvasStateChanged(CanvasStateChangedAction {
                 canvas: CanvasState {
-                    url: None,
+                    uri: None,
                     ..initial.clone()
                 },
             }),
@@ -199,8 +207,8 @@ fn canvases_are_reduced_and_reset_per_host() {
     let alpha_key = HostedResourceKey::new(alpha.clone(), uri);
     let beta_key = HostedResourceKey::new(beta, uri);
     let targeted = (
-        mirror.canvases()[&alpha_key].url.clone(),
-        mirror.canvases()[&beta_key].url.clone(),
+        mirror.canvases()[&alpha_key].uri.clone(),
+        mirror.canvases()[&beta_key].uri.clone(),
     );
     mirror.reset_host(&alpha);
     let reset = (
@@ -210,7 +218,73 @@ fn canvases_are_reduced_and_reset_per_host() {
     mirror.reset();
     assert_eq!(
         (targeted, reset, mirror.canvases().is_empty()),
-        ((None, initial.url), (false, true), true),
+        ((None, initial.uri), (false, true), true),
+    );
+}
+
+#[test]
+fn searches_are_reduced_and_reset_per_host() {
+    let mut mirror = MultiHostStateMirror::new();
+    let uri = "ahp-search:/s1";
+    let alpha = HostId::new("alpha");
+    let beta = HostId::new("beta");
+    let snapshot = Snapshot {
+        resource: uri.into(),
+        state: SnapshotState::Search(Box::new(SearchState {
+            query: SearchQuery {
+                text: "parseConfig".into(),
+                match_case: None,
+                whole_word: None,
+                is_regex: None,
+                fuzzy: None,
+                targets: vec![SearchTarget::Sessions(SessionsSearchTarget {
+                    extra: Default::default(),
+                })],
+                max_results: None,
+                extra: Default::default(),
+            },
+            results: vec![],
+            lifecycle: SearchLifecycleState::Pending(SearchPendingLifecycleState {}),
+        })),
+        from_seq: 1,
+    };
+    mirror.apply_snapshot(&alpha, &snapshot);
+    mirror.apply_snapshot(&beta, &snapshot);
+    mirror.apply_envelope(
+        &alpha,
+        &ActionEnvelope {
+            channel: uri.into(),
+            action: StateAction::SearchLifecycleChanged(SearchLifecycleChangedAction {
+                lifecycle: SearchLifecycleState::Completed(SearchCompletedLifecycleState {
+                    reason: SearchCompletionReason::Exhausted,
+                }),
+            }),
+            server_seq: 2,
+            origin: None,
+            rejection_reason: None,
+        },
+    );
+    let alpha_key = HostedResourceKey::new(alpha.clone(), uri);
+    let beta_key = HostedResourceKey::new(beta, uri);
+    let targeted = (
+        matches!(
+            mirror.searches()[&alpha_key].lifecycle,
+            SearchLifecycleState::Completed(_)
+        ),
+        matches!(
+            mirror.searches()[&beta_key].lifecycle,
+            SearchLifecycleState::Completed(_)
+        ),
+    );
+    mirror.reset_host(&alpha);
+    let reset = (
+        mirror.searches().contains_key(&alpha_key),
+        mirror.searches().contains_key(&beta_key),
+    );
+    mirror.reset();
+    assert_eq!(
+        (targeted, reset, mirror.searches().is_empty()),
+        ((true, false), (false, true), true),
     );
 }
 
@@ -576,4 +650,112 @@ fn non_action_event_is_ignored() {
         .map(|r| r.agents.is_empty())
         .unwrap_or(false));
     assert!(mirror.sessions().is_empty());
+}
+
+#[test]
+fn changesets_are_reduced_and_isolated_per_host() {
+    let mut mirror = MultiHostStateMirror::new();
+    let uri = "ahp-changeset:/c1";
+    let alpha = HostId::new("alpha");
+    let beta = HostId::new("beta");
+    let snapshot = Snapshot {
+        resource: uri.into(),
+        state: SnapshotState::Changeset(Box::new(ChangesetState {
+            status: ChangesetStatus::Ready,
+            error: None,
+            files: vec![],
+            operations: None,
+        })),
+        from_seq: 1,
+    };
+
+    mirror.apply_snapshot(&alpha, &snapshot);
+    mirror.apply_snapshot(&beta, &snapshot);
+
+    mirror.apply_envelope(
+        &alpha,
+        &ActionEnvelope {
+            channel: uri.into(),
+            action: StateAction::ChangesetFileSet(ChangesetFileSetAction {
+                file: ChangesetFile {
+                    id: "f1".into(),
+                    edit: FileEdit {
+                        before: None,
+                        after: None,
+                        diff: None,
+                    },
+                    reviewed: None,
+                    meta: None,
+                    nonce: None,
+                    status: None,
+                },
+            }),
+            server_seq: 2,
+            origin: None,
+            rejection_reason: None,
+        },
+    );
+
+    let alpha_key = HostedResourceKey::new(alpha.clone(), uri);
+    let beta_key = HostedResourceKey::new(beta, uri);
+    assert_eq!(mirror.changesets()[&alpha_key].files.len(), 1);
+    assert_eq!(mirror.changesets()[&alpha_key].files[0].id, "f1");
+    assert!(mirror.changesets()[&beta_key].files.is_empty());
+
+    mirror.reset_host(&alpha);
+    assert!(!mirror.changesets().contains_key(&alpha_key));
+    assert!(mirror.changesets().contains_key(&beta_key));
+}
+
+#[test]
+fn annotations_are_reduced_and_isolated_per_host() {
+    let mut mirror = MultiHostStateMirror::new();
+    let uri = "ahp-annotations:/a1";
+    let alpha = HostId::new("alpha");
+    let beta = HostId::new("beta");
+    let snapshot = Snapshot {
+        resource: uri.into(),
+        state: SnapshotState::Annotations(Box::new(AnnotationsState {
+            annotations: vec![],
+        })),
+        from_seq: 1,
+    };
+
+    mirror.apply_snapshot(&alpha, &snapshot);
+    mirror.apply_snapshot(&beta, &snapshot);
+
+    mirror.apply_envelope(
+        &alpha,
+        &ActionEnvelope {
+            channel: uri.into(),
+            action: StateAction::AnnotationsSet(AnnotationsSetAction {
+                annotation: Annotation {
+                    id: "ann-1".into(),
+                    origin: AnnotationOrigin {
+                        session: "ahp-session:/s1".into(),
+                        chat: None,
+                        turn_id: None,
+                    },
+                    resource: "file:///workspace/src/main.rs".into(),
+                    range: None,
+                    resolved: false,
+                    entries: vec![],
+                    meta: None,
+                },
+            }),
+            server_seq: 2,
+            origin: None,
+            rejection_reason: None,
+        },
+    );
+
+    let alpha_key = HostedResourceKey::new(alpha.clone(), uri);
+    let beta_key = HostedResourceKey::new(beta, uri);
+    assert_eq!(mirror.annotations()[&alpha_key].annotations.len(), 1);
+    assert_eq!(mirror.annotations()[&alpha_key].annotations[0].id, "ann-1");
+    assert!(mirror.annotations()[&beta_key].annotations.is_empty());
+
+    mirror.reset_host(&alpha);
+    assert!(!mirror.annotations().contains_key(&alpha_key));
+    assert!(mirror.annotations().contains_key(&beta_key));
 }

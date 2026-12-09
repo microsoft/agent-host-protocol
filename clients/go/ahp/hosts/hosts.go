@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -109,6 +110,10 @@ type ReconnectPolicy struct {
 	// reconnect succeeds, so a later drop starts fresh from
 	// InitialBackoff.
 	ResetOnSuccess bool
+
+	// disabled distinguishes an explicit DisabledReconnectPolicy() from
+	// an unset zero-value ReconnectPolicy{}.
+	disabled bool
 }
 
 // DefaultReconnectPolicy returns a reasonable exponential backoff:
@@ -126,31 +131,57 @@ func DefaultReconnectPolicy() ReconnectPolicy {
 // DisabledReconnectPolicy returns a policy that does not attempt to
 // reconnect after a drop.
 func DisabledReconnectPolicy() ReconnectPolicy {
-	return ReconnectPolicy{MaxAttempts: 0, InitialBackoff: 0}
+	return ReconnectPolicy{disabled: true}
 }
 
 // IsDisabled reports whether reconnection is disabled.
 func (p ReconnectPolicy) IsDisabled() bool {
-	return p.InitialBackoff <= 0
+	return p.disabled || p.InitialBackoff <= 0
 }
 
 func (p ReconnectPolicy) backoffFor(attempt uint32) time.Duration {
 	if p.IsDisabled() {
 		return 0
 	}
+	limit := p.MaxBackoff
+	if limit <= 0 {
+		limit = math.MaxInt64
+	}
+	if p.InitialBackoff >= limit {
+		return limit
+	}
+	mult := p.BackoffMultiplier
+	if mult <= 0 || math.IsNaN(mult) {
+		mult = 1
+	}
+	if math.IsInf(mult, 1) {
+		if attempt > 1 {
+			return limit
+		}
+		return p.InitialBackoff
+	}
 	b := float64(p.InitialBackoff)
+	limitF := float64(limit)
 	for i := uint32(1); i < attempt; i++ {
-		mult := p.BackoffMultiplier
-		if mult <= 0 {
-			mult = 1
+		if mult == 1 {
+			break
 		}
 		b *= mult
+		if math.IsInf(b, 1) || b >= limitF {
+			return limit
+		}
+		if b < 1 {
+			return 0
+		}
 	}
-	cap := time.Duration(b)
-	if p.MaxBackoff > 0 && cap > p.MaxBackoff {
-		cap = p.MaxBackoff
+	if b >= float64(math.MaxInt64) {
+		return limit
 	}
-	return cap
+	d := time.Duration(b)
+	if d > limit {
+		return limit
+	}
+	return d
 }
 
 // HostConfig is everything [MultiHostClient.AddHost] needs to open
@@ -415,6 +446,7 @@ type hostState struct {
 	terminals   []ahptypes.TerminalInfo
 	updatedAt   time.Time
 	generation  uint64
+	shutDown    bool
 	cancel      context.CancelFunc
 	supervised  sync.WaitGroup
 }
@@ -497,6 +529,10 @@ func (m *MultiHostClient) AddHost(ctx context.Context, cfg HostConfig) (*HostHan
 	}
 
 	m.mu.Lock()
+	if m.rootCtx.Err() != nil {
+		m.mu.Unlock()
+		return nil, fmt.Errorf("hosts: multi-host client is shut down: %w", m.rootCtx.Err())
+	}
 	if _, exists := m.hosts[cfg.ID]; exists {
 		m.mu.Unlock()
 		return nil, ErrDuplicateHost
@@ -532,13 +568,27 @@ func (m *MultiHostClient) AddHost(ctx context.Context, cfg HostConfig) (*HostHan
 	}
 
 	m.mu.Lock()
+	if m.rootCtx.Err() != nil {
+		m.mu.Unlock()
+		cancel()
+		return nil, fmt.Errorf("hosts: multi-host client is shut down: %w", m.rootCtx.Err())
+	}
+	if _, exists := m.hosts[cfg.ID]; exists {
+		m.mu.Unlock()
+		cancel()
+		return nil, ErrDuplicateHost
+	}
 	m.hosts[cfg.ID] = hs
 	m.mu.Unlock()
 
-	// Initial connect attempt before returning.
-	if err := m.openHost(ctx, hs); err != nil {
+	openCtx, openCancel := context.WithCancel(ctx)
+	stopAfter := context.AfterFunc(hostCtx, openCancel)
+	err := m.openHost(openCtx, hs)
+	stopAfter()
+	openCancel()
+	if err != nil {
 		m.setHostState(hs, HostState{Kind: HostStateFailed, Err: err})
-		_ = m.removeHostLocked(cfg.ID)
+		m.removeHostIfMatch(cfg.ID, hs)
 		cancel()
 		return nil, err
 	}
@@ -563,33 +613,45 @@ func (m *MultiHostClient) openHost(ctx context.Context, hs *hostState) error {
 
 	client, err := ahp.Connect(ctx, boxed, hs.cfg.ClientConfig)
 	if err != nil {
+		_ = transport.Close(context.Background())
 		return fmt.Errorf("hosts: connect: %w", err)
 	}
 
+	// Attach the event stream before Initialize so notifications pushed
+	// right after initialSubscriptions are processed are buffered rather
+	// than dropped before pumpEvents starts.
+	stream := client.Events()
+
 	result, err := client.Initialize(ctx, hs.clientID, hs.cfg.ProtocolVersions, hs.cfg.InitialSubscriptions)
 	if err != nil {
+		stream.Close()
 		_ = client.Shutdown(ctx)
 		return fmt.Errorf("hosts: initialize: %w", err)
 	}
 
 	hs.mu.Lock()
+	if hs.shutDown {
+		hs.mu.Unlock()
+		stream.Close()
+		_ = client.Shutdown(context.Background())
+		return fmt.Errorf("hosts: host shut down: %w", context.Canceled)
+	}
 	hs.client = client
 	hs.protoVer = result.ProtocolVersion
 	hs.automations = cloneAutomationCapabilities(result.Automations)
 	hs.generation++
 	hs.mu.Unlock()
 
-	m.setHostState(hs, HostState{Kind: HostStateConnected})
-
 	// Fan inbound events out to subscribers.
-	go m.pumpEvents(hs, client)
+	go m.pumpEvents(hs, stream)
+
+	m.setHostState(hs, HostState{Kind: HostStateConnected})
 	return nil
 }
 
 // pumpEvents drains the per-host [ahp.Client.Events] stream and
 // re-emits each event tagged with the host id.
-func (m *MultiHostClient) pumpEvents(hs *hostState, client *ahp.Client) {
-	stream := client.Events()
+func (m *MultiHostClient) pumpEvents(hs *hostState, stream *ahp.EventStream) {
 	defer stream.Close()
 	for ev := range stream.Events() {
 		m.subMu.Lock()
@@ -611,6 +673,7 @@ func (m *MultiHostClient) supervise(ctx context.Context, hs *hostState) {
 	defer hs.supervised.Done()
 	policy := hs.cfg.ReconnectPolicy
 
+	var attempt uint32
 	for {
 		hs.mu.RLock()
 		client := hs.client
@@ -632,10 +695,15 @@ func (m *MultiHostClient) supervise(ctx context.Context, hs *hostState) {
 			return
 		default:
 		}
-		if policy.IsDisabled() {
-			m.setHostState(hs, HostState{Kind: HostStateFailed, Err: errors.New("hosts: transport closed and reconnect disabled")})
-			return
+
+		// Clear the dead client pointer before tearing down or backing off so
+		// existing HostClientHandles report ErrHostNotConnected while no live
+		// client is attached.
+		hs.mu.Lock()
+		if hs.client == client {
+			hs.client = nil
 		}
+		hs.mu.Unlock()
 
 		// Ensure the old client is fully torn down before opening a
 		// replacement (a no-op if Done fired from Shutdown already).
@@ -643,8 +711,19 @@ func (m *MultiHostClient) supervise(ctx context.Context, hs *hostState) {
 		_ = client.Shutdown(shutdownCtx)
 		shutdownCancel()
 
-		var attempt uint32 = 1
+		if policy.IsDisabled() {
+			m.setHostState(hs, HostState{Kind: HostStateFailed, Err: errors.New("hosts: transport closed and reconnect disabled")})
+			return
+		}
+
 		for {
+			if attempt < math.MaxUint32 {
+				attempt++
+			}
+			if policy.MaxAttempts > 0 && attempt > policy.MaxAttempts {
+				m.setHostState(hs, HostState{Kind: HostStateFailed, Err: fmt.Errorf("hosts: exceeded %d reconnect attempts", policy.MaxAttempts)})
+				return
+			}
 			m.setHostState(hs, HostState{Kind: HostStateReconnecting, Attempt: attempt})
 			delay := policy.backoffFor(attempt)
 			select {
@@ -658,11 +737,6 @@ func (m *MultiHostClient) supervise(ctx context.Context, hs *hostState) {
 					attempt = 0
 				}
 				break
-			}
-			attempt++
-			if policy.MaxAttempts > 0 && attempt > policy.MaxAttempts {
-				m.setHostState(hs, HostState{Kind: HostStateFailed, Err: fmt.Errorf("hosts: exceeded %d reconnect attempts", policy.MaxAttempts)})
-				return
 			}
 		}
 	}
@@ -753,6 +827,22 @@ func cloneAutomationCapabilities(capabilities *ahptypes.AutomationCapabilities) 
 		value := *capabilities.RunHistoryLimit
 		clone.RunHistoryLimit = &value
 	}
+	if capabilities.Targets != nil {
+		value := *capabilities.Targets
+		if capabilities.Targets.PreviousSession != nil {
+			previousSession := *capabilities.Targets.PreviousSession
+			value.PreviousSession = &previousSession
+		}
+		if capabilities.Targets.Chat != nil {
+			chat := *capabilities.Targets.Chat
+			value.Chat = &chat
+		}
+		clone.Targets = &value
+	}
+	if capabilities.Validate != nil {
+		value := *capabilities.Validate
+		clone.Validate = &value
+	}
 	return &clone
 }
 
@@ -782,9 +872,11 @@ func (m *MultiHostClient) RemoveHost(ctx context.Context, id HostID) error {
 		return ErrUnknownHost
 	}
 	hs.cancel()
-	hs.mu.RLock()
+	hs.mu.Lock()
+	hs.shutDown = true
 	client := hs.client
-	hs.mu.RUnlock()
+	hs.client = nil
+	hs.mu.Unlock()
 	if client != nil {
 		_ = client.Shutdown(ctx)
 	}
@@ -792,11 +884,12 @@ func (m *MultiHostClient) RemoveHost(ctx context.Context, id HostID) error {
 	return nil
 }
 
-func (m *MultiHostClient) removeHostLocked(id HostID) error {
+func (m *MultiHostClient) removeHostIfMatch(id HostID, hs *hostState) {
 	m.mu.Lock()
-	delete(m.hosts, id)
+	if m.hosts[id] == hs {
+		delete(m.hosts, id)
+	}
 	m.mu.Unlock()
-	return nil
 }
 
 // Events returns a fresh event stream of every host-level state
@@ -833,9 +926,11 @@ func (m *MultiHostClient) Shutdown(ctx context.Context) error {
 	m.mu.Unlock()
 	for _, hs := range hosts {
 		hs.cancel()
-		hs.mu.RLock()
+		hs.mu.Lock()
+		hs.shutDown = true
 		client := hs.client
-		hs.mu.RUnlock()
+		hs.client = nil
+		hs.mu.Unlock()
 		if client != nil {
 			_ = client.Shutdown(ctx)
 		}

@@ -1,0 +1,5 @@
+{
+  "type": "changed",
+  "message": "Update the JSON Schema for `CompletionItem.rangeStart` and `rangeEnd` to require integers with minimums of `0` and `1`.",
+  "targets": ["spec"]
+}

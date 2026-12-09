@@ -291,7 +291,7 @@ describe('generated JSON schemas', () => {
         }
       });
 
-      it('enforces delivery counter, limit, and nonempty-fragment bounds', () => {
+      it('enforces delivery counter, limit, and nonempty-frame bounds', () => {
         if (file !== 'notifications.schema.json') return;
         const defs = schema.$defs as Record<string, Record<string, unknown>>;
         const limits = defs.ChannelReceiveLimits.properties as Record<string, Record<string, unknown>>;
@@ -411,6 +411,19 @@ describe('generated JSON schemas', () => {
         ]);
       });
 
+      it('accepts an optional ID token without requiring it for authentication', () => {
+        if (file !== 'commands.schema.json') {
+          return;
+        }
+        const defs = schema.$defs as Record<string, Record<string, unknown>>;
+        const authenticate = defs.AuthenticateParams;
+        const base = { channel: 'ahp-root://', resource: 'https://api.example.com', token: 'test-token' };
+        const values = [base, ...['header.payload.signature', '', 42, null, {}, []].map(idToken => ({ ...base, idToken }))];
+        assert.deepEqual(values.map(value => schemaAccepts(schema, authenticate as JsonNode, value)), [
+          true, true, false, false, false, false, false,
+        ]);
+      });
+
       it('accepts optional, empty, single-kind, and combined automation disable conditions', () => {
         const defs = schema.$defs as Record<string, Record<string, unknown>>;
         const afterRuns = { kind: 'afterRuns', max: 3 };
@@ -512,6 +525,21 @@ describe('generated JSON schemas', () => {
           { pathStyle: 'unknown' },
         ]) {
           assert.equal(schemaAccepts(schema, initializeResult, { ...base, environment: value }), false);
+        }
+      });
+
+      it('distinguishes materialized and deferred turns by isDeferred', () => {
+        const defs = schema.$defs as Record<string, Record<string, unknown>>;
+        const base = { id: 't1', message: { text: 'Hi', origin: { kind: 'user' } }, state: 'complete' };
+        for (const valid of [
+          { ...base, responseParts: [] },
+          { ...base, responseParts: [], isDeferred: false },
+          { ...base, isDeferred: true },
+        ]) {
+          assert.equal(schemaAccepts(schema, defs.Turn, valid), true, JSON.stringify(valid));
+        }
+        for (const invalid of [base, { ...base, isDeferred: false }]) {
+          assert.equal(schemaAccepts(schema, defs.Turn, invalid), false, JSON.stringify(invalid));
         }
       });
 
@@ -839,4 +867,108 @@ describe('`T | undefined` properties are not schema-required', () => {
       );
     });
   }
+});
+
+describe('JSON Schema generator edge-case validation', () => {
+  function generateStateSchema(source: string): Record<string, unknown> {
+    const project = new Project({ useInMemoryFileSystem: true });
+    project.createSourceFile('/types/common/state.ts', source);
+    const outDir = mkdtempSync(resolve(tmpdir(), 'ahp-schema-edge-'));
+    try {
+      generateJsonSchemas(project, outDir);
+      return JSON.parse(readFileSync(resolve(outDir, 'state.schema.json'), 'utf-8'));
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  }
+
+  it('preserves parenthesized union branches like (A | B) | (C | D) instead of stripping mismatched outer parens', () => {
+    const schema = generateStateSchema(`
+      export interface Example {
+        value: (string | number) | (boolean | null);
+      }
+    `);
+    const defs = schema.$defs as Record<string, { properties: Record<string, Record<string, unknown>> }>;
+    const valueSchema = defs.Example.properties.value;
+    assert.deepEqual(valueSchema.oneOf, [
+      { oneOf: [{ type: 'string' }, { type: 'number' }] },
+      { oneOf: [{ type: 'boolean' }, { type: 'null' }] },
+    ]);
+  });
+
+  it('rejects empty, duplicate, and inverted numeric constraint tags', () => {
+    assert.throws(
+      () =>
+        generateStateSchema(`
+          export interface EmptyMin {
+            /** @minimum */
+            count: number;
+          }
+        `),
+      /invalid @minimum/,
+    );
+    assert.throws(
+      () =>
+        generateStateSchema(`
+          export interface DuplicateMin {
+            /**
+             * @minimum 1
+             * @minimum 2
+             */
+            count: number;
+          }
+        `),
+      /duplicate @minimum/,
+    );
+    assert.throws(
+      () =>
+        generateStateSchema(`
+          export interface InvertedBounds {
+            /**
+             * @minimum 10
+             * @maximum 5
+             */
+            count: number;
+          }
+        `),
+      /@minimum \(10\) greater than @maximum \(5\)/,
+    );
+    assert.throws(
+      () =>
+        generateStateSchema(`
+          export interface DuplicateUnique {
+            /**
+             * @uniqueItemsBy kind
+             * @uniqueItemsBy kind
+             */
+            items: Array<{ kind: 'a' } | { kind: 'b' }>;
+          }
+        `),
+      /duplicate @uniqueItemsBy/,
+    );
+  });
+
+  it('ignores leading @module JSDoc when documenting enums and tolerates cyclic interface extends', () => {
+    const schema = generateStateSchema(`
+      /**
+       * Module banner that must not leak into enum descriptions.
+       * @module common/state
+       */
+      /** Actual enum summary. @exhaustive */
+      export enum Mode {
+        Fast = 'fast',
+        Safe = 'safe',
+      }
+      export interface CycleA extends CycleB {
+        a: Mode;
+      }
+      export interface CycleB extends CycleA {
+        b: string;
+      }
+    `);
+    const defs = schema.$defs as Record<string, Record<string, unknown>>;
+    assert.equal(defs.Mode.description, 'Actual enum summary.');
+    const cycleAProps = Object.keys(defs.CycleA.properties as Record<string, unknown>).sort();
+    assert.deepEqual(cycleAProps, ['a', 'b']);
+  });
 });

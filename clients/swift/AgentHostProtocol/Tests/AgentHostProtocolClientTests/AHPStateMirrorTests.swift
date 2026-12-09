@@ -42,18 +42,18 @@ final class AHPStateMirrorTests: XCTestCase {
         let resource = "ahp-canvas:/preview"
         let initial = CanvasState(
             instanceId: "preview", extensionId: "project:preview", canvasId: "preview",
-            url: "https://example.test/old"
+            uri: "https://example.test/old"
         )
         await mirror.applySnapshot(Snapshot(resource: resource, state: .canvas(initial), fromSeq: 1))
         var replacement = initial
-        replacement.url = "https://example.test/new"
+        replacement.uri = "https://example.test/new"
         await mirror.apply(ActionEnvelope(
             channel: resource,
             action: .canvasStateChanged(CanvasStateChangedAction(type: .canvasStateChanged, canvas: replacement)),
             serverSeq: 2
         ))
         let replaced = await mirror.canvases
-        replacement.url = nil
+        replacement.uri = nil
         await mirror.apply(ActionEnvelope(
             channel: resource,
             action: .canvasStateChanged(CanvasStateChangedAction(type: .canvasStateChanged, canvas: replacement)),
@@ -63,9 +63,32 @@ final class AHPStateMirrorTests: XCTestCase {
         await mirror.reset()
         let remaining = await mirror.canvases
         XCTAssertEqual(
-            [replaced[resource]?.url, unavailable[resource]?.instanceId, unavailable[resource]?.url],
+            [replaced[resource]?.uri, unavailable[resource]?.instanceId, unavailable[resource]?.uri],
             ["https://example.test/new", "preview", nil]
         )
+        XCTAssertTrue(remaining.isEmpty)
+    }
+
+    func testSearchQueryChangeKeepsResultsAndResetsLifecycle() async {
+        let mirror = AHPStateMirror()
+        let resource = "ahp-search:/s1"
+        let initial = SearchState(
+            query: SearchQuery(text: "parseConfig", targets: [.sessions(SessionsSearchTarget(kind: .sessions))]),
+            results: [],
+            lifecycle: .completed(SearchCompletedLifecycleState(status: .completed, reason: .exhausted))
+        )
+        await mirror.applySnapshot(Snapshot(resource: resource, state: .search(initial), fromSeq: 1))
+        let next = SearchQuery(text: "loadConfig", targets: [.sessions(SessionsSearchTarget(kind: .sessions))])
+        await mirror.apply(ActionEnvelope(
+            channel: resource,
+            action: .searchQueryChanged(SearchQueryChangedAction(type: .searchQueryChanged, query: next)),
+            serverSeq: 2
+        ))
+        let changed = await mirror.searches
+        await mirror.reset()
+        let remaining = await mirror.searches
+        XCTAssertEqual(changed[resource]?.query.text, "loadConfig")
+        XCTAssertEqual(changed[resource]?.lifecycle, .pending(SearchPendingLifecycleState(status: .pending)))
         XCTAssertTrue(remaining.isEmpty)
     }
 
@@ -197,6 +220,55 @@ final class AHPStateMirrorTests: XCTestCase {
         await mirror.reset()
         let root = await mirror.rootState
         XCTAssertEqual(root.agents.count, 0)
+    }
+
+    func testChangesetActionsUpdateSeededChangeset() async {
+        let mirror = AHPStateMirror()
+        let resource = "ahp-changeset:/c1"
+        let initial = ChangesetState(status: .computing, files: [])
+        await mirror.applySnapshot(Snapshot(resource: resource, state: .changeset(initial), fromSeq: 1))
+
+        await mirror.apply(ActionEnvelope(
+            channel: resource,
+            action: .changesetStatusChanged(ChangesetStatusChangedAction(
+                type: .changesetStatusChanged,
+                status: .ready
+            )),
+            serverSeq: 2
+        ))
+
+        let changesets = await mirror.changesets
+        XCTAssertEqual(changesets[resource]?.status, .ready)
+    }
+
+    func testAnnotationsActionsUpdateSeededAnnotations() async {
+        let mirror = AHPStateMirror()
+        let resource = "ahp-annotations:/s1"
+        await mirror.applySnapshot(Snapshot(
+            resource: resource,
+            state: .annotations(AnnotationsState(annotations: [])),
+            fromSeq: 1
+        ))
+
+        let annotation = Annotation(
+            id: "ann-1",
+            origin: AnnotationOrigin(session: "ahp-session:/s1"),
+            resource: "file:///workspace/main.swift",
+            resolved: false,
+            entries: [AnnotationEntry(id: "e-1", text: .string("Looks good"))]
+        )
+        await mirror.apply(ActionEnvelope(
+            channel: resource,
+            action: .annotationsSet(AnnotationsSetAction(
+                type: .annotationsSet,
+                annotation: annotation
+            )),
+            serverSeq: 2
+        ))
+
+        let annotations = await mirror.annotations
+        XCTAssertEqual(annotations[resource]?.annotations.count, 1)
+        XCTAssertEqual(annotations[resource]?.annotations.first?.id, "ann-1")
     }
 }
 

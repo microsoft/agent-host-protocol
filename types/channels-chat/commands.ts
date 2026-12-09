@@ -1,5 +1,6 @@
 /**
- * Chat Channel Commands — `createChat`, `moveChat`, and `disposeChat`.
+ * Chat Channel Commands — `createChat`, `moveChat`, `disposeChat`, and
+ * `fetchDeferredTurns`.
  *
  * @module channels-chat/commands
  */
@@ -121,14 +122,16 @@ export interface CreateChatParams extends BaseParams {
   /** Client-selected initial display title for the new chat. */
   title?: string;
   /**
-   * Agent provider ID for the new chat. Absent means the session's provider.
+   * Agent provider ID for the new chat. Absent means the session's agent
+   * provider.
    *
    * Requires {@link InitializeResult.multipleChatProviders}. Hosts reject with
-   * `InvalidParams` a provider that is not in the root state's `agents` or
-   * whose agent does not advertise `multipleChats`. Forks and side chats
+   * `InvalidParams` an agent provider that is not in the root state's `agents`
+   * or that does not advertise `multipleChats`. Forks and side chats
    * (`source` present) continue the source chat's history, so they always use
-   * the source chat's agent: absent means that agent, and a different value is
-   * rejected. Agent capability checks for this request use the chat's agent.
+   * the source chat's agent provider: absent means that agent provider, and a
+   * different value is rejected. Agent capability checks for this request use
+   * the chat's agent provider.
    * @stability 1.0
    */
   provider?: string;
@@ -201,12 +204,12 @@ export type ChatMoveDestination =
  * Rejection leaves ownership, catalog order, chat state, and root summaries
  * unchanged.
  *
- * A moved chat keeps its agent. After the move the host reports
+ * A moved chat keeps its agent provider. After the move the host reports
  * {@link ChatState.provider | `provider`} on the chat whenever it differs from
- * the destination session's provider, including when the chat had none
+ * the destination session's agent provider, including when the chat had none
  * because it matched its old session. Hosts MAY refuse, as an unsupported
  * destination, a move they cannot support, such as one that changes whether
- * the chat's agent matches its session's.
+ * the chat's agent provider matches its session's.
  *
  * A moved chat's `config.values` move with it unchanged. If a move changes
  * whether the chat needs its own `config.schema`, the host sets or clears it,
@@ -255,3 +258,52 @@ export interface MoveChatResult {
  * @version 1
  */
 export interface DisposeChatParams extends BaseParams {}
+
+// ─── fetchDeferredTurns ──────────────────────────────────────────────────────
+
+/**
+ * Requests the full responses of a range of {@link DeferredTurn | deferred
+ * turns} in a chat state.
+ *
+ * The range runs from `turnId` through `endTurnId`, inclusive, in
+ * {@link ChatState.turns | `ChatState.turns`} order. The command result does
+ * not carry turns. Instead, before responding, the host MUST dispatch
+ * `chat/turnsMaterialized` to replace every deferred turn in the range in place
+ * with its full {@link MaterializedTurn}. Full turns in the range are left unchanged.
+ *
+ * The host MUST reject the request with `InvalidParams` if `turnId` or
+ * `endTurnId` is not in the chat state, or if `endTurnId` precedes `turnId`.
+ * Hosts MAY also reject ranges that exceed an implementation-defined size limit
+ * with `InvalidParams`.
+ *
+ * Requires {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+ *
+ * @category Commands
+ * @method fetchDeferredTurns
+ * @direction Client → Server
+ * @messageType Request
+ * @version 1
+ * @stability 1.0
+ * @example
+ * ```jsonc
+ * // Client → Server (open turn t45 and the turns through t49)
+ * { "jsonrpc": "2.0", "id": 9, "method": "fetchDeferredTurns",
+ *   "params": { "channel": "ahp-chat:/<uuid>", "turnId": "t45", "endTurnId": "t49" } }
+ *
+ * // Server dispatches chat/turnsMaterialized, then responds
+ * { "jsonrpc": "2.0", "id": 9, "result": {} }
+ * ```
+ */
+export interface FetchDeferredTurnsParams extends BaseParams {
+  /** Chat URI */
+  channel: URI;
+  /** ID of the first turn in the range. */
+  turnId: string;
+  /** ID of the last turn in the range, inclusive. Omit to request only `turnId`. */
+  endTurnId?: string;
+}
+
+/**
+ * Result of the `fetchDeferredTurns` command.
+ */
+export interface FetchDeferredTurnsResult {}

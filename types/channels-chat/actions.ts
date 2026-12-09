@@ -7,7 +7,7 @@
 import { ActionType } from '../common/actions.js';
 import type { StringOrMarkdown, FileEditCollection, UsageInfo, URI } from '../common/state.js';
 import type { CanvasReference } from '../channels-canvas/state.js';
-import type { Changeset } from '../channels-changeset/state.js';
+import type { Changeset, Repository } from '../channels-changeset/state.js';
 import type { McpAuthRequirement, SessionConfigSchema } from '../channels-session/state.js';
 import type {
   BackgroundWork,
@@ -23,6 +23,7 @@ import type {
   ToolCallContributor,
   ToolCallRiskAssessment,
   ToolInput,
+  MaterializedTurn,
   Turn,
 } from './state.js';
 import {
@@ -519,7 +520,8 @@ export interface ChatErrorAction {
  * The turn MUST be the latest turn, its state MUST be `error`, and its final
  * response part MUST be a resumable error. The reducer reopens the same turn
  * with its existing message, response parts, and usage intact. The host then
- * resumes the provider's execution for that turn.
+ * resumes the provider's execution for that turn. A deferred turn cannot be
+ * resumed until it is materialized.
  *
  * @category Chat Actions
  * @version 1
@@ -610,6 +612,26 @@ export interface ChatChangesetsChangedAction {
   type: ActionType.ChatChangesetsChanged;
   /** New catalogue, or `undefined` to clear it. */
   changesets: Changeset[] | undefined;
+}
+
+/**
+ * The {@link Repository | repositories} this chat's effective working
+ * directories contain changed. Replaces
+ * {@link ChatState.repositories | `state.repositories`} entirely
+ * (full-replacement semantics), so the host can also reorder the list. Set
+ * to `undefined` when the host stops reporting repositories.
+ *
+ * Every entry MUST also be in the owning session's
+ * {@link SessionState.repositories | `repositories`}, with the same id.
+ *
+ * @category Chat Actions
+ * @version 1
+ * @stability 1.0
+ */
+export interface ChatRepositoriesChangedAction {
+  type: ActionType.ChatRepositoriesChanged;
+  /** New repository list, or `undefined` to clear it. */
+  repositories: Repository[] | undefined;
 }
 
 /**
@@ -710,7 +732,11 @@ export interface ChatReasoningAction {
   content: string;
   /** Producer-recorded ISO 8601 start of the reasoning interval; omitted to preserve the existing value. */
   startedAt?: string;
-  /** Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown. */
+  /**
+   * Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; omitted to preserve the existing value. Zero is a recorded duration, not unknown.
+   * @integer
+   * @minimum 0
+   */
   duration?: number;
   /**
    * Additional provider-specific metadata for this action.
@@ -755,10 +781,18 @@ export interface ChatTruncatedAction {
  * any operation that references a turn older than the currently loaded window.
  * `turns` is ordered oldest-first and is prepended to the current `turns`
  * window. `turnsNextCursor` replaces the state's cursor; omit it when all
- * retained turns are now loaded.
+ * retained turns are now loaded. Entries may be {@link DeferredTurn | deferred}
+ * only for clients that declared
+ * {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+ *
+ * This belongs to the legacy tail-window paging scheme, which deferred turns
+ * replace. See {@link FetchTurnsParams | `fetchTurns`}.
  *
  * @category Chat Actions
  * @version 1
+ * @deprecated Use {@link DeferredTurn | deferred turns} and
+ * {@link ChatTurnsMaterializedAction | `chat/turnsMaterialized`}.
+ * @stability 3
  */
 export interface ChatTurnsLoadedAction {
   type: ActionType.ChatTurnsLoaded;
@@ -766,6 +800,25 @@ export interface ChatTurnsLoadedAction {
   turns: Turn[];
   /** Opaque cursor for loading the next older page, if one remains. */
   turnsNextCursor?: string;
+}
+
+/**
+ * Replaces {@link DeferredTurn | deferred turns} in place with their full
+ * {@link MaterializedTurn | turns}.
+ *
+ * Hosts dispatch this before responding to `fetchDeferredTurns`, and before
+ * applying any operation that needs a deferred turn's response, such as
+ * `chat/turnResume`. Each entry replaces the deferred turn with the same `id`.
+ * Entries whose `id` does not name a deferred turn in state are ignored.
+ *
+ * @category Chat Actions
+ * @version 1
+ * @stability 1.0
+ */
+export interface ChatTurnsMaterializedAction {
+  type: ActionType.ChatTurnsMaterialized;
+  /** Full turns to replace their deferred entries. */
+  turns: MaterializedTurn[];
 }
 
 // ─── Pending Message Actions ─────────────────────────────────────────────────
@@ -914,6 +967,7 @@ export interface ChatIsArchivedChangedAction {
  * @category Chat Actions
  * @version 1
  * @clientDispatchable
+ * @stability 1.0
  */
 export interface ChatConfigChangedAction {
   type: ActionType.ChatConfigChanged;
@@ -928,7 +982,7 @@ export interface ChatConfigChangedAction {
  *
  * Dispatched by the host on the moved chat's channel after a cross-session
  * `moveChat`. `provider` and `schema` are the chat's
- * {@link ChatState.provider | `provider`} and
+ * {@link ChatState.provider | agent provider} and
  * {@link ChatConfigState.schema | `config.schema`} relative to the new
  * session; absent clears them. `ChatState` has no session field, so the
  * reducer does not store `session`; it tells subscribers which session now
@@ -936,12 +990,13 @@ export interface ChatConfigChangedAction {
  *
  * @category Chat Actions
  * @version 1
+ * @stability 1.0
  */
 export interface ChatMovedAction {
   type: ActionType.ChatMoved;
   /** The new owning session URI. */
   session: URI;
-  /** The chat's provider in the new session; absent clears it. */
+  /** The chat's agent provider ID in the new session; absent clears it. */
   provider?: string;
   /** The chat's config schema in the new session; absent clears it. */
   schema?: SessionConfigSchema;
@@ -1028,6 +1083,7 @@ export type ChatAction =
   | ChatBackgroundWorkRemovedAction
   | ChatMovableChangedAction
   | ChatChangesetsChangedAction
+  | ChatRepositoriesChangedAction
   | ChatCanvasesChangedAction
   | ChatWorkingDirectorySetAction
   | ChatWorkingDirectoryRemovedAction
@@ -1035,6 +1091,7 @@ export type ChatAction =
   | ChatReasoningAction
   | ChatTruncatedAction
   | ChatTurnsLoadedAction
+  | ChatTurnsMaterializedAction
   | ChatPendingMessageSetAction
   | ChatPendingMessageRemovedAction
   | ChatQueuedMessagesReorderedAction

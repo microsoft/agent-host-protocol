@@ -15,7 +15,7 @@ import type {
   SessionConfigSchema,
   SessionStatus,
 } from '../channels-session/state.js';
-import type { Changeset } from '../channels-changeset/state.js';
+import type { Changeset, Repository } from '../channels-changeset/state.js';
 import type { CanvasReference } from '../channels-canvas/state.js';
 import type {
   ContentRef,
@@ -85,11 +85,11 @@ export interface ChatState {
   interactivity?: ChatInteractivity;
   /**
    * Agent provider ID backing this chat. Absent means the session's
-   * {@link SessionMetadata.provider | `provider`}; hosts set it when it
-   * differs. The chat's agent never changes, but `provider` is reported
-   * relative to its session, so `chat/moved` may set or clear it. Like
-   * `resource`, it is omitted from `session/chatUpdated` changes. Forks and
-   * side chats use the source chat's agent.
+   * {@link SessionMetadata.provider | agent provider}; hosts set it when it
+   * differs. The chat's agent provider never changes, but `provider` is
+   * reported relative to its session, so `chat/moved` may set or clear it.
+   * `session/chatUpdated` does not carry it. Forks and side chats use the
+   * source chat's agent provider.
    * @stability 1.0
    */
   provider?: string;
@@ -119,6 +119,21 @@ export interface ChatState {
    */
   changesets?: Changeset[];
   /**
+   * The repositories of the owning session's
+   * {@link SessionState.repositories | `repositories`} that this chat's
+   * effective working directories contain, with the same ids. The repository
+   * of the chat's first effective working directory comes first, and clients
+   * use the first entry as the default selection. Absent means the host
+   * doesn't report repositories; empty means the chat has none. Updated with
+   * `chat/repositoriesChanged`.
+   *
+   * Like {@link ChatState.changesets | changesets}, this is intentionally
+   * absent from {@link ChatSummary}.
+   *
+   * @stability 1.0
+   */
+  repositories?: Repository[];
+  /**
    * Work running in the background for this chat, such as shells and
    * subagents. Only active work is listed: hosts remove an entry once the work
    * ends. An entry may have been started by an earlier turn rather than the
@@ -143,7 +158,12 @@ export interface ChatState {
   config?: ChatConfigState;
 
   // ── Conversation contents ──────────────────────────────────────────
-  /** Completed turns */
+  /**
+   * Completed turns, oldest first.
+   *
+   * Entries may be {@link DeferredTurn | deferred} only for clients that
+   * declared {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+   */
   turns: Turn[];
   /**
    * Cursor for loading older completed turns into this chat state.
@@ -152,6 +172,14 @@ export interface ChatState {
    * available. Pass this opaque cursor to `fetchTurns`; the host MUST insert
    * the loaded turns into state and update or clear this cursor before
    * responding. Absence means the state contains all retained turns.
+   *
+   * Hosts SHOULD NOT set this for clients that declared
+   * {@link ClientCapabilities.deferredTurns | `deferredTurns`}. Instead, they
+   * SHOULD send every retained turn and defer the ones the client doesn't need
+   * yet.
+   *
+   * @deprecated Use {@link DeferredTurn | deferred turns}.
+   * @stability 3
    */
   turnsNextCursor?: string;
   /** Currently in-progress turn */
@@ -448,7 +476,7 @@ export interface ChatConfigState {
   /**
    * Config schema for this chat's `chatMutable` properties. Absent means the
    * session's schema. Hosts set it, as the chat's own schema, when the chat's
-   * {@link ChatState.provider | `provider`} differs from the session's; when
+   * {@link ChatState.provider | agent provider} differs from the session's; when
    * present, clients use it instead of the session's schema.
    * @stability 1.0
    */
@@ -771,11 +799,11 @@ export const enum MessageAttachmentKind {
 }
 
 /**
- * A completed request/response cycle.
+ * Fields shared by {@link MaterializedTurn} and {@link DeferredTurn}.
  *
  * @category Turn Types
  */
-export interface Turn {
+export interface TurnBase {
   /** Turn identifier */
   id: string;
   /** ISO 8601 timestamp when this turn started. */
@@ -784,6 +812,20 @@ export interface Turn {
   duration?: number;
   /** The message that initiated the turn */
   message: Message;
+  /** Token usage info */
+  usage: UsageInfo | undefined;
+  /** How the turn ended */
+  state: TurnState;
+}
+
+/**
+ * A completed request/response cycle, including its full response.
+ *
+ * @category Turn Types
+ */
+export interface MaterializedTurn extends TurnBase {
+  /** Absent or `false`: this turn carries its full response. */
+  isDeferred?: false;
   /**
    * All response content in stream order: text, tool calls, reasoning, and content refs.
    *
@@ -791,11 +833,37 @@ export interface Turn {
    * and find tool calls by filtering for `ToolCall` parts.
    */
   responseParts: ResponsePart[];
-  /** Token usage info */
-  usage: UsageInfo | undefined;
-  /** How the turn ended */
-  state: TurnState;
 }
+
+/**
+ * A completed turn whose response the host has not sent yet.
+ *
+ * The turn keeps its position in {@link ChatState.turns}, so clients can show
+ * the initiating message and outcome without downloading the response.
+ * Request the response with {@link FetchDeferredTurnsParams | `fetchDeferredTurns`};
+ * the host replaces the entry in place with a {@link MaterializedTurn} via
+ * {@link ChatTurnsMaterializedAction | `chat/turnsMaterialized`}.
+ *
+ * Hosts MUST NOT send a `DeferredTurn` to a client that did not declare
+ * {@link ClientCapabilities.deferredTurns | `deferredTurns`}, in a snapshot,
+ * action, or command result. Those clients receive the corresponding
+ * {@link MaterializedTurn}.
+ *
+ * @category Turn Types
+ * @stability 1.0
+ */
+export interface DeferredTurn extends TurnBase {
+  /** Marks a turn without `responseParts`. */
+  isDeferred: true;
+}
+
+/**
+ * A completed request/response cycle: either a {@link MaterializedTurn} with
+ * its full response or a {@link DeferredTurn}, discriminated by `isDeferred`.
+ *
+ * @category Turn Types
+ */
+export type Turn = MaterializedTurn | DeferredTurn;
 
 /**
  * An in-progress turn — the assistant is actively streaming.
@@ -838,7 +906,7 @@ export enum MessageKind {
    * worker chat whose first message carries a seed prompt.
    */
   Tool = 'tool',
-  /** Emitted automatically when an automation run starts a session. */
+  /** Sent by an automation run. */
   Automation = 'automation',
   /** A system-generated notification rather than a direct user message. */
   SystemNotification = 'systemNotification',
@@ -1158,7 +1226,11 @@ export interface ReasoningResponsePart {
   content: string;
   /** Producer-recorded ISO 8601 start of this reasoning interval; absent when unknown. */
   startedAt?: string;
-  /** Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; absent while unfinished or unknown. Clients MUST NOT derive it from their own clock. */
+  /**
+   * Final elapsed reasoning time in non-negative integer milliseconds, measured by the producer's clock; absent while unfinished or unknown. Clients MUST NOT derive it from their own clock.
+   * @integer
+   * @minimum 0
+   */
   duration?: number;
 }
 

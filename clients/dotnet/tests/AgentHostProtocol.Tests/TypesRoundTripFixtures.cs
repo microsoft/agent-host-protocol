@@ -162,10 +162,18 @@ public sealed class TypesRoundTripFixtures
                 return Wrap(Ser.Deserialize<PartialSessionSummary>(inputJson));
             case "Implementation":
                 return Wrap(Ser.Deserialize<Implementation>(inputJson));
+            case "InitializeParams":
+                return Wrap(Ser.Deserialize<InitializeParams>(inputJson));
             case "InitializeResult":
                 return Wrap(Ser.Deserialize<InitializeResult>(inputJson));
             case "CreateChatParams":
                 return Wrap(Ser.Deserialize<CreateChatParams>(inputJson));
+            case "FetchDeferredTurnsParams":
+                return Wrap(Ser.Deserialize<FetchDeferredTurnsParams>(inputJson));
+            case "ValidateAutomationParams":
+                return Wrap(Ser.Deserialize<ValidateAutomationParams>(inputJson));
+            case "ValidateAutomationResult":
+                return Wrap(Ser.Deserialize<ValidateAutomationResult>(inputJson));
             case "Snapshot":
                 return Wrap(Ser.Deserialize<Snapshot>(inputJson));
             case "SubscribeParams":
@@ -192,6 +200,8 @@ public sealed class TypesRoundTripFixtures
                 return Wrap(Ser.Deserialize<ResourceReadParams>(inputJson));
             case "ResourceReadResult":
                 return Wrap(Ser.Deserialize<ResourceReadResult>(inputJson));
+            case "ResourceListResult":
+                return Wrap(Ser.Deserialize<ResourceListResult>(inputJson));
             case "AuthenticateParams":
                 return Wrap(Ser.Deserialize<AuthenticateParams>(inputJson));
             default:

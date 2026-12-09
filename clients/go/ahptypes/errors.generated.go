@@ -38,6 +38,10 @@ const (
 	ErrorCodeAlreadyExists    int32 = -32010
 	// ErrorCodeTcpConnectionOpenFailed indicates that the host could not open a TCP connection.
 	ErrorCodeTcpConnectionOpenFailed int32 = -32012
+	// ErrorCodeModelSourceUnavailable indicates that a request or turn needs a registered model source that can't serve it.
+	ErrorCodeModelSourceUnavailable int32 = -32013
+	// ErrorCodeRepositoryNotFound indicates that a changeset URI names a repository that the owning session or chat doesn't list.
+	ErrorCodeRepositoryNotFound int32 = -32014
 )
 
 // AhpErrorCode is the type alias used by AHP application error codes.

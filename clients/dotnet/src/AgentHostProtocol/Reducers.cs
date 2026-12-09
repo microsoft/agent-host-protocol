@@ -346,7 +346,7 @@ public static class Reducers
             parts.Add(new ResponsePart(errorPart));
         }
 
-        var turn = new Turn
+        var turn = new MaterializedTurn
         {
             Id = active.Id,
             StartedAt = active.StartedAt,
@@ -359,7 +359,7 @@ public static class Reducers
             State = turnState,
         };
 
-        state.Turns.Add(turn);
+        state.Turns.Add(new Turn(turn));
         state.ModifiedAt = AddMillisecondsToTimestamp(active.StartedAt, turn.Duration ?? 0);
         state.Status = ChatSummaryStatus(state, terminalStatus);
         return ReduceOutcome.Applied;
@@ -680,6 +680,34 @@ public static class Reducers
 
                 state.Config.Values = MergeConfig(state.Config.Values, a.Config, a.Replace);
                 return ReduceOutcome.Applied;
+            case RootModelSourceRegisterRequestedAction:
+                return ReduceOutcome.NoOp;
+            case RootModelSourceSetAction a:
+                {
+                    List<ModelSource> list = state.ModelSources ??= new List<ModelSource>();
+                    int index = list.FindIndex(s => s.Id == a.ModelSource.Id);
+                    if (index < 0)
+                    {
+                        list.Add(a.ModelSource);
+                    }
+                    else
+                    {
+                        list[index] = a.ModelSource;
+                    }
+
+                    return ReduceOutcome.Applied;
+                }
+            case RootModelSourceRemovedAction a:
+                {
+                    int index = state.ModelSources?.FindIndex(s => s.Id == a.ModelSourceId) ?? -1;
+                    if (index < 0)
+                    {
+                        return ReduceOutcome.NoOp;
+                    }
+
+                    state.ModelSources!.RemoveAt(index);
+                    return ReduceOutcome.Applied;
+                }
         }
 
         return ReduceOutcome.OutOfScope;
@@ -739,6 +767,9 @@ public static class Reducers
                 return ReduceOutcome.Applied;
             case SessionChangesetsChangedAction a:
                 state.Changesets = CopyList(a.Changesets);
+                return ReduceOutcome.Applied;
+            case SessionRepositoriesChangedAction a:
+                state.Repositories = CopyList(a.Repositories);
                 return ReduceOutcome.Applied;
             case SessionConfigChangedAction a:
                 if (state.Config is null)
@@ -995,8 +1026,9 @@ public static class Reducers
                     return ReduceOutcome.NoOp;
                 }
 
-                Turn resumableTurn = state.Turns[state.Turns.Count - 1];
-                if (resumableTurn.Id != a.TurnId
+                // A deferred turn has no response to resume until it is materialized.
+                if (state.Turns[state.Turns.Count - 1].Value is not MaterializedTurn resumableTurn
+                    || resumableTurn.Id != a.TurnId
                     || resumableTurn.State != TurnState.Error
                     || resumableTurn.ResponseParts.Count == 0
                     || resumableTurn.ResponseParts[resumableTurn.ResponseParts.Count - 1].Value is not ErrorResponsePart { Resumable: true })
@@ -1050,6 +1082,9 @@ public static class Reducers
                 return ReduceOutcome.Applied;
             case ChatChangesetsChangedAction a:
                 state.Changesets = CopyList(a.Changesets);
+                return ReduceOutcome.Applied;
+            case ChatRepositoriesChangedAction a:
+                state.Repositories = CopyList(a.Repositories);
                 return ReduceOutcome.Applied;
             case ChatCanvasesChangedAction a:
                 state.Canvases = CopyList(a.Canvases);
@@ -1159,6 +1194,8 @@ public static class Reducers
                 return ApplyChatTruncated(state, a.TurnId);
             case ChatTurnsLoadedAction a:
                 return ApplyChatTurnsLoaded(state, a);
+            case ChatTurnsMaterializedAction a:
+                return ApplyChatTurnsMaterialized(state, a);
             case ChatInputRequestedAction a:
                 return UpsertChatInputRequestPart(state, a.Request);
             case ChatInputAnswerChangedAction a:
@@ -1679,7 +1716,7 @@ public static class Reducers
         }
         else
         {
-            int idx = state.Turns.FindIndex(t => t.Id == turnId);
+            int idx = state.Turns.FindIndex(t => TurnIdOf(t) == turnId);
             if (idx < 0)
             {
                 return ReduceOutcome.NoOp;
@@ -1700,16 +1737,16 @@ public static class Reducers
         // turns; any that duplicate an already-loaded turn id are dropped.
         // `turnsNextCursor` replaces the state's cursor (absent when all
         // retained turns are now loaded).
-        var existingIds = new HashSet<string>();
+        var existingIds = new HashSet<string?>();
         foreach (Turn turn in state.Turns)
         {
-            existingIds.Add(turn.Id);
+            existingIds.Add(TurnIdOf(turn));
         }
 
         var merged = new List<Turn>(a.Turns.Count + state.Turns.Count);
         foreach (Turn turn in a.Turns)
         {
-            if (!existingIds.Contains(turn.Id))
+            if (!existingIds.Contains(TurnIdOf(turn)))
             {
                 merged.Add(turn);
             }
@@ -1720,6 +1757,37 @@ public static class Reducers
         state.TurnsNextCursor = a.TurnsNextCursor;
         return ReduceOutcome.Applied;
     }
+
+    private static ReduceOutcome ApplyChatTurnsMaterialized(ChatState state, ChatTurnsMaterializedAction a)
+    {
+        // Replaces deferred turns in place with their full turns. Action turns
+        // whose id is unknown or already names a full turn are ignored.
+        var materialized = new Dictionary<string, MaterializedTurn>();
+        foreach (MaterializedTurn turn in a.Turns)
+        {
+            materialized[turn.Id] = turn;
+        }
+
+        bool changed = false;
+        for (int i = 0; i < state.Turns.Count; i++)
+        {
+            if (state.Turns[i].Value is DeferredTurn deferred
+                && materialized.TryGetValue(deferred.Id, out MaterializedTurn? replacement))
+            {
+                state.Turns[i] = new Turn(replacement);
+                changed = true;
+            }
+        }
+
+        return changed ? ReduceOutcome.Applied : ReduceOutcome.NoOp;
+    }
+
+    private static string? TurnIdOf(Turn turn) => turn.Value switch
+    {
+        MaterializedTurn t => t.Id,
+        DeferredTurn d => d.Id,
+        _ => null,
+    };
 
     private static ReduceOutcome ApplyChatInputAnswerChanged(ChatState state, ChatInputAnswerChangedAction a)
     {
@@ -2167,7 +2235,7 @@ public static class Reducers
         state.CanvasId = a.Canvas.CanvasId;
         state.Title = a.Canvas.Title;
         state.Status = a.Canvas.Status;
-        state.Url = a.Canvas.Url;
+        state.Uri = a.Canvas.Uri;
         return ReduceOutcome.Applied;
     }
 
@@ -2421,6 +2489,56 @@ public static class Reducers
             : ReduceOutcome.OutOfScope;
     }
 
+    // ─── Search Reducer ────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Applies <paramref name="action"/> to the <see cref="SearchState"/> in
+    /// place. Returns <see cref="ReduceOutcome.OutOfScope"/> for actions that
+    /// target a different state tree.
+    /// </summary>
+    public static ReduceOutcome ApplyToSearch(SearchState state, StateAction action)
+    {
+        Guard.ThrowIfNull(state, nameof(state));
+        Guard.ThrowIfNull(action, nameof(action));
+        switch (action.Value)
+        {
+            case SearchQueryChangedAction a:
+                {
+                    state.Query = a.Query;
+                    state.Lifecycle = new SearchLifecycleState(new SearchPendingLifecycleState());
+                    return ReduceOutcome.Applied;
+                }
+            case SearchResultsChangedAction a:
+                {
+                    if (a.Replace != true)
+                    {
+                        if (a.Results.Count == 0)
+                        {
+                            return ReduceOutcome.NoOp;
+                        }
+
+                        state.Results.AddRange(a.Results);
+                        return ReduceOutcome.Applied;
+                    }
+
+                    state.Results = new List<SearchResult>(a.Results);
+                    if (state.Lifecycle.Value is SearchPendingLifecycleState)
+                    {
+                        state.Lifecycle = new SearchLifecycleState(new SearchRunningLifecycleState());
+                    }
+
+                    return ReduceOutcome.Applied;
+                }
+            case SearchLifecycleChangedAction a:
+                {
+                    state.Lifecycle = a.Lifecycle;
+                    return ReduceOutcome.Applied;
+                }
+            default:
+                return ReduceOutcome.OutOfScope;
+        }
+    }
+
     // ─── Annotations Reducer ───────────────────────────────────────────────
 
     /// <summary>
@@ -2625,6 +2743,8 @@ public static class Reducers
     private static readonly string[] s_clientDispatchableActionNames =
     {
         "root/configChanged",
+        "root/modelSourceRegisterRequested",
+        "root/modelSourceRemoved",
         // Chat-channel actions (post-#213)
         "chat/turnStarted",
         "chat/toolCallConfirmed",

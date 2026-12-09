@@ -430,7 +430,7 @@ value class MessageKind(val rawValue: String) {
          */
         val TOOL: MessageKind = MessageKind("tool")
         /**
-         * Emitted automatically when an automation run starts a session.
+         * Sent by an automation run.
          */
         val AUTOMATION: MessageKind = MessageKind("automation")
         /**
@@ -923,6 +923,115 @@ internal object McpAuthRequiredReasonSerializer : KSerializer<McpAuthRequiredRea
 }
 
 /**
+ * Discriminant for the {@link ModelSourceState} union.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelSourceStatusSerializer::class)
+@JvmInline
+value class ModelSourceStatus(val rawValue: String) {
+    companion object {
+        /**
+         * The agent is reading and validating the definition.
+         */
+        val STARTING: ModelSourceStatus = ModelSourceStatus("starting")
+        /**
+         * The source is usable, and its models are in the agent's catalog.
+         */
+        val READY: ModelSourceStatus = ModelSourceStatus("ready")
+        /**
+         * The source needs a credential before it can be used.
+         */
+        val AUTH_REQUIRED: ModelSourceStatus = ModelSourceStatus("authRequired")
+        /**
+         * The source failed, or the host declined it.
+         */
+        val ERROR: ModelSourceStatus = ModelSourceStatus("error")
+    }
+}
+
+internal object ModelSourceStatusSerializer : KSerializer<ModelSourceStatus> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelSourceStatus", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelSourceStatus) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelSourceStatus =
+        ModelSourceStatus(decoder.decodeString())
+}
+
+/**
+ * How long a registered model source lasts once its last contributing client
+ * leaves.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelSourceRetentionPolicySerializer::class)
+@JvmInline
+value class ModelSourceRetentionPolicy(val rawValue: String) {
+    companion object {
+        /**
+         * Removed when the last contributing client leaves, once running turns finish.
+         */
+        val CONTRIBUTING_CLIENT: ModelSourceRetentionPolicy = ModelSourceRetentionPolicy("contributingClient")
+        /**
+         * Kept until a client removes it, or host policy expires it.
+         */
+        val HOST: ModelSourceRetentionPolicy = ModelSourceRetentionPolicy("host")
+    }
+}
+
+internal object ModelSourceRetentionPolicySerializer : KSerializer<ModelSourceRetentionPolicy> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelSourceRetentionPolicy", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelSourceRetentionPolicy) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelSourceRetentionPolicy =
+        ModelSourceRetentionPolicy(decoder.decodeString())
+}
+
+/**
+ * Why a model source needs a credential. Specific to model sources: the
+ * shared `AuthRequiredReason` folds rejection and revocation into `expired`.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = ModelSourceAuthRequiredReasonSerializer::class)
+@JvmInline
+value class ModelSourceAuthRequiredReason(val rawValue: String) {
+    companion object {
+        /**
+         * The host holds no credential yet.
+         */
+        val REQUIRED: ModelSourceAuthRequiredReason = ModelSourceAuthRequiredReason("required")
+        /**
+         * The credential's lifetime or lease lapsed. A client may renew it.
+         */
+        val EXPIRED: ModelSourceAuthRequiredReason = ModelSourceAuthRequiredReason("expired")
+        /**
+         * The endpoint refused the credential. Clients don't send a credential with
+         * the same {@link ModelSource.accountId} again.
+         */
+        val REJECTED: ModelSourceAuthRequiredReason = ModelSourceAuthRequiredReason("rejected")
+        /**
+         * A client revoked the credential. Clients don't send one again without a user's action.
+         */
+        val REVOKED: ModelSourceAuthRequiredReason = ModelSourceAuthRequiredReason("revoked")
+    }
+}
+
+internal object ModelSourceAuthRequiredReasonSerializer : KSerializer<ModelSourceAuthRequiredReason> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ModelSourceAuthRequiredReason", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ModelSourceAuthRequiredReason) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): ModelSourceAuthRequiredReason =
+        ModelSourceAuthRequiredReason(decoder.decodeString())
+}
+
+/**
  * Computation lifecycle of a {@link ChangesetState}.
  */
 @Serializable(with = ChangesetStatusSerializer::class)
@@ -959,6 +1068,36 @@ internal object ChangesetStatusSerializer : KSerializer<ChangesetStatus> {
     }
     override fun deserialize(decoder: Decoder): ChangesetStatus =
         ChangesetStatus(decoder.decodeString())
+}
+
+/**
+ * Bitset flags describing host-reported activity on a {@link ChangesetFile}.
+ */
+@Serializable(with = ChangesetFileStatusSerializer::class)
+@JvmInline
+value class ChangesetFileStatus(val rawValue: UInt) {
+    operator fun contains(other: ChangesetFileStatus): Boolean =
+        (rawValue and other.rawValue) == other.rawValue
+
+    infix fun or(other: ChangesetFileStatus): ChangesetFileStatus = ChangesetFileStatus(rawValue or other.rawValue)
+    infix fun and(other: ChangesetFileStatus): ChangesetFileStatus = ChangesetFileStatus(rawValue and other.rawValue)
+
+    companion object {
+        /**
+         * The host reports an ongoing edit to this file.
+         */
+        val EDITING: ChangesetFileStatus = ChangesetFileStatus(1u)
+    }
+}
+
+internal object ChangesetFileStatusSerializer : KSerializer<ChangesetFileStatus> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("ChangesetFileStatus", PrimitiveKind.LONG)
+    override fun serialize(encoder: Encoder, value: ChangesetFileStatus) {
+        encoder.encodeLong(value.rawValue.toLong())
+    }
+    override fun deserialize(decoder: Decoder): ChangesetFileStatus =
+        ChangesetFileStatus(decoder.decodeLong().toUInt())
 }
 
 /**
@@ -1154,7 +1293,12 @@ enum class AutomationTriggerKind {
      * A host-defined external event discovered from trigger definitions.
      */
     @SerialName("event")
-    EVENT
+    EVENT,
+    /**
+     * A single {@link AutomationOneTimeTrigger.runAt | scheduled time}.
+     */
+    @SerialName("oneTime")
+    ONE_TIME
 }
 
 /**
@@ -1175,11 +1319,43 @@ enum class AutomationDisableConditionKind {
 }
 
 /**
+ * Discriminant for an {@link AutomationTarget}.
+ */
+@Serializable(with = AutomationTargetKindSerializer::class)
+@JvmInline
+value class AutomationTargetKind(val rawValue: String) {
+    companion object {
+        /**
+         * Each run creates a session.
+         */
+        val NEW_SESSION: AutomationTargetKind = AutomationTargetKind("newSession")
+        /**
+         * Each run continues the session of the automation's previous run.
+         */
+        val PREVIOUS_SESSION: AutomationTargetKind = AutomationTargetKind("previousSession")
+        /**
+         * Each run sends its message to one existing chat.
+         */
+        val CHAT: AutomationTargetKind = AutomationTargetKind("chat")
+    }
+}
+
+internal object AutomationTargetKindSerializer : KSerializer<AutomationTargetKind> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("AutomationTargetKind", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: AutomationTargetKind) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): AutomationTargetKind =
+        AutomationTargetKind(decoder.decodeString())
+}
+
+/**
  * Lifecycle status of one automation run.
  *
  * `completed`, `failed`, and `cancelled` are terminal. A run remains `running`
- * while any linked session awaits input or client-side work; linked session
- * state is authoritative for those interactions.
+ * while its work in a linked session awaits input or client-side work; linked
+ * session state is authoritative for those interactions.
  */
 @Serializable
 enum class AutomationRunStatus {
@@ -1189,7 +1365,7 @@ enum class AutomationRunStatus {
     @SerialName("pending")
     PENDING,
     /**
-     * One or more linked sessions are executing or awaiting interaction.
+     * The run's work in linked sessions is executing or awaiting interaction.
      */
     @SerialName("running")
     RUNNING,
@@ -1227,6 +1403,139 @@ enum class AutomationRunOriginKind {
     TRIGGER
 }
 
+/**
+ * Discriminant for {@link SearchTarget}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = SearchTargetKindSerializer::class)
+@JvmInline
+value class SearchTargetKind(val rawValue: String) {
+    companion object {
+        /**
+         * File paths.
+         */
+        val FILE_NAMES: SearchTargetKind = SearchTargetKind("fileNames")
+        /**
+         * The text content of files.
+         */
+        val FILE_TEXT: SearchTargetKind = SearchTargetKind("fileText")
+        /**
+         * The host's sessions.
+         */
+        val SESSIONS: SearchTargetKind = SearchTargetKind("sessions")
+        /**
+         * The text of chat requests and responses.
+         */
+        val CHAT_MESSAGES: SearchTargetKind = SearchTargetKind("chatMessages")
+    }
+}
+
+internal object SearchTargetKindSerializer : KSerializer<SearchTargetKind> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("SearchTargetKind", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: SearchTargetKind) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): SearchTargetKind =
+        SearchTargetKind(decoder.decodeString())
+}
+
+/**
+ * Discriminant for {@link SearchResult}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = SearchResultKindSerializer::class)
+@JvmInline
+value class SearchResultKind(val rawValue: String) {
+    companion object {
+        val FILE_NAME: SearchResultKind = SearchResultKind("fileName")
+        val FILE_TEXT: SearchResultKind = SearchResultKind("fileText")
+        val SESSION: SearchResultKind = SearchResultKind("session")
+        val CHAT_MESSAGE: SearchResultKind = SearchResultKind("chatMessage")
+    }
+}
+
+internal object SearchResultKindSerializer : KSerializer<SearchResultKind> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("SearchResultKind", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: SearchResultKind) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): SearchResultKind =
+        SearchResultKind(decoder.decodeString())
+}
+
+/**
+ * Lifecycle status of a search.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = SearchLifecycleStatusSerializer::class)
+@JvmInline
+value class SearchLifecycleStatus(val rawValue: String) {
+    companion object {
+        /**
+         * The query changed and the host has not replaced the results yet.
+         * {@link SearchState.results} belong to the previous query.
+         */
+        val PENDING: SearchLifecycleStatus = SearchLifecycleStatus("pending")
+        /**
+         * The host is searching.
+         */
+        val RUNNING: SearchLifecycleStatus = SearchLifecycleStatus("running")
+        /**
+         * The host found every result for the query.
+         */
+        val COMPLETED: SearchLifecycleStatus = SearchLifecycleStatus("completed")
+        /**
+         * The search failed.
+         */
+        val FAILED: SearchLifecycleStatus = SearchLifecycleStatus("failed")
+    }
+}
+
+internal object SearchLifecycleStatusSerializer : KSerializer<SearchLifecycleStatus> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("SearchLifecycleStatus", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: SearchLifecycleStatus) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): SearchLifecycleStatus =
+        SearchLifecycleStatus(decoder.decodeString())
+}
+
+/**
+ * Why a search completed.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable(with = SearchCompletionReasonSerializer::class)
+@JvmInline
+value class SearchCompletionReason(val rawValue: String) {
+    companion object {
+        /**
+         * The host searched every target.
+         */
+        val EXHAUSTED: SearchCompletionReason = SearchCompletionReason("exhausted")
+        /**
+         * The host stopped at the result limit. More results may exist.
+         */
+        val LIMIT_REACHED: SearchCompletionReason = SearchCompletionReason("limitReached")
+    }
+}
+
+internal object SearchCompletionReasonSerializer : KSerializer<SearchCompletionReason> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("SearchCompletionReason", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: SearchCompletionReason) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): SearchCompletionReason =
+        SearchCompletionReason(decoder.decodeString())
+}
+
 // ─── State Types ────────────────────────────────────────────────────────────
 
 /**
@@ -1246,11 +1555,11 @@ class TcpConnectionsCapability
  * Limits on data that one peer receives on a windowed subscription.
  *
  * All sizes are UTF-16 bytes: two bytes for each UTF-16 code unit of a JSON-RPC
- * message's complete text, as sent. For a `channel/frame` fragment, this
+ * message's complete text, as sent. For a `channel/frame` notification, this
  * includes its envelope and escape characters. The same size is used for the
- * window, credit, and `maximumFrameBytes`. There is no negotiated limit on the
+ * window, credit, and `maxFrameBytes`. There is no negotiated limit on the
  * size of a complete data message. Outstanding data is always less than
- * `windowBytes + maximumFrameBytes`.
+ * `windowBytes + maxFrameBytes`.
  *
  * Stability: 1.0 - Early development.
  */
@@ -1258,10 +1567,10 @@ class TcpConnectionsCapability
 data class ChannelReceiveLimits(
     /**
      * The target amount of outstanding data. This is a soft target.
-     * The sender MUST NOT send a data message or fragment while outstanding data
-     * is equal to or greater than this value. The last message or fragment sent
+     * The sender MUST NOT send a data message or frame while outstanding data
+     * is equal to or greater than this value. The last message or frame sent
      * before the window is full can go past it, so a message that fits within
-     * `maximumFrameBytes` can be sent whole even when it is larger than the
+     * `maxFrameBytes` can be sent whole even when it is larger than the
      * remaining credit.
      */
     val windowBytes: Long,
@@ -1269,9 +1578,9 @@ data class ChannelReceiveLimits(
      * The largest JSON-RPC message that the sender can send for a data message.
      * This is a hard limit, and MUST be at least 1024. For a `channel/frame`
      * notification, it includes the envelope and escape characters. A larger data
-     * message MUST be split into smaller messages or sent in fragments.
+     * message MUST be split into smaller messages or sent in frames.
      */
-    val maximumFrameBytes: Long
+    val maxFrameBytes: Long
 )
 
 /**
@@ -1460,6 +1769,14 @@ data class RootState(
      */
     val config: RootConfigState? = null,
     /**
+     * Model sources on this host, keyed by `id`: the sources agents offer
+     * models from, including ones clients registered. Clients use them to
+     * label and group each agent's {@link AgentInfo.models}.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val modelSources: List<ModelSource>? = null,
+    /**
      * Additional implementation-defined metadata about the agent host itself.
      *
      * Clients MAY look for well-known keys here to provide enhanced UI.
@@ -1527,7 +1844,19 @@ data class AgentInfo(
      * to gate features (multi-chat, fork) instead of switching on the provider
      * id.
      */
-    val capabilities: AgentCapabilities? = null
+    val capabilities: AgentCapabilities? = null,
+    /**
+     * Icons for UI display, such as in an agent picker.
+     */
+    val icons: List<Icon>? = null,
+    /**
+     * Additional implementation-defined metadata for this agent.
+     * MUST NOT contain a credential.
+     *
+     * Clients MAY look for well-known keys here to provide enhanced UI.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null
 )
 
 @Serializable
@@ -1551,7 +1880,14 @@ data class AgentCapabilities(
      * set and MUST NOT set more than one entry in
      * {@link CreateSessionParams.workingDirectories}.
      */
-    val multipleWorkingDirectories: MultipleWorkingDirectoriesCapability? = null
+    val multipleWorkingDirectories: MultipleWorkingDirectoriesCapability? = null,
+    /**
+     * The agent serves models from registered model sources, in the listed
+     * definition formats.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val modelSourceRegistration: ModelSourceRegistrationCapability? = null
 )
 
 @Serializable
@@ -1613,10 +1949,214 @@ data class MultipleWorkingDirectoriesCapability(
     val primaryReplacement: Boolean? = null
 )
 
+/**
+ * Options for the {@link AgentCapabilities.modelSourceRegistration} capability.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceRegistrationCapability(
+    /**
+     * Definition formats the agent reads, most preferred first.
+     */
+    val formats: List<ModelSourceFormatInfo>
+)
+
+/**
+ * A definition format an agent reads. An object so it can grow, for example
+ * with a JSON Schema for the format's definitions.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceFormatInfo(
+    /**
+     * A {@link ModelSourceRegistration.format} value.
+     */
+    val format: String
+)
+
+/**
+ * A source that an agent provider offers models from, such as a service,
+ * subscription, or endpoint. The host lists the sources an agent provides
+ * itself, and clients can register more with a definition.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSource(
+    /**
+     * Host-unique ID, chosen by whoever registers the source. Also the
+     * {@link SessionModelInfo.modelSourceId} of its models.
+     */
+    val id: String,
+    /**
+     * Agent provider whose agent serves the source's models.
+     */
+    val provider: String,
+    /**
+     * Human-readable name.
+     */
+    val displayName: String,
+    /**
+     * Icons for UI display.
+     */
+    val icons: List<Icon>? = null,
+    /**
+     * How the source was registered. Absent on a source the agent provides
+     * itself.
+     */
+    val registration: ModelSourceRegistration? = null,
+    /**
+     * The source's status.
+     */
+    val state: ModelSourceState,
+    /**
+     * RFC 9728 metadata for the endpoint a registered source's credential is
+     * for. Present whenever the source takes a credential, in every state, so
+     * any client can deliver or rotate one.
+     *
+     * `credentialResource.resource` is the endpoint URL as the definition
+     * names it, in any scheme the agent supports (for example
+     * `http://localhost:11434/v1`). It's the value a client passes back as
+     * `authenticate({ resource })`.
+     */
+    val credentialResource: ProtectedResourceMetadata? = null,
+    /**
+     * The {@link AuthenticateParams.accountId} sent with the credential the
+     * host most recently accepted.
+     */
+    val accountId: String? = null,
+    /**
+     * Additional implementation-defined metadata for this model source.
+     * MUST NOT contain a credential.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null
+)
+
+/**
+ * How a client, or the host from its own configuration, registered a model
+ * source.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceRegistration(
+    /**
+     * The format of `definition`: the `format` of one of the agent's
+     * {@link ModelSourceRegistrationCapability.formats}.
+     *
+     * Agents choose the formats they read. Some may read these common names:
+     *
+     * - `'openaiCompatible'`: an endpoint that implements OpenAI's API.
+     * - `'anthropic'`: an endpoint that implements Anthropic's Messages API.
+     * - `'azureOpenai'`: an Azure OpenAI deployment.
+     * - `'gemini'`: Google's Gemini API.
+     *
+     * Other formats are named with a namespace, such as
+     * `example.com/model-source@1`, so they don't collide.
+     */
+    val format: String,
+    /**
+     * How to reach the source, in `format`: endpoint, wire API, models, and so
+     * on. The agent reads it. Every client can read it, so it MUST NOT contain
+     * a credential.
+     *
+     * An agent that reads one of the common format names might expect a shape
+     * like `{ endpoint, wireApi?, apiVersion?, models? }`, where `endpoint` is
+     * the API's base URI and each `models` entry is `{ id, name?,
+     * maxContextWindow?, maxOutputTokens?, supportsVision?, supportsTools? }`,
+     * named as in {@link SessionModelInfo}.
+     */
+    val definition: Map<String, JsonElement>
+)
+
+/**
+ * The agent is reading and validating the definition, or listing the
+ * source's models again after a credential change.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceStartingState(
+    val kind: ModelSourceStatus
+)
+
+/**
+ * The source is usable, and its models are in the catalog of the agent named
+ * by the model source's `provider`. They stay listed through later `starting`
+ * and `authRequired` states.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceReadyState(
+    val kind: ModelSourceStatus
+)
+
+/**
+ * Why a model source needs a credential before it can be ready. Deliberately
+ * carries no credential. The endpoint the credential is for is the
+ * model source's {@link ModelSource.credentialResource}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceAuthRequirement(
+    /**
+     * Why a credential is needed.
+     */
+    val reason: ModelSourceAuthRequiredReason,
+    /**
+     * Human-readable hint the host writes, for example "The endpoint rejected
+     * the API key."
+     */
+    val description: String? = null
+)
+
+/**
+ * The source needs a credential before it can be used. A client answers with
+ * `authenticate`, the model source's `credentialResource.resource`, and a
+ * {@link ModelSourceAuthenticateTarget}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceAuthRequiredState(
+    /**
+     * Why a credential is needed.
+     */
+    val reason: ModelSourceAuthRequiredReason,
+    /**
+     * Human-readable hint the host writes, for example "The endpoint rejected
+     * the API key."
+     */
+    val description: String? = null,
+    val kind: ModelSourceStatus
+)
+
+/**
+ * The source failed, or the host declined it, for example by policy.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceErrorState(
+    val kind: ModelSourceStatus,
+    /**
+     * Error details the host writes. MUST NOT contain the credential.
+     */
+    val error: ErrorInfo
+)
+
 @Serializable
 data class SessionModelInfo(
     /**
-     * Model identifier
+     * Model identifier, unique within the agent's {@link AgentInfo.models}.
+     * When several model sources serve the same upstream model, the host gives
+     * each entry its own ID. A host SHOULD keep a model's ID across catalog
+     * updates and MUST NOT reuse an ID for a different source or upstream model.
      */
     val id: String,
     /**
@@ -1670,7 +2210,13 @@ data class SessionModelInfo(
      * SHOULD fall back to a generic presentation for values they do not
      * recognize.
      */
-    val vendor: String? = null
+    val vendor: String? = null,
+    /**
+     * The source this model comes from: the {@link ModelSource.id} of an entry
+     * in {@link RootState.modelSources} whose `provider` is this model's
+     * {@link provider}.
+     */
+    val modelSourceId: String? = null
 )
 
 @KeepGeneratedSerializer
@@ -1856,11 +2402,11 @@ data class ChatState(
     val interactivity: ChatInteractivity? = null,
     /**
      * Agent provider ID backing this chat. Absent means the session's
-     * {@link SessionMetadata.provider | `provider`}; hosts set it when it
-     * differs. The chat's agent never changes, but `provider` is reported
-     * relative to its session, so `chat/moved` may set or clear it. Like
-     * `resource`, it is omitted from `session/chatUpdated` changes. Forks and
-     * side chats use the source chat's agent.
+     * {@link SessionMetadata.provider | agent provider}; hosts set it when it
+     * differs. The chat's agent provider never changes, but `provider` is
+     * reported relative to its session, so `chat/moved` may set or clear it.
+     * `session/chatUpdated` does not carry it. Forks and side chats use the
+     * source chat's agent provider.
      *
      * Stability: 1.0 - Early development.
      */
@@ -1891,6 +2437,21 @@ data class ChatState(
      */
     val changesets: List<Changeset>? = null,
     /**
+     * The repositories of the owning session's
+     * {@link SessionState.repositories | `repositories`} that this chat's
+     * effective working directories contain, with the same ids. The repository
+     * of the chat's first effective working directory comes first, and clients
+     * use the first entry as the default selection. Absent means the host
+     * doesn't report repositories; empty means the chat has none. Updated with
+     * `chat/repositoriesChanged`.
+     *
+     * Like {@link ChatState.changesets | changesets}, this is intentionally
+     * absent from {@link ChatSummary}.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val repositories: List<Repository>? = null,
+    /**
      * Work running in the background for this chat, such as shells and
      * subagents. Only active work is listed: hosts remove an entry once the work
      * ends. An entry may have been started by an earlier turn rather than the
@@ -1914,7 +2475,10 @@ data class ChatState(
      */
     val config: ChatConfigState? = null,
     /**
-     * Completed turns
+     * Completed turns, oldest first.
+     *
+     * Entries may be {@link DeferredTurn | deferred} only for clients that
+     * declared {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
      */
     val turns: List<Turn>,
     /**
@@ -1924,6 +2488,13 @@ data class ChatState(
      * available. Pass this opaque cursor to `fetchTurns`; the host MUST insert
      * the loaded turns into state and update or clear this cursor before
      * responding. Absence means the state contains all retained turns.
+     *
+     * Hosts SHOULD NOT set this for clients that declared
+     * {@link ClientCapabilities.deferredTurns | `deferredTurns`}. Instead, they
+     * SHOULD send every retained turn and defer the ones the client doesn't need
+     * yet.
+     *
+     * Stability: 3 - Legacy.
      */
     val turnsNextCursor: String? = null,
     /**
@@ -2161,6 +2732,19 @@ data class SessionState(
      */
     val changesets: List<Changeset>? = null,
     /**
+     * Git repositories this session works in. Clients expand the
+     * `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+     * entry's {@link Repository.id}.
+     *
+     * The repository of the first working directory comes first, and clients
+     * use the first entry as the default selection. Absent means the host
+     * doesn't report repositories; empty means the session has none. Updated
+     * with `session/repositoriesChanged`.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val repositories: List<Repository>? = null,
+    /**
      * Outstanding input the session is blocked on, aggregated across every chat
      * so a client can discover and answer it from the session channel alone,
      * without subscribing to individual chats.
@@ -2334,7 +2918,7 @@ data class CanvasState(
      * Source URIs MUST be redacted from diagnostic logs and MUST NOT be reused
      * from persisted state after a provider or host restart.
      */
-    val url: String? = null
+    val uri: String? = null
 )
 
 @Serializable
@@ -2624,7 +3208,7 @@ data class ChatConfigState(
     /**
      * Config schema for this chat's `chatMutable` properties. Absent means the
      * session's schema. Hosts set it, as the chat's own schema, when the chat's
-     * {@link ChatState.provider | `provider`} differs from the session's; when
+     * {@link ChatState.provider | agent provider} differs from the session's; when
      * present, clients use it instead of the session's schema.
      *
      * Stability: 1.0 - Early development.
@@ -2639,7 +3223,7 @@ data class ChatConfigState(
 )
 
 @Serializable
-data class Turn(
+data class MaterializedTurn(
     /**
      * Turn identifier
      */
@@ -2663,6 +3247,50 @@ data class Turn(
      * and find tool calls by filtering for `ToolCall` parts.
      */
     val responseParts: List<ResponsePart>,
+    /**
+     * Token usage info
+     */
+    val usage: UsageInfo? = null,
+    /**
+     * How the turn ended
+     */
+    val state: TurnState
+)
+
+/**
+ * A completed turn whose response the host has not sent yet.
+ *
+ * The turn keeps its position in {@link ChatState.turns}, so clients can show
+ * the initiating message and outcome without downloading the response.
+ * Request the response with {@link FetchDeferredTurnsParams | `fetchDeferredTurns`};
+ * the host replaces the entry in place with a {@link MaterializedTurn} via
+ * {@link ChatTurnsMaterializedAction | `chat/turnsMaterialized`}.
+ *
+ * Hosts MUST NOT send a `DeferredTurn` to a client that did not declare
+ * {@link ClientCapabilities.deferredTurns | `deferredTurns`}, in a snapshot,
+ * action, or command result. Those clients receive the corresponding
+ * {@link MaterializedTurn}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class DeferredTurn(
+    /**
+     * Turn identifier
+     */
+    val id: String,
+    /**
+     * ISO 8601 timestamp when this turn started.
+     */
+    val startedAt: String? = null,
+    /**
+     * Turn duration in milliseconds.
+     */
+    val duration: Long? = null,
+    /**
+     * The message that initiated the turn
+     */
+    val message: Message,
     /**
      * Token usage info
      */
@@ -5650,6 +6278,14 @@ data class ErrorInfo(
      */
     val errorType: String,
     /**
+     * The {@link AhpErrorCodes} value for this error, when one applies. For
+     * example, a turn whose registered model source can't serve it ends with
+     * `ModelSourceUnavailable`.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val errorCode: Int? = null,
+    /**
      * Human-readable error message
      */
     val message: String,
@@ -5708,6 +6344,32 @@ data class Snapshot(
 @Serializable
 class EmptyState
 
+/**
+ * A Git repository that a session or chat works in.
+ *
+ * Listed in {@link SessionState.repositories} and
+ * {@link ChatState.repositories}. Clients expand the `{repositoryId}`
+ * variable of a {@link Changeset.uriTemplate} with {@link Repository.id}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class Repository(
+    /**
+     * Opaque host-issued identifier. The host persists it with the session, so
+     * it stays the same across host and client restarts, and when the
+     * repository moves into a worktree. The host never reuses it for another
+     * repository of the same session. MUST NOT contain `/`.
+     */
+    val id: String,
+    /**
+     * Current repository root: the worktree root when the session works in a
+     * worktree. Lets clients match {@link Repository.id} to repository data
+     * they already have. Clients MUST NOT use it as an identity.
+     */
+    val root: String
+)
+
 @Serializable
 data class Changeset(
     /**
@@ -5728,6 +6390,10 @@ data class Changeset(
      * | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
      * | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
      * | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+     * | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+     *
+     * Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare
+     * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
      *
      * Future protocol versions MAY add new well-known variables.
      */
@@ -5751,6 +6417,12 @@ data class Changeset(
      * - `'compare-turns'`: a diff between two turns. Typically paired with
      * `{originalTurnId}` and `{modifiedTurnId}` variables in
      * {@link uriTemplate}.
+     *
+     * When the advertising session or chat lists `repositories` and the client
+     * declared
+     * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+     * the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+     * `{repositoryId}` variable, rather than once per repository.
      *
      * Implementations MAY provide additional values; clients SHOULD fall back
      * to a reasonable default when an unknown value is encountered.
@@ -5846,10 +6518,13 @@ data class ChangesetFile(
      */
     val nonce: String? = null,
     /**
-     * Whether the host reports an ongoing edit to this file.
-     * This is advisory; false or absent does not guarantee that modifying the file is safe.
+     * Host-reported activity on this file, as a bitset of
+     * {@link ChangesetFileStatus} flags. Absent or `0` means no activity is
+     * reported. This is advisory; the absence of
+     * {@link ChangesetFileStatus.Editing} does not guarantee that modifying the
+     * file is safe.
      */
-    val isEditing: Boolean? = null
+    val status: ChangesetFileStatus? = null
 )
 
 @Serializable
@@ -6195,6 +6870,35 @@ internal object AutomationEventTriggerSerializer : UnknownMembersSerializer<Auto
 )
 
 @KeepGeneratedSerializer
+@Serializable(with = AutomationOneTimeTriggerSerializer::class)
+data class AutomationOneTimeTrigger(
+    /**
+     * Identifier unique and stable within this automation definition. Recorded in
+     * {@link AutomationTriggeredRunOrigin.triggerId} when this trigger creates a
+     * run.
+     */
+    val id: String,
+    val kind: AutomationTriggerKind,
+    /**
+     * Scheduled run timestamp in ISO 8601 format.
+     */
+    val runAt: String,
+    /**
+     * Policy when {@link runAt} passes while automatic execution is unavailable.
+     * Omission is equivalent to {@link AutomationMisfirePolicy.RunOnce}.
+     */
+    val misfirePolicy: AutomationMisfirePolicy? = null,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object AutomationOneTimeTriggerSerializer : UnknownMembersSerializer<AutomationOneTimeTrigger>(
+    AutomationOneTimeTrigger.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
+@KeepGeneratedSerializer
 @Serializable(with = AutomationTriggerEventDefinitionSerializer::class)
 data class AutomationTriggerEventDefinition(
     /**
@@ -6273,7 +6977,7 @@ data class AutomationSessionTemplate(
      */
     val config: Map<String, JsonElement>? = null,
     /**
-     * Client plugins to make available in every run session, in the same
+     * Client plugins to make available in every session a run creates, in the same
      * published shape as
      * {@link SessionActiveClient.customizations | `activeClients[].customizations`}.
      * Entries are keyed by `id`.
@@ -6315,12 +7019,13 @@ data class AutomationDefinition(
      */
     val title: String,
     /**
-     * Initial message sent to every newly created run session. Its
+     * Message each run sends (see {@link AutomationDefinition.target}). Its
      * {@link Message.origin} kind MUST be {@link MessageKind.Automation}.
      */
     val message: Message,
     /**
-     * Template used to create fresh sessions for each run.
+     * Template for the sessions runs create. Its model and agent also apply to
+     * a run's turn in a continued session.
      */
     val session: AutomationSessionTemplate,
     /**
@@ -6353,7 +7058,12 @@ data class AutomationDefinition(
      * entries when updating the definition.
      */
     @SerialName("_meta")
-    val meta: Map<String, JsonElement>? = null
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * Where each run sends {@link AutomationDefinition.message}. Absence means
+     * {@link AutomationTargetKind.NewSession}.
+     */
+    val target: AutomationTarget? = null
 )
 
 @Serializable
@@ -6393,7 +7103,11 @@ data class AutomationDefinitionPatch(
      * Complete replacement {@link AutomationDefinition._meta}.
      */
     @SerialName("_meta")
-    val meta: Map<String, JsonElement>? = null
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * Replacement {@link AutomationDefinition.target}.
+     */
+    val target: AutomationTarget? = null
 )
 
 @KeepGeneratedSerializer
@@ -6432,6 +7146,59 @@ internal object AutomationAfterDateConditionSerializer : UnknownMembersSerialize
     { value, extra -> value.copy(extra = extra) },
 )
 
+@KeepGeneratedSerializer
+@Serializable(with = AutomationNewSessionTargetSerializer::class)
+data class AutomationNewSessionTarget(
+    val kind: AutomationTargetKind,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object AutomationNewSessionTargetSerializer : UnknownMembersSerializer<AutomationNewSessionTarget>(
+    AutomationNewSessionTarget.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
+@KeepGeneratedSerializer
+@Serializable(with = AutomationPreviousSessionTargetSerializer::class)
+data class AutomationPreviousSessionTarget(
+    val kind: AutomationTargetKind,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object AutomationPreviousSessionTargetSerializer : UnknownMembersSerializer<AutomationPreviousSessionTarget>(
+    AutomationPreviousSessionTarget.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
+@KeepGeneratedSerializer
+@Serializable(with = AutomationChatTargetSerializer::class)
+data class AutomationChatTarget(
+    val kind: AutomationTargetKind,
+    /**
+     * Session that currently owns {@link AutomationChatTarget.chat}. The host
+     * maintains it: when the chat moves to another session, the host updates
+     * the definition and publishes it with
+     * {@link AutomationSetAction | `automation/set`}.
+     */
+    val session: String,
+    /**
+     * Chat that receives each run's message.
+     */
+    val chat: String,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object AutomationChatTargetSerializer : UnknownMembersSerializer<AutomationChatTarget>(
+    AutomationChatTarget.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
 @Serializable
 data class AutomationEntry(
     /**
@@ -6443,7 +7210,7 @@ data class AutomationEntry(
      */
     val definition: AutomationDefinition,
     /**
-     * Earliest schedule occurrence awaiting evaluation, as an ISO 8601 timestamp. It may be in the past while catch-up is pending.
+     * Earliest schedule or one-time occurrence awaiting evaluation, as an ISO 8601 timestamp. It may be in the past while catch-up is pending.
      */
     val nextRunAt: String? = null,
     /**
@@ -6485,7 +7252,7 @@ data class AutomationEntry(
      * connected. `clientId` is absent because the copy no longer depends on a
      * client.
      *
-     * Every run session receives these plugins in
+     * Every session a run creates receives these plugins in
      * {@link SessionState.customizations}, with the enablement from the
      * matching template entry.
      */
@@ -6527,13 +7294,14 @@ data class AutomationManualRunOrigin(
 data class AutomationTriggeredRunOrigin(
     val kind: AutomationRunOriginKind,
     /**
-     * Matches the stable {@link AutomationScheduleTrigger.id} or
-     * {@link AutomationEventTrigger.id} in the definition.
+     * Matches the stable {@link AutomationScheduleTrigger.id},
+     * {@link AutomationEventTrigger.id}, or {@link AutomationOneTimeTrigger.id}
+     * in the definition.
      */
     val triggerId: String,
     /**
      * Intended schedule occurrence as an ISO 8601 timestamp. Present for
-     * schedule triggers and normally absent for event triggers.
+     * schedule and one-time triggers and normally absent for event triggers.
      */
     val scheduledFor: String? = null,
     /**
@@ -6586,7 +7354,7 @@ data class AutomationCompletedRunLifecycle(
      */
     val completedAt: String,
     /**
-     * Optional aggregate model usage across all linked sessions.
+     * Optional aggregate model usage of the run's work in its linked sessions.
      */
     val usage: UsageInfo? = null
 )
@@ -6683,7 +7451,7 @@ data class AutomationRunState(
     /**
      * Ordered, unique session URIs belonging to this run, each matching
      * {@link SessionState.resource}. Entries may represent retries, parallel
-     * workers, or delegated attempts.
+     * workers, delegated attempts, or a session continued from an earlier run.
      */
     val sessions: List<String>,
     /**
@@ -6695,6 +7463,433 @@ data class AutomationRunState(
      */
     @SerialName("_meta")
     val meta: Map<String, JsonElement>? = null
+)
+
+/**
+ * Present when the host supports `createSearch`.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SearchCapability(
+    /**
+     * The target kinds the host can search. A client MUST NOT send a
+     * {@link SearchTarget} whose kind is not listed here.
+     */
+    val targets: List<SearchTargetKind>
+)
+
+/**
+ * What a search looks for and where.
+ *
+ * The client sends a query in `createSearch` and replaces it with
+ * {@link SearchQueryChangedAction | `search/queryChanged`}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@KeepGeneratedSerializer
+@Serializable(with = SearchQuerySerializer::class)
+data class SearchQuery(
+    /**
+     * The text to search for. Its meaning depends on the target: see
+     * {@link SearchTarget}. An empty `text` matches nothing; the host completes
+     * the search with no results.
+     */
+    val text: String,
+    /**
+     * Match case. Defaults to `false`.
+     */
+    val matchCase: Boolean? = null,
+    /**
+     * Match only whole words. Defaults to `false`.
+     */
+    val wholeWord: Boolean? = null,
+    /**
+     * Treat `text` as a regular expression. Defaults to `false`.
+     */
+    val isRegex: Boolean? = null,
+    /**
+     * A hint that precise matching isn't expected, for example because the
+     * search powers a quick-find picker. The host MAY then match loosely, rank
+     * results by how well they match, and ignore {@link isRegex} and
+     * {@link wholeWord}. Defaults to `false`.
+     */
+    val fuzzy: Boolean? = null,
+    /**
+     * Where to search. MUST contain at least one target.
+     */
+    val targets: List<SearchTarget>,
+    /**
+     * The maximum number of results. The host MAY apply a lower limit, and
+     * completes the search with {@link SearchCompletionReason.LimitReached}
+     * when it reaches the limit that applies.
+     */
+    val maxResults: Long? = null,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object SearchQuerySerializer : UnknownMembersSerializer<SearchQuery>(
+    SearchQuery.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
+/**
+ * Searches file paths under {@link FileSearchTargetBase.roots}.
+ *
+ * The host decides how to match {@link SearchQuery.text} against file paths,
+ * for example with fuzzy matching, and which query options apply. Results
+ * are {@link FileNameSearchResult}s.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@KeepGeneratedSerializer
+@Serializable(with = FileNamesSearchTargetSerializer::class)
+data class FileNamesSearchTarget(
+    /**
+     * The folders to search. MUST contain at least one URI.
+     */
+    val roots: List<String>,
+    /**
+     * Glob patterns relative to a root. When present, only matching files are searched.
+     */
+    val includes: List<String>? = null,
+    /**
+     * Glob patterns relative to a root. Matching files are not searched.
+     */
+    val excludes: List<String>? = null,
+    /**
+     * Also search files that the host's ignore rules, such as `.gitignore`
+     * files, would otherwise skip. Defaults to `false`. `excludes` still apply.
+     */
+    val includeIgnored: Boolean? = null,
+    val kind: SearchTargetKind,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object FileNamesSearchTargetSerializer : UnknownMembersSerializer<FileNamesSearchTarget>(
+    FileNamesSearchTarget.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
+/**
+ * Searches the text content of files under {@link FileSearchTargetBase.roots}.
+ * Results are {@link FileTextSearchResult}s.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@KeepGeneratedSerializer
+@Serializable(with = FileTextSearchTargetSerializer::class)
+data class FileTextSearchTarget(
+    /**
+     * The folders to search. MUST contain at least one URI.
+     */
+    val roots: List<String>,
+    /**
+     * Glob patterns relative to a root. When present, only matching files are searched.
+     */
+    val includes: List<String>? = null,
+    /**
+     * Glob patterns relative to a root. Matching files are not searched.
+     */
+    val excludes: List<String>? = null,
+    /**
+     * Also search files that the host's ignore rules, such as `.gitignore`
+     * files, would otherwise skip. Defaults to `false`. `excludes` still apply.
+     */
+    val includeIgnored: Boolean? = null,
+    val kind: SearchTargetKind,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object FileTextSearchTargetSerializer : UnknownMembersSerializer<FileTextSearchTarget>(
+    FileTextSearchTarget.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
+/**
+ * Searches the host's sessions, the same sessions that `listSessions`
+ * returns. The host decides which session content it matches, for example
+ * titles or requests. Results are {@link SessionSearchResult}s.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@KeepGeneratedSerializer
+@Serializable(with = SessionsSearchTargetSerializer::class)
+data class SessionsSearchTarget(
+    val kind: SearchTargetKind,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object SessionsSearchTargetSerializer : UnknownMembersSerializer<SessionsSearchTarget>(
+    SessionsSearchTarget.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
+/**
+ * Searches the visible text of chat requests and responses, including the
+ * responses of deferred turns. Results are
+ * {@link ChatMessageSearchResult}s.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@KeepGeneratedSerializer
+@Serializable(with = ChatMessagesSearchTargetSerializer::class)
+data class ChatMessagesSearchTarget(
+    val kind: SearchTargetKind,
+    /**
+     * The chats to search. MUST contain at least one chat URI.
+     */
+    val chats: List<String>,
+    @Transient
+    val extra: Map<String, JsonElement> = emptyMap()
+)
+
+internal object ChatMessagesSearchTargetSerializer : UnknownMembersSerializer<ChatMessagesSearchTarget>(
+    ChatMessagesSearchTarget.generatedSerializer(),
+    { it.extra },
+    { value, extra -> value.copy(extra = extra) },
+)
+
+/**
+ * A matched span within {@link SearchMatch.text}: the half-open interval
+ * `[rangeStart, rangeEnd)` of character offsets, measured in UTF-16 code
+ * units, as in {@link CompletionItem.rangeStart}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SearchHighlight(
+    /**
+     * The start of the span.
+     */
+    val rangeStart: Long,
+    /**
+     * The end of the span, exclusive. MUST be greater than {@link rangeStart}
+     * and at most the length of {@link SearchMatch.text}.
+     */
+    val rangeEnd: Long
+)
+
+/**
+ * The matched text of a result, with the matched spans highlighted. The host
+ * chooses how much text around the match to include.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SearchMatch(
+    /**
+     * The text to display.
+     */
+    val text: String,
+    /**
+     * The matched spans, in order. Spans MUST NOT overlap.
+     */
+    val highlights: List<SearchHighlight>
+)
+
+/**
+ * A file whose path matches. {@link SearchResultBase.resource} is the file;
+ * the match text is its path, usually relative to the root that contains it.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class FileNameSearchResult(
+    /**
+     * The resource that contains the match.
+     */
+    val resource: String,
+    /**
+     * The text to display, with the matched spans highlighted.
+     */
+    val match: SearchMatch,
+    /**
+     * How well the result matches; higher is better. Scores have no fixed
+     * range, and are comparable across all results of one search. Clients
+     * SHOULD show results in descending score order. A host that does not rank
+     * results omits the score.
+     */
+    val score: Double? = null,
+    val kind: SearchResultKind
+)
+
+/**
+ * A match in the text of a file. {@link SearchResultBase.resource} is the
+ * file; the match text is the text around the match, usually its line.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class FileTextSearchResult(
+    /**
+     * The resource that contains the match.
+     */
+    val resource: String,
+    /**
+     * The text to display, with the matched spans highlighted.
+     */
+    val match: SearchMatch,
+    /**
+     * How well the result matches; higher is better. Scores have no fixed
+     * range, and are comparable across all results of one search. Clients
+     * SHOULD show results in descending score order. A host that does not rank
+     * results omits the score.
+     */
+    val score: Double? = null,
+    val kind: SearchResultKind,
+    /**
+     * The location of the match in the file.
+     */
+    val range: TextRange
+)
+
+/**
+ * A session whose content matches. {@link SearchResultBase.resource} is the
+ * session URI.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SessionSearchResult(
+    /**
+     * The resource that contains the match.
+     */
+    val resource: String,
+    /**
+     * The text to display, with the matched spans highlighted.
+     */
+    val match: SearchMatch,
+    /**
+     * How well the result matches; higher is better. Scores have no fixed
+     * range, and are comparable across all results of one search. Clients
+     * SHOULD show results in descending score order. A host that does not rank
+     * results omits the score.
+     */
+    val score: Double? = null,
+    val kind: SearchResultKind,
+    /**
+     * The session's title.
+     */
+    val title: String
+)
+
+/**
+ * A match in a chat request or response. {@link SearchResultBase.resource}
+ * is the chat URI.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ChatMessageSearchResult(
+    /**
+     * The resource that contains the match.
+     */
+    val resource: String,
+    /**
+     * The text to display, with the matched spans highlighted.
+     */
+    val match: SearchMatch,
+    /**
+     * How well the result matches; higher is better. Scores have no fixed
+     * range, and are comparable across all results of one search. Clients
+     * SHOULD show results in descending score order. A host that does not rank
+     * results omits the score.
+     */
+    val score: Double? = null,
+    val kind: SearchResultKind,
+    /**
+     * The chat's title.
+     */
+    val title: String,
+    /**
+     * The ID of the turn that contains the match.
+     */
+    val turnId: String
+)
+
+/**
+ * The query changed and the host has not replaced the results yet. Clients
+ * MAY show the previous query's results differently, for example dimmed.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SearchPendingLifecycleState(
+    val status: SearchLifecycleStatus
+)
+
+/**
+ * The host is searching and may add more results.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SearchRunningLifecycleState(
+    val status: SearchLifecycleStatus
+)
+
+/**
+ * The host found every result for the query. A host that watches the
+ * searched files, sessions, or chats MAY still change the results later.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SearchCompletedLifecycleState(
+    val status: SearchLifecycleStatus,
+    /**
+     * Why the search completed.
+     */
+    val reason: SearchCompletionReason
+)
+
+/**
+ * The search failed. Results found before the failure remain in
+ * {@link SearchState.results}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SearchFailedLifecycleState(
+    val status: SearchLifecycleStatus,
+    /**
+     * Why the search failed, for example an invalid regular expression.
+     */
+    val error: ErrorInfo
+)
+
+/**
+ * Full state for one search, returned when a client subscribes to its
+ * `ahp-search:` URI.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SearchState(
+    /**
+     * The current query.
+     */
+    val query: SearchQuery,
+    /**
+     * Results in the order the host found them. Sort by
+     * {@link SearchResultBase.score} to rank them. While {@link lifecycle} is
+     * {@link SearchLifecycleStatus.Pending | pending}, these are results for the
+     * previous query.
+     */
+    val results: List<SearchResult>,
+    /**
+     * Where the search is in its lifecycle.
+     */
+    val lifecycle: SearchLifecycleState
 )
 
 // ─── Customization Enablement Union ─────────────────────────────────────
@@ -7624,6 +8819,63 @@ internal object McpServerStateSerializer : KSerializer<McpServerState> {
     }
 }
 
+@Serializable(with = ModelSourceStateSerializer::class)
+sealed interface ModelSourceState
+
+@JvmInline
+value class ModelSourceStateStarting(val value: ModelSourceStartingState) : ModelSourceState
+@JvmInline
+value class ModelSourceStateReady(val value: ModelSourceReadyState) : ModelSourceState
+@JvmInline
+value class ModelSourceStateAuthRequired(val value: ModelSourceAuthRequiredState) : ModelSourceState
+@JvmInline
+value class ModelSourceStateError(val value: ModelSourceErrorState) : ModelSourceState
+/**
+ * Forward-compat catch-all for unknown ModelSourceState discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class ModelSourceStateUnknown(val raw: JsonObject) : ModelSourceState
+
+internal object ModelSourceStateSerializer : KSerializer<ModelSourceState> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("ModelSourceState")
+
+    override fun deserialize(decoder: Decoder): ModelSourceState {
+        val input = decoder as? JsonDecoder
+            ?: error("ModelSourceState can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for ModelSourceState")
+        val discriminant = (obj["kind"] as? JsonPrimitive)?.content
+            ?: return ModelSourceStateUnknown(obj)
+        return when (discriminant) {
+            "starting" -> ModelSourceStateStarting(input.json.decodeFromJsonElement(ModelSourceStartingState.serializer(), element))
+            "ready" -> ModelSourceStateReady(input.json.decodeFromJsonElement(ModelSourceReadyState.serializer(), element))
+            "authRequired" -> ModelSourceStateAuthRequired(input.json.decodeFromJsonElement(ModelSourceAuthRequiredState.serializer(), element))
+            "error" -> ModelSourceStateError(input.json.decodeFromJsonElement(ModelSourceErrorState.serializer(), element))
+            else -> ModelSourceStateUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: ModelSourceState) {
+        val output = encoder as? JsonEncoder
+            ?: error("ModelSourceState can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is ModelSourceStateStarting -> output.json.encodeToJsonElement(ModelSourceStartingState.serializer(), value.value)
+            is ModelSourceStateReady -> output.json.encodeToJsonElement(ModelSourceReadyState.serializer(), value.value)
+            is ModelSourceStateAuthRequired -> output.json.encodeToJsonElement(ModelSourceAuthRequiredState.serializer(), value.value)
+            is ModelSourceStateError -> output.json.encodeToJsonElement(ModelSourceErrorState.serializer(), value.value)
+            is ModelSourceStateUnknown -> value.raw
+        }
+        output.encodeJsonElement(element)
+    }
+}
+
 @Serializable(with = ToolCallContributorSerializer::class)
 sealed interface ToolCallContributor
 
@@ -7923,6 +9175,8 @@ sealed interface AutomationTrigger
 value class AutomationTriggerSchedule(val value: AutomationScheduleTrigger) : AutomationTrigger
 @JvmInline
 value class AutomationTriggerEvent(val value: AutomationEventTrigger) : AutomationTrigger
+@JvmInline
+value class AutomationTriggerOneTime(val value: AutomationOneTimeTrigger) : AutomationTrigger
 
 internal object AutomationTriggerSerializer : KSerializer<AutomationTrigger> {
     override val descriptor: SerialDescriptor =
@@ -7939,6 +9193,7 @@ internal object AutomationTriggerSerializer : KSerializer<AutomationTrigger> {
         return when (discriminant) {
             "schedule" -> AutomationTriggerSchedule(input.json.decodeFromJsonElement(AutomationScheduleTrigger.serializer(), element))
             "event" -> AutomationTriggerEvent(input.json.decodeFromJsonElement(AutomationEventTrigger.serializer(), element))
+            "oneTime" -> AutomationTriggerOneTime(input.json.decodeFromJsonElement(AutomationOneTimeTrigger.serializer(), element))
             else -> error("Unknown AutomationTrigger discriminator: $discriminant")
         }
     }
@@ -7949,11 +9204,13 @@ internal object AutomationTriggerSerializer : KSerializer<AutomationTrigger> {
         val element: JsonElement = when (value) {
             is AutomationTriggerSchedule -> output.json.encodeToJsonElement(AutomationScheduleTrigger.serializer(), value.value)
             is AutomationTriggerEvent -> output.json.encodeToJsonElement(AutomationEventTrigger.serializer(), value.value)
+            is AutomationTriggerOneTime -> output.json.encodeToJsonElement(AutomationOneTimeTrigger.serializer(), value.value)
         }
         val encodedObject = element.jsonObject.toMutableMap()
         val discriminant = when (value) {
             is AutomationTriggerSchedule -> "schedule"
             is AutomationTriggerEvent -> "event"
+            is AutomationTriggerOneTime -> "oneTime"
         }
         if (discriminant != null) encodedObject["kind"] = JsonPrimitive(discriminant)
         output.encodeJsonElement(JsonObject(encodedObject))
@@ -7998,6 +9255,67 @@ internal object AutomationDisableConditionSerializer : KSerializer<AutomationDis
         val discriminant = when (value) {
             is AutomationDisableConditionAfterRuns -> "afterRuns"
             is AutomationDisableConditionAfterDate -> "afterDate"
+        }
+        if (discriminant != null) encodedObject["kind"] = JsonPrimitive(discriminant)
+        output.encodeJsonElement(JsonObject(encodedObject))
+    }
+}
+
+@Serializable(with = AutomationTargetSerializer::class)
+sealed interface AutomationTarget
+
+@JvmInline
+value class AutomationTargetNewSession(val value: AutomationNewSessionTarget) : AutomationTarget
+@JvmInline
+value class AutomationTargetPreviousSession(val value: AutomationPreviousSessionTarget) : AutomationTarget
+@JvmInline
+value class AutomationTargetChat(val value: AutomationChatTarget) : AutomationTarget
+/**
+ * Forward-compat catch-all for unknown AutomationTarget discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class AutomationTargetUnknown(val raw: JsonObject) : AutomationTarget
+
+internal object AutomationTargetSerializer : KSerializer<AutomationTarget> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("AutomationTarget")
+
+    override fun deserialize(decoder: Decoder): AutomationTarget {
+        val input = decoder as? JsonDecoder
+            ?: error("AutomationTarget can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for AutomationTarget")
+        val discriminant = (obj["kind"] as? JsonPrimitive)?.content
+            ?: return AutomationTargetUnknown(obj)
+        return when (discriminant) {
+            "newSession" -> AutomationTargetNewSession(input.json.decodeFromJsonElement(AutomationNewSessionTarget.serializer(), element))
+            "previousSession" -> AutomationTargetPreviousSession(input.json.decodeFromJsonElement(AutomationPreviousSessionTarget.serializer(), element))
+            "chat" -> AutomationTargetChat(input.json.decodeFromJsonElement(AutomationChatTarget.serializer(), element))
+            else -> AutomationTargetUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: AutomationTarget) {
+        val output = encoder as? JsonEncoder
+            ?: error("AutomationTarget can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is AutomationTargetNewSession -> output.json.encodeToJsonElement(AutomationNewSessionTarget.serializer(), value.value)
+            is AutomationTargetPreviousSession -> output.json.encodeToJsonElement(AutomationPreviousSessionTarget.serializer(), value.value)
+            is AutomationTargetChat -> output.json.encodeToJsonElement(AutomationChatTarget.serializer(), value.value)
+            is AutomationTargetUnknown -> value.raw
+        }
+        val encodedObject = element.jsonObject.toMutableMap()
+        val discriminant = when (value) {
+            is AutomationTargetNewSession -> "newSession"
+            is AutomationTargetPreviousSession -> "previousSession"
+            is AutomationTargetChat -> "chat"
+            is AutomationTargetUnknown -> null
         }
         if (discriminant != null) encodedObject["kind"] = JsonPrimitive(discriminant)
         output.encodeJsonElement(JsonObject(encodedObject))
@@ -8107,6 +9425,270 @@ internal object AutomationRunLifecycleSerializer : KSerializer<AutomationRunLife
     }
 }
 
+@Serializable(with = SearchTargetSerializer::class)
+sealed interface SearchTarget
+
+@JvmInline
+value class SearchTargetFileNames(val value: FileNamesSearchTarget) : SearchTarget
+@JvmInline
+value class SearchTargetFileText(val value: FileTextSearchTarget) : SearchTarget
+@JvmInline
+value class SearchTargetSessions(val value: SessionsSearchTarget) : SearchTarget
+@JvmInline
+value class SearchTargetChatMessages(val value: ChatMessagesSearchTarget) : SearchTarget
+/**
+ * Forward-compat catch-all for unknown SearchTarget discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class SearchTargetUnknown(val raw: JsonObject) : SearchTarget
+
+internal object SearchTargetSerializer : KSerializer<SearchTarget> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("SearchTarget")
+
+    override fun deserialize(decoder: Decoder): SearchTarget {
+        val input = decoder as? JsonDecoder
+            ?: error("SearchTarget can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for SearchTarget")
+        val discriminant = (obj["kind"] as? JsonPrimitive)?.content
+            ?: return SearchTargetUnknown(obj)
+        return when (discriminant) {
+            "fileNames" -> SearchTargetFileNames(input.json.decodeFromJsonElement(FileNamesSearchTarget.serializer(), element))
+            "fileText" -> SearchTargetFileText(input.json.decodeFromJsonElement(FileTextSearchTarget.serializer(), element))
+            "sessions" -> SearchTargetSessions(input.json.decodeFromJsonElement(SessionsSearchTarget.serializer(), element))
+            "chatMessages" -> SearchTargetChatMessages(input.json.decodeFromJsonElement(ChatMessagesSearchTarget.serializer(), element))
+            else -> SearchTargetUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: SearchTarget) {
+        val output = encoder as? JsonEncoder
+            ?: error("SearchTarget can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is SearchTargetFileNames -> output.json.encodeToJsonElement(FileNamesSearchTarget.serializer(), value.value)
+            is SearchTargetFileText -> output.json.encodeToJsonElement(FileTextSearchTarget.serializer(), value.value)
+            is SearchTargetSessions -> output.json.encodeToJsonElement(SessionsSearchTarget.serializer(), value.value)
+            is SearchTargetChatMessages -> output.json.encodeToJsonElement(ChatMessagesSearchTarget.serializer(), value.value)
+            is SearchTargetUnknown -> value.raw
+        }
+        output.encodeJsonElement(element)
+    }
+}
+
+@Serializable(with = SearchResultSerializer::class)
+sealed interface SearchResult
+
+@JvmInline
+value class SearchResultFileName(val value: FileNameSearchResult) : SearchResult
+@JvmInline
+value class SearchResultFileText(val value: FileTextSearchResult) : SearchResult
+@JvmInline
+value class SearchResultSession(val value: SessionSearchResult) : SearchResult
+@JvmInline
+value class SearchResultChatMessage(val value: ChatMessageSearchResult) : SearchResult
+/**
+ * Forward-compat catch-all for unknown SearchResult discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class SearchResultUnknown(val raw: JsonObject) : SearchResult
+
+internal object SearchResultSerializer : KSerializer<SearchResult> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("SearchResult")
+
+    override fun deserialize(decoder: Decoder): SearchResult {
+        val input = decoder as? JsonDecoder
+            ?: error("SearchResult can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for SearchResult")
+        val discriminant = (obj["kind"] as? JsonPrimitive)?.content
+            ?: return SearchResultUnknown(obj)
+        return when (discriminant) {
+            "fileName" -> SearchResultFileName(input.json.decodeFromJsonElement(FileNameSearchResult.serializer(), element))
+            "fileText" -> SearchResultFileText(input.json.decodeFromJsonElement(FileTextSearchResult.serializer(), element))
+            "session" -> SearchResultSession(input.json.decodeFromJsonElement(SessionSearchResult.serializer(), element))
+            "chatMessage" -> SearchResultChatMessage(input.json.decodeFromJsonElement(ChatMessageSearchResult.serializer(), element))
+            else -> SearchResultUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: SearchResult) {
+        val output = encoder as? JsonEncoder
+            ?: error("SearchResult can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is SearchResultFileName -> output.json.encodeToJsonElement(FileNameSearchResult.serializer(), value.value)
+            is SearchResultFileText -> output.json.encodeToJsonElement(FileTextSearchResult.serializer(), value.value)
+            is SearchResultSession -> output.json.encodeToJsonElement(SessionSearchResult.serializer(), value.value)
+            is SearchResultChatMessage -> output.json.encodeToJsonElement(ChatMessageSearchResult.serializer(), value.value)
+            is SearchResultUnknown -> value.raw
+        }
+        output.encodeJsonElement(element)
+    }
+}
+
+@Serializable(with = SearchLifecycleStateSerializer::class)
+sealed interface SearchLifecycleState
+
+@JvmInline
+value class SearchLifecycleStatePending(val value: SearchPendingLifecycleState) : SearchLifecycleState
+@JvmInline
+value class SearchLifecycleStateRunning(val value: SearchRunningLifecycleState) : SearchLifecycleState
+@JvmInline
+value class SearchLifecycleStateCompleted(val value: SearchCompletedLifecycleState) : SearchLifecycleState
+@JvmInline
+value class SearchLifecycleStateFailed(val value: SearchFailedLifecycleState) : SearchLifecycleState
+/**
+ * Forward-compat catch-all for unknown SearchLifecycleState discriminators.
+ *
+ * Older clients may receive newer wire variants they don't recognise; capturing
+ * the raw `JsonObject` lets such payloads round-trip through the client unchanged.
+ * Reducers handle this variant conservatively on a per-union basis (typically
+ * as a no-op, but see `Reducers.kt` for the exact treatment).
+ */
+@JvmInline
+value class SearchLifecycleStateUnknown(val raw: JsonObject) : SearchLifecycleState
+
+internal object SearchLifecycleStateSerializer : KSerializer<SearchLifecycleState> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("SearchLifecycleState")
+
+    override fun deserialize(decoder: Decoder): SearchLifecycleState {
+        val input = decoder as? JsonDecoder
+            ?: error("SearchLifecycleState can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for SearchLifecycleState")
+        val discriminant = (obj["status"] as? JsonPrimitive)?.content
+            ?: return SearchLifecycleStateUnknown(obj)
+        return when (discriminant) {
+            "pending" -> SearchLifecycleStatePending(input.json.decodeFromJsonElement(SearchPendingLifecycleState.serializer(), element))
+            "running" -> SearchLifecycleStateRunning(input.json.decodeFromJsonElement(SearchRunningLifecycleState.serializer(), element))
+            "completed" -> SearchLifecycleStateCompleted(input.json.decodeFromJsonElement(SearchCompletedLifecycleState.serializer(), element))
+            "failed" -> SearchLifecycleStateFailed(input.json.decodeFromJsonElement(SearchFailedLifecycleState.serializer(), element))
+            else -> SearchLifecycleStateUnknown(obj)
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: SearchLifecycleState) {
+        val output = encoder as? JsonEncoder
+            ?: error("SearchLifecycleState can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is SearchLifecycleStatePending -> output.json.encodeToJsonElement(SearchPendingLifecycleState.serializer(), value.value)
+            is SearchLifecycleStateRunning -> output.json.encodeToJsonElement(SearchRunningLifecycleState.serializer(), value.value)
+            is SearchLifecycleStateCompleted -> output.json.encodeToJsonElement(SearchCompletedLifecycleState.serializer(), value.value)
+            is SearchLifecycleStateFailed -> output.json.encodeToJsonElement(SearchFailedLifecycleState.serializer(), value.value)
+            is SearchLifecycleStateUnknown -> value.raw
+        }
+        val encodedObject = element.jsonObject.toMutableMap()
+        val discriminant = when (value) {
+            is SearchLifecycleStatePending -> "pending"
+            is SearchLifecycleStateRunning -> "running"
+            is SearchLifecycleStateCompleted -> "completed"
+            is SearchLifecycleStateFailed -> "failed"
+            is SearchLifecycleStateUnknown -> null
+        }
+        if (discriminant != null) encodedObject["status"] = JsonPrimitive(discriminant)
+        output.encodeJsonElement(JsonObject(encodedObject))
+    }
+}
+
+/**
+ * A completed request/response cycle: either a {@link MaterializedTurn} with
+ * its full response or a {@link DeferredTurn}, discriminated by `isDeferred`.
+ */
+@Serializable(with = TurnSerializer::class)
+sealed interface Turn {
+    /**
+     * Turn identifier
+     */
+    val id: String
+    /**
+     * ISO 8601 timestamp when this turn started.
+     */
+    val startedAt: String?
+    /**
+     * Turn duration in milliseconds.
+     */
+    val duration: Long?
+    /**
+     * The message that initiated the turn
+     */
+    val message: Message
+    /**
+     * Token usage info
+     */
+    val usage: UsageInfo?
+    /**
+     * How the turn ended
+     */
+    val state: TurnState
+
+    /** A [MaterializedTurn] carrying its full response. */
+    @JvmInline value class Materialized(val value: MaterializedTurn) : Turn {
+        override val id: String get() = value.id
+        override val startedAt: String? get() = value.startedAt
+        override val duration: Long? get() = value.duration
+        override val message: Message get() = value.message
+        override val usage: UsageInfo? get() = value.usage
+        override val state: TurnState get() = value.state
+    }
+
+    /** A [DeferredTurn] whose response has not been sent yet. */
+    @JvmInline value class Deferred(val value: DeferredTurn) : Turn {
+        override val id: String get() = value.id
+        override val startedAt: String? get() = value.startedAt
+        override val duration: Long? get() = value.duration
+        override val message: Message get() = value.message
+        override val usage: UsageInfo? get() = value.usage
+        override val state: TurnState get() = value.state
+    }
+}
+
+internal object TurnSerializer : KSerializer<Turn> {
+    override val descriptor: SerialDescriptor =
+        buildClassSerialDescriptor("Turn")
+
+    override fun deserialize(decoder: Decoder): Turn {
+        val input = decoder as? JsonDecoder
+            ?: error("Turn can only be deserialized from JSON")
+        val element = input.decodeJsonElement()
+        val obj = element as? JsonObject
+            ?: error("Expected JsonObject for Turn")
+        val isDeferred = (obj["isDeferred"] as? JsonPrimitive)?.let { !it.isString && it.content == "true" } == true
+        return if (isDeferred) {
+            Turn.Deferred(input.json.decodeFromJsonElement(DeferredTurn.serializer(), element))
+        } else {
+            Turn.Materialized(input.json.decodeFromJsonElement(MaterializedTurn.serializer(), element))
+        }
+    }
+
+    override fun serialize(encoder: Encoder, value: Turn) {
+        val output = encoder as? JsonEncoder
+            ?: error("Turn can only be serialized to JSON")
+        val element: JsonElement = when (value) {
+            is Turn.Materialized -> output.json.encodeToJsonElement(MaterializedTurn.serializer(), value.value)
+            is Turn.Deferred -> JsonObject(
+                output.json.encodeToJsonElement(DeferredTurn.serializer(), value.value).jsonObject +
+                    ("isDeferred" to JsonPrimitive(true)),
+            )
+        }
+        output.encodeJsonElement(element)
+    }
+}
+
 @Serializable(with = ToolResultContentSerializer::class)
 sealed interface ToolResultContent {
     @JvmInline value class Text(val value: ToolResultTextContent) : ToolResultContent
@@ -8182,6 +9764,7 @@ sealed interface SnapshotState {
     @JvmInline value class Annotations(val value: AnnotationsState) : SnapshotState
     @JvmInline value class Automations(val value: AutomationState) : SnapshotState
     @JvmInline value class AutomationRun(val value: AutomationRunState) : SnapshotState
+    @JvmInline value class Search(val value: SearchState) : SnapshotState
     /** A state that this version does not recognize, kept as raw JSON so it re-encodes unchanged. */
     @JvmInline value class Unknown(val raw: JsonElement) : SnapshotState
 
@@ -8199,6 +9782,7 @@ sealed interface SnapshotState {
                 "ahp-resource-watch" -> ResourceWatch(json.decodeFromJsonElement(ResourceWatchState.serializer(), element))
                 "ahp-annotations" -> Annotations(json.decodeFromJsonElement(AnnotationsState.serializer(), element))
                 "ahp-automation-run" -> AutomationRun(json.decodeFromJsonElement(AutomationRunState.serializer(), element))
+                "ahp-search" -> Search(json.decodeFromJsonElement(SearchState.serializer(), element))
                 "ahp-tcp" -> Empty(json.decodeFromJsonElement(EmptyState.serializer(), element))
                 "ahp-otlp" -> Empty(json.decodeFromJsonElement(EmptyState.serializer(), element))
                 else -> Unknown(element)
@@ -8231,6 +9815,7 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
             is SnapshotState.Annotations -> output.json.encodeToJsonElement(AnnotationsState.serializer(), value.value)
             is SnapshotState.Automations -> output.json.encodeToJsonElement(AutomationState.serializer(), value.value)
             is SnapshotState.AutomationRun -> output.json.encodeToJsonElement(AutomationRunState.serializer(), value.value)
+            is SnapshotState.Search -> output.json.encodeToJsonElement(SearchState.serializer(), value.value)
             is SnapshotState.Unknown -> value.raw
         }
         output.encodeJsonElement(element)

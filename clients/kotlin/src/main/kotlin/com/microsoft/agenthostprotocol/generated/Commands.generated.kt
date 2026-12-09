@@ -199,6 +199,10 @@ enum class ResourceWriteMode {
 value class AuthenticateTargetKind(val rawValue: String) {
     companion object {
         val MCP_SERVER: AuthenticateTargetKind = AuthenticateTargetKind("mcpServer")
+        /**
+         * A {@link ModelSourceAuthenticateTarget}.
+         */
+        val MODEL_SOURCE: AuthenticateTargetKind = AuthenticateTargetKind("modelSource")
     }
 }
 
@@ -210,6 +214,34 @@ internal object AuthenticateTargetKindSerializer : KSerializer<AuthenticateTarge
     }
     override fun deserialize(decoder: Decoder): AuthenticateTargetKind =
         AuthenticateTargetKind(decoder.decodeString())
+}
+
+/**
+ * Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.
+ */
+@Serializable(with = AutomationProblemSeveritySerializer::class)
+@JvmInline
+value class AutomationProblemSeverity(val rawValue: String) {
+    companion object {
+        /**
+         * The host would reject the definition on create or update.
+         */
+        val ERROR: AutomationProblemSeverity = AutomationProblemSeverity("error")
+        /**
+         * The host would accept the definition, but the user should be informed.
+         */
+        val WARNING: AutomationProblemSeverity = AutomationProblemSeverity("warning")
+    }
+}
+
+internal object AutomationProblemSeveritySerializer : KSerializer<AutomationProblemSeverity> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("AutomationProblemSeverity", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: AutomationProblemSeverity) {
+        encoder.encodeString(value.rawValue)
+    }
+    override fun deserialize(decoder: Decoder): AutomationProblemSeverity =
+        AutomationProblemSeverity(decoder.decodeString())
 }
 
 // ─── Command Types ──────────────────────────────────────────────────────────
@@ -368,6 +400,16 @@ data class CreateTcpConnectionParams(
     val port: Long
 )
 
+/**
+ * Result of the `createTcpConnection` command.
+ *
+ * An empty object on success.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class CreateTcpConnectionResult
+
 @Serializable
 data class InitializeParams(
     /**
@@ -517,8 +559,16 @@ data class InitializeResult(
      */
     val tcpConnections: TcpConnectionsCapability? = null,
     /**
-     * Present when chats in one session may be backed by different agents
-     * (see {@link CreateChatParams.provider} and {@link ChatState.provider}).
+     * Present when the host supports `createSearch`, which searches files,
+     * sessions, and chats and streams the results on an `ahp-search:` channel.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val search: SearchCapability? = null,
+    /**
+     * Present when chats in one session may be backed by different agent
+     * providers (see {@link CreateChatParams.provider} and
+     * {@link ChatState.provider}).
      * Clients MUST NOT send `CreateChatParams.provider` without it.
      *
      * Stability: 1.0 - Early development.
@@ -541,8 +591,49 @@ data class ClientCapabilities(
      * capability is declared. Clients that omit it MUST treat
      * App-bearing tool calls as ordinary MCP tool calls.
      */
-    val mcpApps: Map<String, JsonElement>? = null
+    val mcpApps: Map<String, JsonElement>? = null,
+    /**
+     * Client understands {@link DeferredTurn} entries in
+     * {@link ChatState.turns | `ChatState.turns`} and can request their responses with
+     * {@link FetchDeferredTurnsParams | `fetchDeferredTurns`}.
+     *
+     * Hosts MAY then defer any completed turn they send this client. Hosts
+     * MUST NOT send deferred turns to clients that omit this capability.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val deferredTurns: DeferredTurnsCapability? = null,
+    /**
+     * Client understands repository-scoped changesets. It reads
+     * {@link SessionState.repositories} and {@link ChatState.repositories}, and
+     * expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+     *
+     * Hosts MUST NOT advertise templates with this variable to clients that
+     * omit this capability. Those clients keep receiving static `branch` and
+     * `uncommitted` changesets. A client that declares it, connected to a host
+     * that doesn't list `repositories`, uses the static changesets too.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val repositoryChangesets: RepositoryChangesetsCapability? = null
 )
+
+/**
+ * Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class DeferredTurnsCapability
+
+/**
+ * Presence-only client capability for
+ * {@link ClientCapabilities.repositoryChangesets}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class RepositoryChangesetsCapability
 
 @Serializable
 data class AutomationCapabilities(
@@ -554,6 +645,10 @@ data class AutomationCapabilities(
      * Present when definitions may contain {@link AutomationScheduleTrigger | schedule triggers}.
      */
     val schedules: AutomationScheduleCapabilities? = null,
+    /**
+     * Present when definitions may contain {@link AutomationOneTimeTrigger | one-time triggers}.
+     */
+    val oneTime: AutomationOneTimeCapability? = null,
     /**
      * Present when clients may request cancellation of `pending` or `running`
      * automation runs.
@@ -569,11 +664,24 @@ data class AutomationCapabilities(
      * Present when {@link AutomationSessionTemplate.customizations} may contain
      * client plugins for the host to capture.
      */
-    val customizations: AutomationCustomizationsCapability? = null
+    val customizations: AutomationCustomizationsCapability? = null,
+    /**
+     * Present when definitions may set {@link AutomationDefinition.target}.
+     * Absence means each run creates a session.
+     */
+    val targets: AutomationTargetsCapabilities? = null,
+    /**
+     * Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+     * for side-effect-free validation and normalization of prospective automation definitions.
+     */
+    val validate: AutomationValidateCapability? = null
 )
 
 @Serializable
 class AutomationCreateCapability
+
+@Serializable
+class AutomationValidateCapability
 
 @Serializable
 data class AutomationScheduleCapabilities(
@@ -590,6 +698,31 @@ class AutomationRunCancellationCapability
 
 @Serializable
 class AutomationCustomizationsCapability
+
+@Serializable
+data class AutomationTargetsCapabilities(
+    /**
+     * Present when {@link AutomationDefinition.target} may be an
+     * {@link AutomationPreviousSessionTarget}. Clients SHOULD NOT author that
+     * target when this is absent.
+     */
+    val previousSession: AutomationPreviousSessionTargetCapability? = null,
+    /**
+     * Present when {@link AutomationDefinition.target} may be an
+     * {@link AutomationChatTarget}. Clients SHOULD NOT author that target when
+     * this is absent.
+     */
+    val chat: AutomationChatTargetCapability? = null
+)
+
+@Serializable
+class AutomationPreviousSessionTargetCapability
+
+@Serializable
+class AutomationChatTargetCapability
+
+@Serializable
+class AutomationOneTimeCapability
 
 /**
  * Presence capability for {@link InitializeResult.multipleChatProviders}.
@@ -807,6 +940,12 @@ data class SubscribeView(
      * returned {@link ChatState} carries `turnsNextCursor`; clients pass that
      * cursor to `fetchTurns` to ask the host to page more turns into the chat
      * state.
+     *
+     * Clients that declare
+     * {@link ClientCapabilities.deferredTurns | `deferredTurns`} SHOULD omit this
+     * field and read history through deferred turns instead.
+     *
+     * Stability: 3 - Legacy.
      */
     val turns: Long? = null
 )
@@ -971,14 +1110,16 @@ data class CreateChatParams(
      */
     val title: String? = null,
     /**
-     * Agent provider ID for the new chat. Absent means the session's provider.
+     * Agent provider ID for the new chat. Absent means the session's agent
+     * provider.
      *
      * Requires {@link InitializeResult.multipleChatProviders}. Hosts reject with
-     * `InvalidParams` a provider that is not in the root state's `agents` or
-     * whose agent does not advertise `multipleChats`. Forks and side chats
+     * `InvalidParams` an agent provider that is not in the root state's `agents`
+     * or that does not advertise `multipleChats`. Forks and side chats
      * (`source` present) continue the source chat's history, so they always use
-     * the source chat's agent: absent means that agent, and a different value is
-     * rejected. Agent capability checks for this request use the chat's agent.
+     * the source chat's agent provider: absent means that agent provider, and a
+     * different value is rejected. Agent capability checks for this request use
+     * the chat's agent provider.
      *
      * Stability: 1.0 - Early development.
      */
@@ -1243,9 +1384,19 @@ data class DirectoryEntry(
      */
     val name: String,
     /**
-     * Whether the entry is a file or directory
+     * Whether the entry is a file or directory.
+     *
+     * For a symbolic link (`isSymlink: true`), this reports the resolved target
+     * kind when known and permitted by the receiver's access policy, or `'file'`
+     * as a non-expandable fallback when the target was not inspected or could
+     * not be resolved or accessed.
      */
-    val type: String
+    val type: String,
+    /**
+     * Whether the entry is a symbolic link. Callers that need target resolution
+     * or canonical URIs SHOULD use `resourceResolve`.
+     */
+    val isSymlink: Boolean? = null
 )
 
 @Serializable
@@ -1492,6 +1643,69 @@ data class CreateResourceWatchResult(
     val channel: String
 )
 
+/**
+ * Starts a search on the host.
+ *
+ * The client chooses the channel URI and then subscribes to it to receive the
+ * search's {@link SearchState} and its results. The client replaces the query
+ * by dispatching {@link SearchQueryChangedAction | `search/queryChanged`},
+ * and cancels the search by unsubscribing.
+ *
+ * The client MUST NOT send this command unless `InitializeResult.search` is
+ * present, and MUST NOT include a target whose kind is not listed in
+ * {@link SearchCapability.targets}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class CreateSearchParams(
+    /**
+     * Channel URI this command targets.
+     */
+    val channel: String,
+    /**
+     * Optional JSON-serializable metadata associated with this request.
+     * Receivers MUST ignore keys they do not understand.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * What to search for and where.
+     */
+    val query: SearchQuery
+)
+
+/**
+ * Result of the `createSearch` command.
+ *
+ * An empty object on success.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class CreateSearchResult
+
+/**
+ * Requests that the host load older historical turns into a chat state.
+ *
+ * The command result does not carry turns. Instead, before responding, the host
+ * MUST dispatch `chat/turnsLoaded` to insert any loaded turns into the chat
+ * channel's `turns` state, ahead of the already-loaded window, and update or
+ * clear `turnsNextCursor`.
+ *
+ * Before applying any operation that references a turn outside the currently
+ * loaded window, the host MUST eagerly load enough older turns into state for
+ * that operation to reduce against valid state.
+ *
+ * Hosts MAY load turns as {@link DeferredTurn | deferred} for clients that
+ * declared {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+ *
+ * Tail-window paging is legacy. It remains supported for 1.x clients, but new
+ * clients SHOULD declare `deferredTurns` and read history with
+ * {@link FetchDeferredTurnsParams | `fetchDeferredTurns`} instead.
+ *
+ * Stability: 3 - Legacy.
+ */
 @Serializable
 data class FetchTurnsParams(
     /**
@@ -1514,8 +1728,57 @@ data class FetchTurnsParams(
     val cursor: String? = null
 )
 
+/**
+ * Result of the `fetchTurns` command.
+ *
+ * Stability: 3 - Legacy.
+ */
 @Serializable
 class FetchTurnsResult
+
+/**
+ * Requests the full responses of a range of {@link DeferredTurn | deferred
+ * turns} in a chat state.
+ *
+ * The range runs from `turnId` through `endTurnId`, inclusive, in
+ * {@link ChatState.turns | `ChatState.turns`} order. The command result does
+ * not carry turns. Instead, before responding, the host MUST dispatch
+ * `chat/turnsMaterialized` to replace every deferred turn in the range in place
+ * with its full {@link MaterializedTurn}. Full turns in the range are left unchanged.
+ *
+ * The host MUST reject the request with `InvalidParams` if `turnId` or
+ * `endTurnId` is not in the chat state, or if `endTurnId` precedes `turnId`.
+ * Hosts MAY also reject ranges that exceed an implementation-defined size limit
+ * with `InvalidParams`.
+ *
+ * Requires {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class FetchDeferredTurnsParams(
+    /**
+     * Channel URI this command targets.
+     */
+    val channel: String,
+    /**
+     * Optional JSON-serializable metadata associated with this request.
+     * Receivers MUST ignore keys they do not understand.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * ID of the first turn in the range.
+     */
+    val turnId: String,
+    /**
+     * ID of the last turn in the range, inclusive. Omit to request only `turnId`.
+     */
+    val endTurnId: String? = null
+)
+
+@Serializable
+class FetchDeferredTurnsResult
 
 @Serializable
 data class UnsubscribeParams(
@@ -1556,6 +1819,22 @@ data class McpServerAuthenticateTarget(
     val customizationId: String
 )
 
+/**
+ * A registered model source. The host applies the credential only to that
+ * source, and publishes the request's `accountId` as the source's
+ * `ModelSource.accountId`.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceAuthenticateTarget(
+    val kind: AuthenticateTargetKind,
+    /**
+     * The source's `ModelSource.id`.
+     */
+    val modelSourceId: String
+)
+
 @Serializable
 data class AuthenticateParams(
     /**
@@ -1572,7 +1851,8 @@ data class AuthenticateParams(
      * The protected resource identifier. MUST match a `resource` value the
      * server has advertised — via `ProtectedResourceMetadata` in
      * `AgentInfo.protectedResources`, or via a live
-     * `McpServerAuthRequiredState.resource` / `ToolCallAuthRequiredState.auth.resource`.
+     * `McpServerAuthRequiredState.resource`, `ToolCallAuthRequiredState.auth.resource`,
+     * or `ModelSource.credentialResource`.
      */
     val resource: String,
     /**
@@ -1605,15 +1885,22 @@ data class AuthenticateParams(
     /**
      * Optional consumer of the token. Clients SHOULD include this when answering
      * a specific MCP server's `McpServerAuthRequiredState` or
-     * `ToolCallAuthRequiredState` challenge, and omit it for provider-level
+     * `ToolCallAuthRequiredState` challenge, MUST include it when delivering a
+     * registered model source's credential, and omit it for provider-level
      * resources (`AgentInfo.protectedResources` or `AuthRequired` -32007 data).
      *
-     * When present, the host MUST apply the token only to that MCP server in
-     * that session, never to sibling servers, other sessions, or agent-level
-     * resources, even if they share the resource and scopes. `resource` MUST
-     * still equal that server's advertised `McpAuthRequirement.resource.resource`.
-     * The host MUST reject an unknown session or customization, or a
-     * customization that is not an MCP server, with `InvalidParams` (-32602).
+     * For an `mcpServer` target, the host MUST apply the token only to that MCP
+     * server in that session, never to sibling servers, other sessions, or
+     * agent-level resources, even if they share the resource and scopes.
+     * `resource` MUST still equal that server's advertised
+     * `McpAuthRequirement.resource.resource`. The host MUST reject an unknown
+     * session or customization, or a customization that is not an MCP server,
+     * with `InvalidParams` (-32602).
+     *
+     * A registered model source takes its credential only through a
+     * `modelSource` target, and the host rejects an untargeted `resource` that
+     * matches only model source challenges with `InvalidParams` (-32602). See
+     * [Model source credentials](/specification/authentication#model-source-credentials).
      *
      * Without a target, resource/scope matching is unchanged; the token may
      * satisfy every matching pending challenge. Older hosts ignore this field.
@@ -1625,7 +1912,14 @@ data class AuthenticateParams(
      * Hosts MUST treat `accountId` as an opaque string.
      * see {@link /specification/authentication#account-selection-hints | Account selection hints}.
      */
-    val accountId: String? = null
+    val accountId: String? = null,
+    /**
+     * Optional OpenID Connect ID Token issued with `token`, forwarded unchanged
+     * (`id_token` in an OpenID Connect token response). Lets the host read
+     * identity claims that the opaque access token and `accountId` do not expose.
+     * see {@link /specification/authentication#id-tokens | ID tokens}.
+     */
+    val idToken: String? = null
 )
 
 @Serializable
@@ -2070,6 +2364,63 @@ data class FetchAutomationRunsParams(
 @Serializable
 class FetchAutomationRunsResult
 
+@Serializable
+data class AutomationProblem(
+    /**
+     * Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+     * for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+     * to the definition as a whole rather than a specific field.
+     */
+    val path: String? = null,
+    /**
+     * User-facing explanation of the problem.
+     */
+    val message: StringOrMarkdown,
+    /**
+     * Whether this finding blocks saving or is advisory.
+     */
+    val severity: AutomationProblemSeverity
+)
+
+@Serializable
+data class ValidateAutomationParams(
+    /**
+     * Channel URI this command targets.
+     */
+    val channel: String,
+    /**
+     * Optional JSON-serializable metadata associated with this request.
+     * Receivers MUST ignore keys they do not understand.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * Complete prospective automation definition to validate.
+     */
+    val definition: AutomationDefinition,
+    /**
+     * Existing {@link AutomationEntry.resource} being edited, if any.
+     * Omit when validating a definition for a new automation.
+     */
+    val automation: String? = null
+)
+
+@Serializable
+data class ValidateAutomationResult(
+    /**
+     * The definition as the host would store it, after applying the same
+     * normalization it applies on create or update (for example, normalizing
+     * event-trigger titles and descriptions or updating
+     * {@link AutomationChatTarget.session}).
+     */
+    val definition: AutomationDefinition,
+    /**
+     * Validation findings for {@link ValidateAutomationResult.definition}.
+     * Empty when the host would accept the definition without warnings.
+     */
+    val problems: List<AutomationProblem>
+)
+
 // ─── ChatSource Union ───────────────────────────────────────────────────────
 
 @Serializable(with = ChatSourceSerializer::class)
@@ -2179,6 +2530,8 @@ sealed interface AuthenticateTarget
 
 @JvmInline
 value class AuthenticateTargetMcpServer(val value: McpServerAuthenticateTarget) : AuthenticateTarget
+@JvmInline
+value class AuthenticateTargetModelSource(val value: ModelSourceAuthenticateTarget) : AuthenticateTarget
 /**
  * Forward-compat catch-all for unknown AuthenticateTarget discriminators.
  *
@@ -2204,6 +2557,7 @@ internal object AuthenticateTargetSerializer : KSerializer<AuthenticateTarget> {
             ?: return AuthenticateTargetUnknown(obj)
         return when (discriminant) {
             "mcpServer" -> AuthenticateTargetMcpServer(input.json.decodeFromJsonElement(McpServerAuthenticateTarget.serializer(), element))
+            "modelSource" -> AuthenticateTargetModelSource(input.json.decodeFromJsonElement(ModelSourceAuthenticateTarget.serializer(), element))
             else -> AuthenticateTargetUnknown(obj)
         }
     }
@@ -2213,11 +2567,13 @@ internal object AuthenticateTargetSerializer : KSerializer<AuthenticateTarget> {
             ?: error("AuthenticateTarget can only be serialized to JSON")
         val element: JsonElement = when (value) {
             is AuthenticateTargetMcpServer -> output.json.encodeToJsonElement(McpServerAuthenticateTarget.serializer(), value.value)
+            is AuthenticateTargetModelSource -> output.json.encodeToJsonElement(ModelSourceAuthenticateTarget.serializer(), value.value)
             is AuthenticateTargetUnknown -> value.raw
         }
         val encodedObject = element.jsonObject.toMutableMap()
         val discriminant = when (value) {
             is AuthenticateTargetMcpServer -> "mcpServer"
+            is AuthenticateTargetModelSource -> "modelSource"
             is AuthenticateTargetUnknown -> null
         }
         if (discriminant != null) encodedObject["kind"] = JsonPrimitive(discriminant)

@@ -18,8 +18,9 @@ use crate::state::{
     AgentSelection, AutomationDefinition, AutomationSchedule, AutomationSessionTemplate,
     AutomationTrigger, AutomationTriggerDefinition, ChannelFlowControl, ChannelReceiveLimits,
     ContentRef, Message, MessageAttachment, ModelSelection, ResumedChannelSubscription,
-    SessionActiveClient, SessionConfigSchema, SessionSummary, SideChatSelection, Snapshot,
-    SnapshotState, TcpConnectionsCapability, TelemetryCapabilities, TerminalClaim, TextRange, Turn,
+    SearchCapability, SearchQuery, SessionActiveClient, SessionConfigSchema, SessionSummary,
+    SideChatSelection, Snapshot, SnapshotState, TcpConnectionsCapability, TelemetryCapabilities,
+    TerminalClaim, TextRange, Turn,
 };
 
 // ─── Enums ────────────────────────────────────────────────────────────
@@ -235,6 +236,8 @@ pub enum ResourceWriteMode {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum AuthenticateTargetKind {
     McpServer,
+    /// A {@link ModelSourceAuthenticateTarget}.
+    ModelSource,
     /// Unknown raw value from a newer protocol version, preserved verbatim.
     Unknown(String),
 }
@@ -246,6 +249,7 @@ impl serde::Serialize for AuthenticateTargetKind {
     {
         match self {
             Self::McpServer => serializer.serialize_str("mcpServer"),
+            Self::ModelSource => serializer.serialize_str("modelSource"),
             Self::Unknown(value) => serializer.serialize_str(value),
         }
     }
@@ -259,6 +263,45 @@ impl<'de> serde::Deserialize<'de> for AuthenticateTargetKind {
         let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
         Ok(match raw.as_str() {
             "mcpServer" => Self::McpServer,
+            "modelSource" => Self::ModelSource,
+            _ => Self::Unknown(raw),
+        })
+    }
+}
+
+/// Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum AutomationProblemSeverity {
+    /// The host would reject the definition on create or update.
+    Error,
+    /// The host would accept the definition, but the user should be informed.
+    Warning,
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    Unknown(String),
+}
+
+impl serde::Serialize for AutomationProblemSeverity {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        match self {
+            Self::Error => serializer.serialize_str("error"),
+            Self::Warning => serializer.serialize_str("warning"),
+            Self::Unknown(value) => serializer.serialize_str(value),
+        }
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for AutomationProblemSeverity {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let raw = <String as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(match raw.as_str() {
+            "error" => Self::Error,
+            "warning" => Self::Warning,
             _ => Self::Unknown(raw),
         })
     }
@@ -294,6 +337,15 @@ pub struct CreateTcpConnectionParams {
     /// The destination port.
     pub port: i64,
 }
+
+/// Result of the `createTcpConnection` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateTcpConnectionResult {}
 
 /// Establishes a new connection and negotiates the protocol version.
 /// This MUST be the first message sent by the client.
@@ -436,8 +488,15 @@ pub struct InitializeResult {
     /// Stability: 1.0 - Early development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tcp_connections: Option<TcpConnectionsCapability>,
-    /// Present when chats in one session may be backed by different agents
-    /// (see {@link CreateChatParams.provider} and {@link ChatState.provider}).
+    /// Present when the host supports `createSearch`, which searches files,
+    /// sessions, and chats and streams the results on an `ahp-search:` channel.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub search: Option<SearchCapability>,
+    /// Present when chats in one session may be backed by different agent
+    /// providers (see {@link CreateChatParams.provider} and
+    /// {@link ChatState.provider}).
     /// Clients MUST NOT send `CreateChatParams.provider` without it.
     ///
     /// Stability: 1.0 - Early development.
@@ -466,7 +525,44 @@ pub struct ClientCapabilities {
     /// App-bearing tool calls as ordinary MCP tool calls.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_apps: Option<JsonObject>,
+    /// Client understands {@link DeferredTurn} entries in
+    /// {@link ChatState.turns | `ChatState.turns`} and can request their responses with
+    /// {@link FetchDeferredTurnsParams | `fetchDeferredTurns`}.
+    ///
+    /// Hosts MAY then defer any completed turn they send this client. Hosts
+    /// MUST NOT send deferred turns to clients that omit this capability.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deferred_turns: Option<DeferredTurnsCapability>,
+    /// Client understands repository-scoped changesets. It reads
+    /// {@link SessionState.repositories} and {@link ChatState.repositories}, and
+    /// expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+    ///
+    /// Hosts MUST NOT advertise templates with this variable to clients that
+    /// omit this capability. Those clients keep receiving static `branch` and
+    /// `uncommitted` changesets. A client that declares it, connected to a host
+    /// that doesn't list `repositories`, uses the static changesets too.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_changesets: Option<RepositoryChangesetsCapability>,
 }
+
+/// Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeferredTurnsCapability {}
+
+/// Presence-only client capability for
+/// {@link ClientCapabilities.repositoryChangesets}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryChangesetsCapability {}
 
 /// Automation features supported by this host authority.
 ///
@@ -486,6 +582,9 @@ pub struct AutomationCapabilities {
     /// Present when definitions may contain {@link AutomationScheduleTrigger | schedule triggers}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schedules: Option<AutomationScheduleCapabilities>,
+    /// Present when definitions may contain {@link AutomationOneTimeTrigger | one-time triggers}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one_time: Option<AutomationOneTimeCapability>,
     /// Present when clients may request cancellation of `pending` or `running`
     /// automation runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -499,6 +598,14 @@ pub struct AutomationCapabilities {
     /// client plugins for the host to capture.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub customizations: Option<AutomationCustomizationsCapability>,
+    /// Present when definitions may set {@link AutomationDefinition.target}.
+    /// Absence means each run creates a session.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub targets: Option<AutomationTargetsCapabilities>,
+    /// Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+    /// for side-effect-free validation and normalization of prospective automation definitions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub validate: Option<AutomationValidateCapability>,
 }
 
 /// Presence capability for {@link AutomationCreateRequestedAction |
@@ -509,6 +616,14 @@ pub struct AutomationCapabilities {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationCreateCapability {}
+
+/// Presence capability for {@link ValidateAutomationParams | `validateAutomation`}.
+///
+/// The empty object means "supported"; fields are reserved for future
+/// validation options.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationValidateCapability {}
 
 /// Host restrictions on portable {@link AutomationSchedule} triggers.
 ///
@@ -541,6 +656,44 @@ pub struct AutomationRunCancellationCapability {}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AutomationCustomizationsCapability {}
+
+/// Run targets supported for {@link AutomationDefinition.target}.
+/// {@link AutomationNewSessionTarget} is always supported.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationTargetsCapabilities {
+    /// Present when {@link AutomationDefinition.target} may be an
+    /// {@link AutomationPreviousSessionTarget}. Clients SHOULD NOT author that
+    /// target when this is absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub previous_session: Option<AutomationPreviousSessionTargetCapability>,
+    /// Present when {@link AutomationDefinition.target} may be an
+    /// {@link AutomationChatTarget}. Clients SHOULD NOT author that target when
+    /// this is absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat: Option<AutomationChatTargetCapability>,
+}
+
+/// Presence capability for {@link AutomationPreviousSessionTarget}.
+///
+/// The empty object means "supported"; fields are reserved for future
+/// options.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationPreviousSessionTargetCapability {}
+
+/// Presence capability for {@link AutomationChatTarget}.
+///
+/// The empty object means "supported"; fields are reserved for future
+/// options.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationChatTargetCapability {}
+
+/// Presence capability for {@link AutomationOneTimeTrigger | one-time triggers}.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationOneTimeCapability {}
 
 /// Presence capability for {@link InitializeResult.multipleChatProviders}.
 ///
@@ -781,6 +934,12 @@ pub struct SubscribeView {
     /// returned {@link ChatState} carries `turnsNextCursor`; clients pass that
     /// cursor to `fetchTurns` to ask the host to page more turns into the chat
     /// state.
+    ///
+    /// Clients that declare
+    /// {@link ClientCapabilities.deferredTurns | `deferredTurns`} SHOULD omit this
+    /// field and read history through deferred turns instead.
+    ///
+    /// Stability: 3 - Legacy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turns: Option<i64>,
 }
@@ -980,14 +1139,16 @@ pub struct CreateChatParams {
     /// Client-selected initial display title for the new chat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// Agent provider ID for the new chat. Absent means the session's provider.
+    /// Agent provider ID for the new chat. Absent means the session's agent
+    /// provider.
     ///
     /// Requires {@link InitializeResult.multipleChatProviders}. Hosts reject with
-    /// `InvalidParams` a provider that is not in the root state's `agents` or
-    /// whose agent does not advertise `multipleChats`. Forks and side chats
+    /// `InvalidParams` an agent provider that is not in the root state's `agents`
+    /// or that does not advertise `multipleChats`. Forks and side chats
     /// (`source` present) continue the source chat's history, so they always use
-    /// the source chat's agent: absent means that agent, and a different value is
-    /// rejected. Agent capability checks for this request use the chat's agent.
+    /// the source chat's agent provider: absent means that agent provider, and a
+    /// different value is rejected. Agent capability checks for this request use
+    /// the chat's agent provider.
     ///
     /// Stability: 1.0 - Early development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1005,6 +1166,44 @@ pub struct DisposeChatParams {
     #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
     pub meta: Option<JsonObject>,
 }
+
+/// Requests the full responses of a range of {@link DeferredTurn | deferred
+/// turns} in a chat state.
+///
+/// The range runs from `turnId` through `endTurnId`, inclusive, in
+/// {@link ChatState.turns | `ChatState.turns`} order. The command result does
+/// not carry turns. Instead, before responding, the host MUST dispatch
+/// `chat/turnsMaterialized` to replace every deferred turn in the range in place
+/// with its full {@link MaterializedTurn}. Full turns in the range are left unchanged.
+///
+/// The host MUST reject the request with `InvalidParams` if `turnId` or
+/// `endTurnId` is not in the chat state, or if `endTurnId` precedes `turnId`.
+/// Hosts MAY also reject ranges that exceed an implementation-defined size limit
+/// with `InvalidParams`.
+///
+/// Requires {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FetchDeferredTurnsParams {
+    /// Channel URI this command targets.
+    pub channel: Uri,
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+    /// ID of the first turn in the range.
+    pub turn_id: String,
+    /// ID of the last turn in the range, inclusive. Omit to request only `turnId`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_turn_id: Option<String>,
+}
+
+/// Result of the `fetchDeferredTurns` command.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FetchDeferredTurnsResult {}
 
 /// Moves a chat within or into an existing session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1050,12 +1249,12 @@ pub struct ChatMoveToNewSessionDestination {}
 /// Rejection leaves ownership, catalog order, chat state, and root summaries
 /// unchanged.
 ///
-/// A moved chat keeps its agent. After the move the host reports
+/// A moved chat keeps its agent provider. After the move the host reports
 /// {@link ChatState.provider | `provider`} on the chat whenever it differs from
-/// the destination session's provider, including when the chat had none
+/// the destination session's agent provider, including when the chat had none
 /// because it matched its old session. Hosts MAY refuse, as an unsupported
 /// destination, a move they cannot support, such as one that changes whether
-/// the chat's agent matches its session's.
+/// the chat's agent provider matches its session's.
 ///
 /// A moved chat's `config.values` move with it unchanged. If a move changes
 /// whether the chat needs its own `config.schema`, the host sets or clears it,
@@ -1320,8 +1519,17 @@ pub struct ResourceListResult {
 pub struct DirectoryEntry {
     /// Base name of the entry
     pub name: String,
-    /// Whether the entry is a file or directory
+    /// Whether the entry is a file or directory.
+    ///
+    /// For a symbolic link (`isSymlink: true`), this reports the resolved target
+    /// kind when known and permitted by the receiver's access policy, or `'file'`
+    /// as a non-expandable fallback when the target was not inspected or could
+    /// not be resolved or accessed.
     pub r#type: String,
+    /// Whether the entry is a symbolic link. Callers that need target resolution
+    /// or canonical URIs SHOULD use `resourceResolve`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub is_symlink: Option<bool>,
 }
 
 /// Copies a resource from one URI to another on the server's filesystem.
@@ -1607,6 +1815,40 @@ pub struct CreateResourceWatchResult {
     pub channel: Uri,
 }
 
+/// Starts a search on the host.
+///
+/// The client chooses the channel URI and then subscribes to it to receive the
+/// search's {@link SearchState} and its results. The client replaces the query
+/// by dispatching {@link SearchQueryChangedAction | `search/queryChanged`},
+/// and cancels the search by unsubscribing.
+///
+/// The client MUST NOT send this command unless `InitializeResult.search` is
+/// present, and MUST NOT include a target whose kind is not listed in
+/// {@link SearchCapability.targets}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateSearchParams {
+    /// Channel URI this command targets.
+    pub channel: Uri,
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+    /// What to search for and where.
+    pub query: SearchQuery,
+}
+
+/// Result of the `createSearch` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreateSearchResult {}
+
 /// Requests that the host load older historical turns into a chat state.
 ///
 /// The command result does not carry turns. Instead, before responding, the host
@@ -1617,6 +1859,15 @@ pub struct CreateResourceWatchResult {
 /// Before applying any operation that references a turn outside the currently
 /// loaded window, the host MUST eagerly load enough older turns into state for
 /// that operation to reduce against valid state.
+///
+/// Hosts MAY load turns as {@link DeferredTurn | deferred} for clients that
+/// declared {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// Tail-window paging is legacy. It remains supported for 1.x clients, but new
+/// clients SHOULD declare `deferredTurns` and read history with
+/// {@link FetchDeferredTurnsParams | `fetchDeferredTurns`} instead.
+///
+/// Stability: 3 - Legacy.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchTurnsParams {
@@ -1636,6 +1887,8 @@ pub struct FetchTurnsParams {
 }
 
 /// Result of the `fetchTurns` command.
+///
+/// Stability: 3 - Legacy.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchTurnsResult {}
@@ -1678,14 +1931,29 @@ pub struct McpServerAuthenticateTarget {
     pub customization_id: String,
 }
 
+/// A registered model source. The host applies the credential only to that
+/// source, and publishes the request's `accountId` as the source's
+/// `ModelSource.accountId`.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSourceAuthenticateTarget {
+    /// The source's `ModelSource.id`.
+    pub model_source_id: String,
+}
+
 /// Pushes a Bearer token for a protected resource. The `resource` field MUST
 /// match a protected-resource identifier the client has discovered from the
 /// server — whether declared statically in `AgentInfo.protectedResources`,
 /// or discovered dynamically from a live `McpServerAuthRequiredState.resource`
-/// or `ToolCallAuthRequiredState.auth.resource` (both surfaced only once the
-/// corresponding MCP server or tool call actually challenges for auth).
+/// or `ToolCallAuthRequiredState.auth.resource` (each surfaced only once the
+/// corresponding MCP server or tool call actually challenges for auth), or
+/// from a registered model source's `ModelSource.credentialResource`.
 /// Servers MUST accept any `resource` value they have themselves advertised
-/// through one of these three mechanisms.
+/// through one of these mechanisms, subject to the `target` rules. A
+/// `modelSource` target takes only the source's current
+/// `credentialResource.resource`.
 ///
 /// Tokens are delivered using [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750)
 /// (Bearer Token Usage) semantics. The client obtains the token from the
@@ -1703,7 +1971,8 @@ pub struct AuthenticateParams {
     /// The protected resource identifier. MUST match a `resource` value the
     /// server has advertised — via `ProtectedResourceMetadata` in
     /// `AgentInfo.protectedResources`, or via a live
-    /// `McpServerAuthRequiredState.resource` / `ToolCallAuthRequiredState.auth.resource`.
+    /// `McpServerAuthRequiredState.resource`, `ToolCallAuthRequiredState.auth.resource`,
+    /// or `ModelSource.credentialResource`.
     pub resource: String,
     /// Bearer token obtained from the resource's authorization server
     pub token: String,
@@ -1730,15 +1999,22 @@ pub struct AuthenticateParams {
     pub scopes: Option<Vec<String>>,
     /// Optional consumer of the token. Clients SHOULD include this when answering
     /// a specific MCP server's `McpServerAuthRequiredState` or
-    /// `ToolCallAuthRequiredState` challenge, and omit it for provider-level
+    /// `ToolCallAuthRequiredState` challenge, MUST include it when delivering a
+    /// registered model source's credential, and omit it for provider-level
     /// resources (`AgentInfo.protectedResources` or `AuthRequired` -32007 data).
     ///
-    /// When present, the host MUST apply the token only to that MCP server in
-    /// that session, never to sibling servers, other sessions, or agent-level
-    /// resources, even if they share the resource and scopes. `resource` MUST
-    /// still equal that server's advertised `McpAuthRequirement.resource.resource`.
-    /// The host MUST reject an unknown session or customization, or a
-    /// customization that is not an MCP server, with `InvalidParams` (-32602).
+    /// For an `mcpServer` target, the host MUST apply the token only to that MCP
+    /// server in that session, never to sibling servers, other sessions, or
+    /// agent-level resources, even if they share the resource and scopes.
+    /// `resource` MUST still equal that server's advertised
+    /// `McpAuthRequirement.resource.resource`. The host MUST reject an unknown
+    /// session or customization, or a customization that is not an MCP server,
+    /// with `InvalidParams` (-32602).
+    ///
+    /// A registered model source takes its credential only through a
+    /// `modelSource` target, and the host rejects an untargeted `resource` that
+    /// matches only model source challenges with `InvalidParams` (-32602). See
+    /// [Model source credentials](/specification/authentication#model-source-credentials).
     ///
     /// Without a target, resource/scope matching is unchanged; the token may
     /// satisfy every matching pending challenge. Older hosts ignore this field.
@@ -1750,6 +2026,12 @@ pub struct AuthenticateParams {
     /// see {@link /specification/authentication#account-selection-hints | Account selection hints}.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
+    /// Optional OpenID Connect ID Token issued with `token`, forwarded unchanged
+    /// (`id_token` in an OpenID Connect token response). Lets the host read
+    /// identity claims that the opaque access token and `accountId` do not expose.
+    /// see {@link /specification/authentication#id-tokens | ID tokens}.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
 }
 
 /// Result of the `authenticate` command.
@@ -2117,6 +2399,69 @@ pub struct FetchAutomationRunsParams {
 #[serde(rename_all = "camelCase")]
 pub struct FetchAutomationRunsResult {}
 
+/// A single validation finding reported by
+/// {@link ValidateAutomationParams | `validateAutomation`}.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AutomationProblem {
+    /// Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+    /// for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+    /// to the definition as a whole rather than a specific field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// User-facing explanation of the problem.
+    pub message: StringOrMarkdown,
+    /// Whether this finding blocks saving or is advisory.
+    pub severity: AutomationProblemSeverity,
+}
+
+/// Validate and normalize a prospective automation definition without side
+/// effects.
+///
+/// Clients call this command only when the host advertises
+/// {@link AutomationCapabilities.validate}. Validation persists nothing,
+/// captures no {@link AutomationSessionTemplate.customizations | customizations},
+/// and creates no runs.
+///
+/// Hosts SHOULD run the same normalization and validation checks they run for
+/// {@link AutomationCreateRequestedAction | `automation/createRequested`} and
+/// {@link AutomationUpdateRequestedAction | `automation/updateRequested`}, so a
+/// definition with no {@link AutomationProblemSeverity.Error | error} problems
+/// is accepted unless underlying state changes in between. When
+/// {@link ValidateAutomationParams.automation | `automation`} is provided and
+/// does not exist, the host MUST return `NotFound`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateAutomationParams {
+    /// Channel URI this command targets.
+    pub channel: Uri,
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+    /// Complete prospective automation definition to validate.
+    pub definition: AutomationDefinition,
+    /// Existing {@link AutomationEntry.resource} being edited, if any.
+    /// Omit when validating a definition for a new automation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub automation: Option<Uri>,
+}
+
+/// Normalized definition and validation findings returned by
+/// {@link ValidateAutomationParams | `validateAutomation`}.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ValidateAutomationResult {
+    /// The definition as the host would store it, after applying the same
+    /// normalization it applies on create or update (for example, normalizing
+    /// event-trigger titles and descriptions or updating
+    /// {@link AutomationChatTarget.session}).
+    pub definition: AutomationDefinition,
+    /// Validation findings for {@link ValidateAutomationResult.definition}.
+    /// Empty when the host would accept the definition without warnings.
+    pub problems: Vec<AutomationProblem>,
+}
+
 // ─── ChatSource Union ─────────────────────────────────────────────────
 
 /// How a new chat uses a source chat.
@@ -2157,6 +2502,8 @@ pub enum ChatMoveDestination {
 pub enum AuthenticateTarget {
     #[serde(rename = "mcpServer")]
     McpServer(McpServerAuthenticateTarget),
+    #[serde(rename = "modelSource")]
+    ModelSource(ModelSourceAuthenticateTarget),
     /// Unknown or future variant — preserved as raw JSON for round-trip fidelity.
     /// Reducers treat this as a no-op.
     #[serde(untagged)]

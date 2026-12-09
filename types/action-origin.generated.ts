@@ -7,6 +7,9 @@ import type {
   RootActiveSessionsChangedAction,
   RootTerminalsChangedAction,
   RootConfigChangedAction,
+  RootModelSourceRegisterRequestedAction,
+  RootModelSourceSetAction,
+  RootModelSourceRemovedAction,
   SessionReadyAction,
   SessionCreationFailedAction,
   SessionChatAddedAction,
@@ -35,6 +38,7 @@ import type {
   SessionIsArchivedChangedAction,
   SessionActivityChangedAction,
   SessionChangesetsChangedAction,
+  SessionRepositoriesChangedAction,
   SessionConfigChangedAction,
   SessionMetaChangedAction,
   ChatTurnStartedAction,
@@ -58,6 +62,7 @@ import type {
   ChatBackgroundWorkRemovedAction,
   ChatMovableChangedAction,
   ChatChangesetsChangedAction,
+  ChatRepositoriesChangedAction,
   ChatCanvasesChangedAction,
   CanvasStateChangedAction,
   ChatWorkingDirectorySetAction,
@@ -77,6 +82,7 @@ import type {
   ChatInputCompletedAction,
   ChatTruncatedAction,
   ChatTurnsLoadedAction,
+  ChatTurnsMaterializedAction,
   ChangesetStatusChangedAction,
   ChangesetFileSetAction,
   ChangesetFileRemovedAction,
@@ -102,6 +108,9 @@ import type {
   TerminalCommandExecutedAction,
   TerminalCommandFinishedAction,
   ResourceWatchChangedAction,
+  SearchQueryChangedAction,
+  SearchResultsChangedAction,
+  SearchLifecycleChangedAction,
   AutomationCreateRequestedAction,
   AutomationUpdateRequestedAction,
   AutomationSetAction,
@@ -123,11 +132,16 @@ export type RootAction =
   | RootActiveSessionsChangedAction
   | RootTerminalsChangedAction
   | RootConfigChangedAction
+  | RootModelSourceRegisterRequestedAction
+  | RootModelSourceSetAction
+  | RootModelSourceRemovedAction
 ;
 
 /** Union of root actions that clients may dispatch. */
 export type ClientRootAction =
   | RootConfigChangedAction
+  | RootModelSourceRegisterRequestedAction
+  | RootModelSourceRemovedAction
 ;
 
 /** Union of root actions that only the server may produce. */
@@ -135,6 +149,7 @@ export type ServerRootAction =
   | RootAgentsChangedAction
   | RootActiveSessionsChangedAction
   | RootTerminalsChangedAction
+  | RootModelSourceSetAction
 ;
 
 /** Union of all session-scoped actions. */
@@ -167,6 +182,7 @@ export type SessionAction =
   | SessionIsArchivedChangedAction
   | SessionActivityChangedAction
   | SessionChangesetsChangedAction
+  | SessionRepositoriesChangedAction
   | SessionConfigChangedAction
   | SessionMetaChangedAction
 ;
@@ -206,6 +222,7 @@ export type ServerSessionAction =
   | SessionMcpServerStateChangedAction
   | SessionActivityChangedAction
   | SessionChangesetsChangedAction
+  | SessionRepositoriesChangedAction
   | SessionMetaChangedAction
 ;
 
@@ -232,6 +249,7 @@ export type ChatAction =
   | ChatBackgroundWorkRemovedAction
   | ChatMovableChangedAction
   | ChatChangesetsChangedAction
+  | ChatRepositoriesChangedAction
   | ChatCanvasesChangedAction
   | ChatWorkingDirectorySetAction
   | ChatWorkingDirectoryRemovedAction
@@ -250,6 +268,7 @@ export type ChatAction =
   | ChatInputCompletedAction
   | ChatTruncatedAction
   | ChatTurnsLoadedAction
+  | ChatTurnsMaterializedAction
 ;
 
 /** Union of chat actions that clients may dispatch. */
@@ -291,12 +310,14 @@ export type ServerChatAction =
   | ChatBackgroundWorkRemovedAction
   | ChatMovableChangedAction
   | ChatChangesetsChangedAction
+  | ChatRepositoriesChangedAction
   | ChatCanvasesChangedAction
   | ChatUsageAction
   | ChatReasoningAction
   | ChatMovedAction
   | ChatInputRequestedAction
   | ChatTurnsLoadedAction
+  | ChatTurnsMaterializedAction
 ;
 
 /** Union of all canvas-scoped actions. */
@@ -414,6 +435,24 @@ export type ServerResourceWatchAction =
   | ResourceWatchChangedAction
 ;
 
+/** Union of all search-scoped actions. */
+export type SearchAction =
+  | SearchQueryChangedAction
+  | SearchResultsChangedAction
+  | SearchLifecycleChangedAction
+;
+
+/** Union of search actions that clients may dispatch. */
+export type ClientSearchAction =
+  | SearchQueryChangedAction
+;
+
+/** Union of search actions that only the server may produce. */
+export type ServerSearchAction =
+  | SearchResultsChangedAction
+  | SearchLifecycleChangedAction
+;
+
 /** Union of all automation-scoped actions. */
 export type AutomationAction =
   | AutomationCreateRequestedAction
@@ -467,6 +506,9 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.RootActiveSessionsChanged]: false,
   [ActionType.RootTerminalsChanged]: false,
   [ActionType.RootConfigChanged]: true,
+  [ActionType.RootModelSourceRegisterRequested]: true,
+  [ActionType.RootModelSourceSet]: false,
+  [ActionType.RootModelSourceRemoved]: true,
   [ActionType.SessionReady]: false,
   [ActionType.SessionCreationFailed]: false,
   [ActionType.SessionChatAdded]: false,
@@ -495,6 +537,7 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.SessionIsArchivedChanged]: true,
   [ActionType.SessionActivityChanged]: false,
   [ActionType.SessionChangesetsChanged]: false,
+  [ActionType.SessionRepositoriesChanged]: false,
   [ActionType.SessionConfigChanged]: true,
   [ActionType.SessionMetaChanged]: false,
   [ActionType.ChatTurnStarted]: true,
@@ -518,6 +561,7 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.ChatBackgroundWorkRemoved]: false,
   [ActionType.ChatMovableChanged]: false,
   [ActionType.ChatChangesetsChanged]: false,
+  [ActionType.ChatRepositoriesChanged]: false,
   [ActionType.ChatCanvasesChanged]: false,
   [ActionType.CanvasStateChanged]: false,
   [ActionType.ChatWorkingDirectorySet]: true,
@@ -537,6 +581,7 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.ChatInputCompleted]: true,
   [ActionType.ChatTruncated]: true,
   [ActionType.ChatTurnsLoaded]: false,
+  [ActionType.ChatTurnsMaterialized]: false,
   [ActionType.ChangesetStatusChanged]: false,
   [ActionType.ChangesetFileSet]: false,
   [ActionType.ChangesetFileRemoved]: false,
@@ -562,6 +607,9 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.TerminalCommandExecuted]: false,
   [ActionType.TerminalCommandFinished]: false,
   [ActionType.ResourceWatchChanged]: false,
+  [ActionType.SearchQueryChanged]: true,
+  [ActionType.SearchResultsChanged]: false,
+  [ActionType.SearchLifecycleChanged]: false,
   [ActionType.AutomationCreateRequested]: true,
   [ActionType.AutomationUpdateRequested]: true,
   [ActionType.AutomationSet]: false,

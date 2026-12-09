@@ -41,9 +41,12 @@ import type {
 } from '../src/types/common/commands.js';
 import { JsonRpcErrorCodes } from '../src/types/common/errors.js';
 import { AutomationOperation, type AutomationEntry } from '../src/types/channels-automation/state.js';
-import { MessageKind } from '../src/types/channels-chat/state.js';
+import type { AnnotationsState } from '../src/types/channels-annotations/state.js';
+import { MessageKind, type ChatState } from '../src/types/channels-chat/state.js';
+import { ResourceChangeType, type ResourceWatchState } from '../src/types/channels-resource-watch/state.js';
 import { SessionLifecycle, SessionStatus } from '../src/types/channels-session/state.js';
 import type { CanvasState } from '../src/types/channels-canvas/state.js';
+import { SearchCompletionReason, SearchLifecycleStatus, SearchTargetKind, type SearchState } from '../src/types/channels-search/state.js';
 import type { Snapshot } from '../src/types/common/state.js';
 
 const ROOT = 'ahp-root://' as const;
@@ -194,10 +197,10 @@ test('state mirror replaces and clears live canvas sources', () => {
     instanceId: 'preview',
     extensionId: 'project:preview',
     canvasId: 'preview',
-    url: 'https://example.test/old',
+    uri: 'https://example.test/old',
   };
   mirror.applySnapshot({ resource, state: initial, fromSeq: 1 });
-  const replacement: CanvasState = { ...initial, url: 'https://example.test/new' };
+  const replacement: CanvasState = { ...initial, uri: 'https://example.test/new' };
   mirror.apply({
     channel: resource,
     serverSeq: 2,
@@ -223,6 +226,30 @@ test('state mirror replaces and clears live canvas sources', () => {
   });
 });
 
+test('state mirror reduces search actions on search channels', () => {
+  const mirror = new AhpStateMirror();
+  const resource = 'ahp-search:/s1';
+  const initial: SearchState = {
+    query: { text: 'parseConfig', targets: [{ kind: SearchTargetKind.Sessions }] },
+    results: [],
+    lifecycle: { status: SearchLifecycleStatus.Pending },
+  };
+  mirror.applySnapshot({ resource, state: initial, fromSeq: 1 });
+  mirror.apply({
+    channel: resource,
+    serverSeq: 2,
+    origin: undefined,
+    action: {
+      type: ActionType.SearchLifecycleChanged,
+      lifecycle: { status: SearchLifecycleStatus.Completed, reason: SearchCompletionReason.Exhausted },
+    },
+  });
+  assert.deepEqual(mirror.getSearch(resource), {
+    ...initial,
+    lifecycle: { status: SearchLifecycleStatus.Completed, reason: SearchCompletionReason.Exhausted },
+  });
+});
+
 test('state mirror rejects a non-canvas snapshot on a canvas channel', () => {
   const mirror = new AhpStateMirror();
   assert.throws(() => mirror.applySnapshot({
@@ -234,7 +261,7 @@ test('state mirror rejects a non-canvas snapshot on a canvas channel', () => {
 
 test('state mirror rejects a canvas snapshot with a malformed source field', () => {
   const mirror = new AhpStateMirror();
-  const malformed: Snapshot = JSON.parse('{"resource":"ahp-canvas:/preview","state":{"instanceId":"preview","extensionId":"project:preview","canvasId":"preview","url":42},"fromSeq":1}');
+  const malformed: Snapshot = JSON.parse('{"resource":"ahp-canvas:/preview","state":{"instanceId":"preview","extensionId":"project:preview","canvasId":"preview","uri":42},"fromSeq":1}');
   assert.throws(() => mirror.applySnapshot(malformed), /Invalid canvas snapshot/);
 });
 
@@ -282,6 +309,68 @@ test('state mirror applies automation catalogue snapshots and actions', () => {
     origin: null,
   });
   assert.equal(mirror.getAutomation(automation.resource), undefined);
+});
+
+test('state mirror tracks chat, annotations, and resource-watch snapshots and actions', () => {
+  const mirror = new AhpStateMirror();
+
+  const chatUri = 'ahp-chat:/c1';
+  const initialChat: ChatState = {
+    resource: chatUri,
+    title: 'Initial chat',
+    status: SessionStatus.Idle,
+    modifiedAt: '2026-08-01T00:00:00Z',
+    turns: [],
+  };
+  mirror.applySnapshot({ resource: chatUri, state: initialChat, fromSeq: 1 });
+  assert.equal(mirror.getChat(chatUri)?.title, 'Initial chat');
+  mirror.apply({
+    channel: chatUri,
+    serverSeq: 2,
+    action: {
+      type: ActionType.ChatTurnStarted,
+      turnId: 't1',
+      startedAt: '2026-08-01T00:01:00Z',
+      message: { text: 'hello', origin: { kind: MessageKind.User } },
+    } as StateAction,
+    origin: null,
+  });
+  assert.equal(mirror.getChat(chatUri)?.activeTurn?.id, 't1');
+
+  const annotationsUri = 'ahp-annotations:/s1';
+  const initialAnnotations: AnnotationsState = { annotations: [] };
+  mirror.applySnapshot({ resource: annotationsUri, state: initialAnnotations, fromSeq: 1 });
+  mirror.apply({
+    channel: annotationsUri,
+    serverSeq: 2,
+    action: {
+      type: ActionType.AnnotationsSet,
+      annotation: {
+        id: 'a1',
+        origin: { session: 'ahp-session:/s1', chat: chatUri },
+        resource: 'file:///repo/main.ts',
+        resolved: false,
+        entries: [{ id: 'e1', text: 'Needs test' }],
+      },
+    } as StateAction,
+    origin: null,
+  });
+  assert.equal(mirror.getAnnotations(annotationsUri)?.annotations.length, 1);
+  assert.equal(mirror.getAnnotations(annotationsUri)?.annotations[0]?.id, 'a1');
+
+  const watchUri = 'ahp-resource-watch:/w1';
+  const initialWatch: ResourceWatchState = { root: 'file:///repo', recursive: true };
+  mirror.applySnapshot({ resource: watchUri, state: initialWatch, fromSeq: 1 });
+  mirror.apply({
+    channel: watchUri,
+    serverSeq: 2,
+    action: {
+      type: ActionType.ResourceWatchChanged,
+      changes: [{ type: ResourceChangeType.Added, uri: 'file:///repo/new.ts' }],
+    } as StateAction,
+    origin: null,
+  });
+  assert.deepEqual(mirror.getResourceWatch(watchUri), initialWatch);
 });
 
 test('attachSubscription delivers events without a subscribe round-trip', async () => {
@@ -733,4 +822,132 @@ test('connectionState transitions are observable via stateChanges()', async () =
   await client.shutdown();
   await drain;
   assert.deepEqual(transitions, ['connected', 'closing', 'closed']);
+});
+
+test('setResourceRequestHandlers ignores Object.prototype properties and returns MethodNotFound', async () => {
+  const [c, s] = InMemoryTransport.pair();
+  const client = new AhpClient(c);
+  client.setResourceRequestHandlers({
+    resourceRead: async () => ({ data: '', encoding: ContentEncoding.Utf8 }),
+  });
+  client.connect();
+
+  s.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9103,
+    method: 'toString',
+    params: { channel: ROOT },
+  }));
+
+  const frame = await s.recv();
+  assert.ok(frame);
+  if (frame.kind !== 'text') throw new Error('expected text frame');
+  const response = JSON.parse(frame.text);
+  assert.equal(response.id, 9103);
+  assert.equal(response.error.code, JsonRpcErrorCodes.MethodNotFound);
+
+  await client.shutdown();
+});
+
+test('setResourceRequestHandlers dispatches class-instance and prototype-inherited handlers while rejecting unsupported methods', async () => {
+  class BaseHandlers {
+    protected readonly prefix = 'from-class:';
+    async resourceRead(params: { uri: string }) {
+      return { data: `${this.prefix}${params.uri}`, encoding: ContentEncoding.Utf8 };
+    }
+    helperMethod() {
+      return { unexpected: true };
+    }
+  }
+  class DerivedHandlers extends BaseHandlers {}
+
+  // 1. Class-instance (and subclass-inherited) handler dispatches valid ServerCommandMap methods
+  //    with `this` preserved, while rejecting Object.prototype & non-protocol methods.
+  const [c1, s1] = InMemoryTransport.pair();
+  const client1 = new AhpClient(c1);
+  client1.setResourceRequestHandlers(new DerivedHandlers());
+  client1.connect();
+
+  s1.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9104,
+    method: 'resourceRead',
+    params: { channel: ROOT, uri: 'file:///demo.txt' },
+  }));
+  const okFrame = await s1.recv();
+  assert.ok(okFrame && okFrame.kind === 'text');
+  const okRes = JSON.parse(okFrame.text);
+  assert.equal(okRes.id, 9104);
+  assert.deepEqual(okRes.result, { data: 'from-class:file:///demo.txt', encoding: ContentEncoding.Utf8 });
+
+  for (const [id, method] of [[9105, 'constructor'], [9106, 'toString'], [9107, 'helperMethod']] as const) {
+    s1.send(JSON.stringify({ jsonrpc: '2.0', id, method, params: { channel: ROOT } }));
+    const errFrame = await s1.recv();
+    assert.ok(errFrame && errFrame.kind === 'text');
+    const errRes = JSON.parse(errFrame.text);
+    assert.equal(errRes.id, id);
+    assert.equal(errRes.error.code, JsonRpcErrorCodes.MethodNotFound);
+  }
+  await client1.shutdown();
+
+  // 2. Object.create()-inherited handler also dispatches valid methods and rejects unsupported ones.
+  const protoHandlers = {
+    async resourceRead(params: { uri: string }) {
+      return { data: `from-proto:${params.uri}`, encoding: ContentEncoding.Utf8 };
+    },
+  };
+  const [c2, s2] = InMemoryTransport.pair();
+  const client2 = new AhpClient(c2);
+  client2.setResourceRequestHandlers(Object.create(protoHandlers));
+  client2.connect();
+
+  s2.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9108,
+    method: 'resourceRead',
+    params: { channel: ROOT, uri: 'file:///proto.txt' },
+  }));
+  const protoOkFrame = await s2.recv();
+  assert.ok(protoOkFrame && protoOkFrame.kind === 'text');
+  const protoOkRes = JSON.parse(protoOkFrame.text);
+  assert.equal(protoOkRes.id, 9108);
+  assert.deepEqual(protoOkRes.result, { data: 'from-proto:file:///proto.txt', encoding: ContentEncoding.Utf8 });
+
+  s2.send(JSON.stringify({
+    jsonrpc: '2.0',
+    id: 9109,
+    method: 'resourceDelete',
+    params: { channel: ROOT, uri: 'file:///proto.txt' },
+  }));
+  const protoErrFrame = await s2.recv();
+  assert.ok(protoErrFrame && protoErrFrame.kind === 'text');
+  const protoErrRes = JSON.parse(protoErrFrame.text);
+  assert.equal(protoErrRes.id, 9109);
+  assert.equal(protoErrRes.error.code, JsonRpcErrorCodes.MethodNotFound);
+
+  await client2.shutdown();
+});
+
+test('connect() after shutdown() before ever connecting is a no-op', async () => {
+  const [c] = InMemoryTransport.pair();
+  const client = new AhpClient(c, { requestTimeoutMs: 0 });
+  await client.shutdown();
+  assert.equal(client.connectionState.status, 'closed');
+
+  client.connect();
+  assert.equal(client.connectionState.status, 'closed');
+});
+
+test('non-finite requestTimeoutMs disables the timeout instead of firing immediately', async () => {
+  const [c, s] = InMemoryTransport.pair();
+  const client = new AhpClient(c, { requestTimeoutMs: Number.POSITIVE_INFINITY });
+  client.connect();
+
+  const pingPromise = client.ping();
+  const req = await readRequest(s);
+  await new Promise(resolve => setTimeout(resolve, 25));
+  reply(s, req.id, {});
+  await pingPromise;
+
+  await client.shutdown();
 });

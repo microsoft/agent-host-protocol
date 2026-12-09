@@ -29,6 +29,30 @@ func TestMultiHostStateMirrorCanvasLifecycle(t *testing.T) {
 	}
 }
 
+func TestMultiHostStateMirrorSearchLifecycle(t *testing.T) {
+	mirror := NewMultiHostStateMirror()
+	uri := ahptypes.URI("ahp-search:/s1")
+	state := ahptypes.SearchState{
+		Query:   ahptypes.SearchQuery{Text: "parseConfig"},
+		Results: []ahptypes.SearchResult{},
+		Lifecycle: ahptypes.SearchLifecycleState{Value: &ahptypes.SearchPendingLifecycleState{
+			Status: ahptypes.SearchLifecycleStatusPending,
+		}},
+	}
+	mirror.PutSearch("host-a", uri, state)
+	mirror.PutSearch("host-b", uri, state)
+	mirror.DropResource("host-a", uri)
+	_, removed := mirror.Search("host-a", uri)
+	retained, found := mirror.Search("host-b", uri)
+	mirror.PutSearch("host-a", uri, state)
+	mirror.DropHost("host-a")
+	_, dropped := mirror.Search("host-a", uri)
+	_, otherHost := mirror.Search("host-b", uri)
+	if removed || !found || !reflect.DeepEqual(retained, state) || dropped || !otherHost {
+		t.Fatal("search state was not isolated or removed with its resource and host")
+	}
+}
+
 func TestMultiHostStateMirrorDropHostWithoutChangesets(t *testing.T) {
 	mirror := NewMultiHostStateMirror()
 	automationURI := ahptypes.URI("ahp-automation:/nightly")
@@ -83,5 +107,29 @@ func TestMultiHostStateMirrorDropResourceRemovesAutomationCatalogue(t *testing.T
 	}
 	if _, ok := mirror.AutomationRun("host", runURI); ok {
 		t.Error("automation run for dropped resource was retained")
+	}
+}
+
+func TestMultiHostStateMirrorDropResourceRemovesRoot(t *testing.T) {
+	mirror := NewMultiHostStateMirror()
+	rootA := ahptypes.RootState{Agents: []ahptypes.AgentInfo{{Provider: "provider-a", DisplayName: "Agent A"}}}
+	rootB := ahptypes.RootState{Agents: []ahptypes.AgentInfo{{Provider: "provider-b", DisplayName: "Agent B"}}}
+	sessionURI := ahptypes.URI("ahp-session:/s1")
+
+	mirror.PutRoot("host-a", rootA)
+	mirror.PutRoot("host-b", rootB)
+	mirror.PutSession("host-a", sessionURI, ahptypes.SessionState{})
+
+	mirror.DropResource("host-a", ahptypes.RootResourceURI)
+
+	if _, ok := mirror.Root("host-a"); ok {
+		t.Error("root snapshot for dropped resource was retained")
+	}
+	gotB, ok := mirror.Root("host-b")
+	if !ok || !reflect.DeepEqual(gotB, rootB) {
+		t.Error("root snapshot for other host was affected")
+	}
+	if _, ok := mirror.Session("host-a", sessionURI); !ok {
+		t.Error("unrelated resource on same host was removed")
 	}
 }

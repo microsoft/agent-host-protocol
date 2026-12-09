@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Rust `MultiHostClient` reconnect attempt counting for `ReconnectPolicy::disabled()` and bounded `max_attempts` after disconnect, reset retry budget on manual reconnect during backoff, shut down leaked clients on handshake failure, and guard `Backoff::Exponential`/`delay_with_jitter` against exponent overflow and `NaN` panics.",
+  "targets": ["rust"]
+}

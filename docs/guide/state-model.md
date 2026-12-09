@@ -12,6 +12,7 @@ RootState {
   activeSessions?: number     // count of non-disposed sessions
   terminals?: TerminalInfo[]  // lightweight terminal catalogue
   config?: RootConfigState    // host-level configuration
+  modelSources?: ModelSource[]  // sources agents offer models from
 }
 ```
 
@@ -24,6 +25,8 @@ AgentInfo {
   description: string
   models: SessionModelInfo[]
   customizations?: Customization[]  // Open Plugins
+  icons?: Icon[]  // e.g. for an agent picker
+  _meta?: Record<string, unknown>
 }
 
 SessionModelInfo {
@@ -86,6 +89,7 @@ SessionState {
   activeClients: SessionActiveClient[]
   customizations?: Customization[]         // active session plugins
   changesets?: Changeset[]
+  repositories?: Repository[]              // Git repositories, for repository-scoped changesets
   config?: SessionConfigState
 }
 ```
@@ -199,9 +203,10 @@ ChatState {
   activity?: string
   modifiedAt: string
   origin?: ChatOrigin      // how the chat came to exist (user / fork / sideChat / tool)
-  provider?: string        // chat's agent; absent = session's provider
+  provider?: string        // chat's agent provider; absent = session's agent provider
   workingDirectories?: URI[]      // subset of session's workingDirectories
   changesets?: Changeset[]        // per-chat Branch, Uncommitted Changes, etc.
+  repositories?: Repository[]     // subset of session's repositories
   config?: ChatConfigState        // chat's chatMutable values (+ optional schema)
 
   turns: Turn[]                       // completed turns
@@ -218,16 +223,19 @@ ChatState {
 subscribe to each advertised `Changeset.uriTemplate` through the existing
 changeset channel contract. Hosts scope a chat's catalogue to its effective
 working directories: the chat's subset when present, otherwise the full
-session set.
+session set. `repositories` is state-only too. It lists the session's
+repositories that those working directories contain, and clients expand
+repository-scoped templates with its ids (see
+[Repository-scoped changesets](/guide/changesets#repository-scoped-changesets)).
 
 `config.values` holds the chat's own values for its `chatMutable` settings;
-`config.schema` is present only when the chat's agent differs from the
+`config.schema` is present only when the chat's agent provider differs from the
 session's. See
 [Per-chat configuration](/specification/chat-channel#per-chat-configuration).
 
-`provider` names the chat's agent when it differs from the session's. Hosts
-advertising `multipleChatProviders` let one session mix agents. See
-[Chat providers](/specification/chat-channel#chat-providers).
+`provider` names the chat's agent provider when it differs from the session's.
+Hosts advertising `multipleChatProviders` let one session mix agent providers.
+See [Chat providers](/specification/chat-channel#chat-providers).
 
 Fork and side-chat creation both reference source turns by stable identifiers.
 Both source forms are fully discriminated — `{ kind: 'fork', chat, turnId }`

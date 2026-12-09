@@ -165,6 +165,8 @@ public enum ResourceWriteMode: String, Codable, Sendable {
 /// Identifies the consumer of an authentication token.
 public enum AuthenticateTargetKind: Codable, Sendable, Equatable {
     case mcpServer
+    /// A {@link ModelSourceAuthenticateTarget}.
+    case modelSource
     /// Unknown raw value from a newer protocol version, preserved verbatim.
     case unknown(String)
 
@@ -173,6 +175,7 @@ public enum AuthenticateTargetKind: Codable, Sendable, Equatable {
         let raw = try container.decode(String.self)
         switch raw {
         case "mcpServer": self = .mcpServer
+        case "modelSource": self = .modelSource
         default: self = .unknown(raw)
         }
     }
@@ -181,6 +184,36 @@ public enum AuthenticateTargetKind: Codable, Sendable, Equatable {
         var container = encoder.singleValueContainer()
         switch self {
         case .mcpServer: try container.encode("mcpServer")
+        case .modelSource: try container.encode("modelSource")
+        case .unknown(let raw): try container.encode(raw)
+        }
+    }
+}
+
+/// Severity of a finding reported by {@link ValidateAutomationParams | `validateAutomation`}.
+public enum AutomationProblemSeverity: Codable, Sendable, Equatable {
+    /// The host would reject the definition on create or update.
+    case error
+    /// The host would accept the definition, but the user should be informed.
+    case warning
+    /// Unknown raw value from a newer protocol version, preserved verbatim.
+    case unknown(String)
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        switch raw {
+        case "error": self = .error
+        case "warning": self = .warning
+        default: self = .unknown(raw)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .error: try container.encode("error")
+        case .warning: try container.encode("warning")
         case .unknown(let raw): try container.encode(raw)
         }
     }
@@ -333,6 +366,19 @@ public struct CreateTcpConnectionParams: Codable, Sendable, Equatable {
     }
 }
 
+/// Result of the `createTcpConnection` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.
+public struct CreateTcpConnectionResult: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
 public struct InitializeParams: Codable, Sendable, Equatable {
     /// Channel URI this command targets.
     public var channel: String
@@ -471,8 +517,14 @@ public struct InitializeResult: Codable, Sendable, Equatable {
     ///
     /// Stability: 1.0 - Early development.
     public var tcpConnections: TcpConnectionsCapability?
-    /// Present when chats in one session may be backed by different agents
-    /// (see {@link CreateChatParams.provider} and {@link ChatState.provider}).
+    /// Present when the host supports `createSearch`, which searches files,
+    /// sessions, and chats and streams the results on an `ahp-search:` channel.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var search: SearchCapability?
+    /// Present when chats in one session may be backed by different agent
+    /// providers (see {@link CreateChatParams.provider} and
+    /// {@link ChatState.provider}).
     /// Clients MUST NOT send `CreateChatParams.provider` without it.
     ///
     /// Stability: 1.0 - Early development.
@@ -491,6 +543,7 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         case telemetry
         case automations
         case tcpConnections
+        case search
         case multipleChatProviders
     }
 
@@ -507,6 +560,7 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         telemetry: TelemetryCapabilities? = nil,
         automations: AutomationCapabilities? = nil,
         tcpConnections: TcpConnectionsCapability? = nil,
+        search: SearchCapability? = nil,
         multipleChatProviders: MultipleChatProvidersCapability? = nil
     ) {
         self.protocolVersion = protocolVersion
@@ -521,6 +575,7 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         self.telemetry = telemetry
         self.automations = automations
         self.tcpConnections = tcpConnections
+        self.search = search
         self.multipleChatProviders = multipleChatProviders
     }
 }
@@ -559,11 +614,35 @@ public struct ClientCapabilities: Codable, Sendable, Equatable {
     /// capability is declared. Clients that omit it MUST treat
     /// App-bearing tool calls as ordinary MCP tool calls.
     public var mcpApps: [String: AnyCodable]?
+    /// Client understands {@link DeferredTurn} entries in
+    /// {@link ChatState.turns | `ChatState.turns`} and can request their responses with
+    /// {@link FetchDeferredTurnsParams | `fetchDeferredTurns`}.
+    ///
+    /// Hosts MAY then defer any completed turn they send this client. Hosts
+    /// MUST NOT send deferred turns to clients that omit this capability.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var deferredTurns: DeferredTurnsCapability?
+    /// Client understands repository-scoped changesets. It reads
+    /// {@link SessionState.repositories} and {@link ChatState.repositories}, and
+    /// expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+    ///
+    /// Hosts MUST NOT advertise templates with this variable to clients that
+    /// omit this capability. Those clients keep receiving static `branch` and
+    /// `uncommitted` changesets. A client that declares it, connected to a host
+    /// that doesn't list `repositories`, uses the static changesets too.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var repositoryChangesets: RepositoryChangesetsCapability?
 
     public init(
-        mcpApps: [String: AnyCodable]? = nil
+        mcpApps: [String: AnyCodable]? = nil,
+        deferredTurns: DeferredTurnsCapability? = nil,
+        repositoryChangesets: RepositoryChangesetsCapability? = nil
     ) {
         self.mcpApps = mcpApps
+        self.deferredTurns = deferredTurns
+        self.repositoryChangesets = repositoryChangesets
     }
 }
 
@@ -572,6 +651,8 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
     public var create: AutomationCreateCapability?
     /// Present when definitions may contain {@link AutomationScheduleTrigger | schedule triggers}.
     public var schedules: AutomationScheduleCapabilities?
+    /// Present when definitions may contain {@link AutomationOneTimeTrigger | one-time triggers}.
+    public var oneTime: AutomationOneTimeCapability?
     /// Present when clients may request cancellation of `pending` or `running`
     /// automation runs.
     public var runCancellation: AutomationRunCancellationCapability?
@@ -582,23 +663,43 @@ public struct AutomationCapabilities: Codable, Sendable, Equatable {
     /// Present when {@link AutomationSessionTemplate.customizations} may contain
     /// client plugins for the host to capture.
     public var customizations: AutomationCustomizationsCapability?
+    /// Present when definitions may set {@link AutomationDefinition.target}.
+    /// Absence means each run creates a session.
+    public var targets: AutomationTargetsCapabilities?
+    /// Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+    /// for side-effect-free validation and normalization of prospective automation definitions.
+    public var validate: AutomationValidateCapability?
 
     public init(
         create: AutomationCreateCapability? = nil,
         schedules: AutomationScheduleCapabilities? = nil,
+        oneTime: AutomationOneTimeCapability? = nil,
         runCancellation: AutomationRunCancellationCapability? = nil,
         runHistoryLimit: Int? = nil,
-        customizations: AutomationCustomizationsCapability? = nil
+        customizations: AutomationCustomizationsCapability? = nil,
+        targets: AutomationTargetsCapabilities? = nil,
+        validate: AutomationValidateCapability? = nil
     ) {
         self.create = create
         self.schedules = schedules
+        self.oneTime = oneTime
         self.runCancellation = runCancellation
         self.runHistoryLimit = runHistoryLimit
         self.customizations = customizations
+        self.targets = targets
+        self.validate = validate
     }
 }
 
 public struct AutomationCreateCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+public struct AutomationValidateCapability: Codable, Sendable, Equatable {
 
     public init(
 
@@ -635,10 +736,76 @@ public struct AutomationCustomizationsCapability: Codable, Sendable, Equatable {
     }
 }
 
+public struct AutomationTargetsCapabilities: Codable, Sendable, Equatable {
+    /// Present when {@link AutomationDefinition.target} may be an
+    /// {@link AutomationPreviousSessionTarget}. Clients SHOULD NOT author that
+    /// target when this is absent.
+    public var previousSession: AutomationPreviousSessionTargetCapability?
+    /// Present when {@link AutomationDefinition.target} may be an
+    /// {@link AutomationChatTarget}. Clients SHOULD NOT author that target when
+    /// this is absent.
+    public var chat: AutomationChatTargetCapability?
+
+    public init(
+        previousSession: AutomationPreviousSessionTargetCapability? = nil,
+        chat: AutomationChatTargetCapability? = nil
+    ) {
+        self.previousSession = previousSession
+        self.chat = chat
+    }
+}
+
+public struct AutomationPreviousSessionTargetCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+public struct AutomationChatTargetCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+public struct AutomationOneTimeCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
 /// Presence capability for {@link InitializeResult.multipleChatProviders}.
 ///
 /// Stability: 1.0 - Early development.
 public struct MultipleChatProvidersCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+/// Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
+///
+/// Stability: 1.0 - Early development.
+public struct DeferredTurnsCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+/// Presence-only client capability for
+/// {@link ClientCapabilities.repositoryChangesets}.
+///
+/// Stability: 1.0 - Early development.
+public struct RepositoryChangesetsCapability: Codable, Sendable, Equatable {
 
     public init(
 
@@ -890,6 +1057,12 @@ public struct SubscribeView: Codable, Sendable, Equatable {
     /// returned {@link ChatState} carries `turnsNextCursor`; clients pass that
     /// cursor to `fetchTurns` to ask the host to page more turns into the chat
     /// state.
+    ///
+    /// Clients that declare
+    /// {@link ClientCapabilities.deferredTurns | `deferredTurns`} SHOULD omit this
+    /// field and read history through deferred turns instead.
+    ///
+    /// Stability: 3 - Legacy.
     public var turns: Int?
 
     public init(
@@ -1067,14 +1240,16 @@ public struct CreateChatParams: Codable, Sendable, Equatable {
     public var workingDirectories: [String]?
     /// Client-selected initial display title for the new chat.
     public var title: String?
-    /// Agent provider ID for the new chat. Absent means the session's provider.
+    /// Agent provider ID for the new chat. Absent means the session's agent
+    /// provider.
     ///
     /// Requires {@link InitializeResult.multipleChatProviders}. Hosts reject with
-    /// `InvalidParams` a provider that is not in the root state's `agents` or
-    /// whose agent does not advertise `multipleChats`. Forks and side chats
+    /// `InvalidParams` an agent provider that is not in the root state's `agents`
+    /// or that does not advertise `multipleChats`. Forks and side chats
     /// (`source` present) continue the source chat's history, so they always use
-    /// the source chat's agent: absent means that agent, and a different value is
-    /// rejected. Agent capability checks for this request use the chat's agent.
+    /// the source chat's agent provider: absent means that agent provider, and a
+    /// different value is rejected. Agent capability checks for this request use
+    /// the chat's agent provider.
     ///
     /// Stability: 1.0 - Early development.
     public var provider: String?
@@ -1129,6 +1304,62 @@ public struct DisposeChatParams: Codable, Sendable, Equatable {
     ) {
         self.channel = channel
         self.meta = meta
+    }
+}
+
+/// Requests the full responses of a range of {@link DeferredTurn | deferred
+/// turns} in a chat state.
+///
+/// The range runs from `turnId` through `endTurnId`, inclusive, in
+/// {@link ChatState.turns | `ChatState.turns`} order. The command result does
+/// not carry turns. Instead, before responding, the host MUST dispatch
+/// `chat/turnsMaterialized` to replace every deferred turn in the range in place
+/// with its full {@link MaterializedTurn}. Full turns in the range are left unchanged.
+///
+/// The host MUST reject the request with `InvalidParams` if `turnId` or
+/// `endTurnId` is not in the chat state, or if `endTurnId` precedes `turnId`.
+/// Hosts MAY also reject ranges that exceed an implementation-defined size limit
+/// with `InvalidParams`.
+///
+/// Requires {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// Stability: 1.0 - Early development.
+public struct FetchDeferredTurnsParams: Codable, Sendable, Equatable {
+    /// Channel URI this command targets.
+    public var channel: String
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    public var meta: [String: AnyCodable]?
+    /// ID of the first turn in the range.
+    public var turnId: String
+    /// ID of the last turn in the range, inclusive. Omit to request only `turnId`.
+    public var endTurnId: String?
+
+    enum CodingKeys: String, CodingKey {
+        case channel
+        case meta = "_meta"
+        case turnId
+        case endTurnId
+    }
+
+    public init(
+        channel: String,
+        meta: [String: AnyCodable]? = nil,
+        turnId: String,
+        endTurnId: String? = nil
+    ) {
+        self.channel = channel
+        self.meta = meta
+        self.turnId = turnId
+        self.endTurnId = endTurnId
+    }
+}
+
+public struct FetchDeferredTurnsResult: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
     }
 }
 
@@ -1446,15 +1677,25 @@ public struct ResourceListResult: Codable, Sendable, Equatable {
 public struct DirectoryEntry: Codable, Sendable, Equatable {
     /// Base name of the entry
     public var name: String
-    /// Whether the entry is a file or directory
+    /// Whether the entry is a file or directory.
+    ///
+    /// For a symbolic link (`isSymlink: true`), this reports the resolved target
+    /// kind when known and permitted by the receiver's access policy, or `'file'`
+    /// as a non-expandable fallback when the target was not inspected or could
+    /// not be resolved or accessed.
     public var type: String
+    /// Whether the entry is a symbolic link. Callers that need target resolution
+    /// or canonical URIs SHOULD use `resourceResolve`.
+    public var isSymlink: Bool?
 
     public init(
         name: String,
-        type: String
+        type: String,
+        isSymlink: Bool? = nil
     ) {
         self.name = name
         self.type = type
+        self.isSymlink = isSymlink
     }
 }
 
@@ -1800,6 +2041,76 @@ public struct CreateResourceWatchResult: Codable, Sendable, Equatable {
     }
 }
 
+/// Starts a search on the host.
+///
+/// The client chooses the channel URI and then subscribes to it to receive the
+/// search's {@link SearchState} and its results. The client replaces the query
+/// by dispatching {@link SearchQueryChangedAction | `search/queryChanged`},
+/// and cancels the search by unsubscribing.
+///
+/// The client MUST NOT send this command unless `InitializeResult.search` is
+/// present, and MUST NOT include a target whose kind is not listed in
+/// {@link SearchCapability.targets}.
+///
+/// Stability: 1.0 - Early development.
+public struct CreateSearchParams: Codable, Sendable, Equatable {
+    /// Channel URI this command targets.
+    public var channel: String
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    public var meta: [String: AnyCodable]?
+    /// What to search for and where.
+    public var query: SearchQuery
+
+    enum CodingKeys: String, CodingKey {
+        case channel
+        case meta = "_meta"
+        case query
+    }
+
+    public init(
+        channel: String,
+        meta: [String: AnyCodable]? = nil,
+        query: SearchQuery
+    ) {
+        self.channel = channel
+        self.meta = meta
+        self.query = query
+    }
+}
+
+/// Result of the `createSearch` command.
+///
+/// An empty object on success.
+///
+/// Stability: 1.0 - Early development.
+public struct CreateSearchResult: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+/// Requests that the host load older historical turns into a chat state.
+///
+/// The command result does not carry turns. Instead, before responding, the host
+/// MUST dispatch `chat/turnsLoaded` to insert any loaded turns into the chat
+/// channel's `turns` state, ahead of the already-loaded window, and update or
+/// clear `turnsNextCursor`.
+///
+/// Before applying any operation that references a turn outside the currently
+/// loaded window, the host MUST eagerly load enough older turns into state for
+/// that operation to reduce against valid state.
+///
+/// Hosts MAY load turns as {@link DeferredTurn | deferred} for clients that
+/// declared {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// Tail-window paging is legacy. It remains supported for 1.x clients, but new
+/// clients SHOULD declare `deferredTurns` and read history with
+/// {@link FetchDeferredTurnsParams | `fetchDeferredTurns`} instead.
+///
+/// Stability: 3 - Legacy.
 public struct FetchTurnsParams: Codable, Sendable, Equatable {
     /// Channel URI this command targets.
     public var channel: String
@@ -1830,6 +2141,9 @@ public struct FetchTurnsParams: Codable, Sendable, Equatable {
     }
 }
 
+/// Result of the `fetchTurns` command.
+///
+/// Stability: 3 - Legacy.
 public struct FetchTurnsResult: Codable, Sendable, Equatable {
 
     public init(
@@ -1888,6 +2202,25 @@ public struct McpServerAuthenticateTarget: Codable, Sendable, Equatable {
     }
 }
 
+/// A registered model source. The host applies the credential only to that
+/// source, and publishes the request's `accountId` as the source's
+/// `ModelSource.accountId`.
+///
+/// Stability: 1.0 - Early development.
+public struct ModelSourceAuthenticateTarget: Codable, Sendable, Equatable {
+    public var kind: AuthenticateTargetKind
+    /// The source's `ModelSource.id`.
+    public var modelSourceId: String
+
+    public init(
+        kind: AuthenticateTargetKind,
+        modelSourceId: String
+    ) {
+        self.kind = kind
+        self.modelSourceId = modelSourceId
+    }
+}
+
 public struct AuthenticateParams: Codable, Sendable, Equatable {
     /// Channel URI this command targets.
     public var channel: String
@@ -1897,7 +2230,8 @@ public struct AuthenticateParams: Codable, Sendable, Equatable {
     /// The protected resource identifier. MUST match a `resource` value the
     /// server has advertised — via `ProtectedResourceMetadata` in
     /// `AgentInfo.protectedResources`, or via a live
-    /// `McpServerAuthRequiredState.resource` / `ToolCallAuthRequiredState.auth.resource`.
+    /// `McpServerAuthRequiredState.resource`, `ToolCallAuthRequiredState.auth.resource`,
+    /// or `ModelSource.credentialResource`.
     public var resource: String
     /// Bearer token obtained from the resource's authorization server
     public var token: String
@@ -1922,15 +2256,22 @@ public struct AuthenticateParams: Codable, Sendable, Equatable {
     public var scopes: [String]?
     /// Optional consumer of the token. Clients SHOULD include this when answering
     /// a specific MCP server's `McpServerAuthRequiredState` or
-    /// `ToolCallAuthRequiredState` challenge, and omit it for provider-level
+    /// `ToolCallAuthRequiredState` challenge, MUST include it when delivering a
+    /// registered model source's credential, and omit it for provider-level
     /// resources (`AgentInfo.protectedResources` or `AuthRequired` -32007 data).
     ///
-    /// When present, the host MUST apply the token only to that MCP server in
-    /// that session, never to sibling servers, other sessions, or agent-level
-    /// resources, even if they share the resource and scopes. `resource` MUST
-    /// still equal that server's advertised `McpAuthRequirement.resource.resource`.
-    /// The host MUST reject an unknown session or customization, or a
-    /// customization that is not an MCP server, with `InvalidParams` (-32602).
+    /// For an `mcpServer` target, the host MUST apply the token only to that MCP
+    /// server in that session, never to sibling servers, other sessions, or
+    /// agent-level resources, even if they share the resource and scopes.
+    /// `resource` MUST still equal that server's advertised
+    /// `McpAuthRequirement.resource.resource`. The host MUST reject an unknown
+    /// session or customization, or a customization that is not an MCP server,
+    /// with `InvalidParams` (-32602).
+    ///
+    /// A registered model source takes its credential only through a
+    /// `modelSource` target, and the host rejects an untargeted `resource` that
+    /// matches only model source challenges with `InvalidParams` (-32602). See
+    /// [Model source credentials](/specification/authentication#model-source-credentials).
     ///
     /// Without a target, resource/scope matching is unchanged; the token may
     /// satisfy every matching pending challenge. Older hosts ignore this field.
@@ -1940,6 +2281,11 @@ public struct AuthenticateParams: Codable, Sendable, Equatable {
     /// Hosts MUST treat `accountId` as an opaque string.
     /// see {@link /specification/authentication#account-selection-hints | Account selection hints}.
     public var accountId: String?
+    /// Optional OpenID Connect ID Token issued with `token`, forwarded unchanged
+    /// (`id_token` in an OpenID Connect token response). Lets the host read
+    /// identity claims that the opaque access token and `accountId` do not expose.
+    /// see {@link /specification/authentication#id-tokens | ID tokens}.
+    public var idToken: String?
 
     enum CodingKeys: String, CodingKey {
         case channel
@@ -1950,6 +2296,7 @@ public struct AuthenticateParams: Codable, Sendable, Equatable {
         case scopes
         case target
         case accountId
+        case idToken
     }
 
     public init(
@@ -1960,7 +2307,8 @@ public struct AuthenticateParams: Codable, Sendable, Equatable {
         expiresIn: Int? = nil,
         scopes: [String]? = nil,
         target: AuthenticateTarget? = nil,
-        accountId: String? = nil
+        accountId: String? = nil,
+        idToken: String? = nil
     ) {
         self.channel = channel
         self.meta = meta
@@ -1970,6 +2318,7 @@ public struct AuthenticateParams: Codable, Sendable, Equatable {
         self.scopes = scopes
         self.target = target
         self.accountId = accountId
+        self.idToken = idToken
     }
 }
 
@@ -2568,6 +2917,78 @@ public struct FetchAutomationRunsResult: Codable, Sendable, Equatable {
     }
 }
 
+public struct AutomationProblem: Codable, Sendable, Equatable {
+    /// Optional RFC 6901 JSON Pointer into {@link ValidateAutomationResult.definition},
+    /// for example `"/triggers/1/config/labels"`. Omitted when the problem applies
+    /// to the definition as a whole rather than a specific field.
+    public var path: String?
+    /// User-facing explanation of the problem.
+    public var message: StringOrMarkdown
+    /// Whether this finding blocks saving or is advisory.
+    public var severity: AutomationProblemSeverity
+
+    public init(
+        path: String? = nil,
+        message: StringOrMarkdown,
+        severity: AutomationProblemSeverity
+    ) {
+        self.path = path
+        self.message = message
+        self.severity = severity
+    }
+}
+
+public struct ValidateAutomationParams: Codable, Sendable, Equatable {
+    /// Channel URI this command targets.
+    public var channel: String
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    public var meta: [String: AnyCodable]?
+    /// Complete prospective automation definition to validate.
+    public var definition: AutomationDefinition
+    /// Existing {@link AutomationEntry.resource} being edited, if any.
+    /// Omit when validating a definition for a new automation.
+    public var automation: String?
+
+    enum CodingKeys: String, CodingKey {
+        case channel
+        case meta = "_meta"
+        case definition
+        case automation
+    }
+
+    public init(
+        channel: String,
+        meta: [String: AnyCodable]? = nil,
+        definition: AutomationDefinition,
+        automation: String? = nil
+    ) {
+        self.channel = channel
+        self.meta = meta
+        self.definition = definition
+        self.automation = automation
+    }
+}
+
+public struct ValidateAutomationResult: Codable, Sendable, Equatable {
+    /// The definition as the host would store it, after applying the same
+    /// normalization it applies on create or update (for example, normalizing
+    /// event-trigger titles and descriptions or updating
+    /// {@link AutomationChatTarget.session}).
+    public var definition: AutomationDefinition
+    /// Validation findings for {@link ValidateAutomationResult.definition}.
+    /// Empty when the host would accept the definition without warnings.
+    public var problems: [AutomationProblem]
+
+    public init(
+        definition: AutomationDefinition,
+        problems: [AutomationProblem]
+    ) {
+        self.definition = definition
+        self.problems = problems
+    }
+}
+
 // MARK: - Command Unions
 
 public enum ChatSource: Codable, Sendable, Equatable {
@@ -2646,6 +3067,7 @@ public enum ChatMoveDestination: Codable, Sendable, Equatable {
 
 public enum AuthenticateTarget: Codable, Sendable, Equatable {
     case mcpServer(McpServerAuthenticateTarget)
+    case modelSource(ModelSourceAuthenticateTarget)
     /// Unknown or future discriminant; the raw payload is preserved
     /// and re-encoded verbatim for forward-compatibility.
     case unknown(AnyCodable)
@@ -2663,6 +3085,8 @@ public enum AuthenticateTarget: Codable, Sendable, Equatable {
         switch discriminant {
         case "mcpServer":
             self = .mcpServer(try McpServerAuthenticateTarget(from: decoder))
+        case "modelSource":
+            self = .modelSource(try ModelSourceAuthenticateTarget(from: decoder))
         default:
             self = .unknown(try AnyCodable(from: decoder))
         }
@@ -2672,6 +3096,9 @@ public enum AuthenticateTarget: Codable, Sendable, Equatable {
         switch self {
         case .mcpServer(var value):
             value.kind = .mcpServer
+            try value.encode(to: encoder)
+        case .modelSource(var value):
+            value.kind = .modelSource
             try value.encode(to: encoder)
         case .unknown(let value): try value.encode(to: encoder)
         }
@@ -2863,7 +3290,7 @@ extension CreateChatParams: AHPCommand {
 }
 
 extension CreateTcpConnectionParams: AHPCommand {
-    public typealias Result = AHPNullResult
+    public typealias Result = CreateTcpConnectionResult
     public static let method = "createTcpConnection"
 }
 
@@ -2875,6 +3302,11 @@ extension MoveChatParams: AHPCommand {
 extension DisposeChatParams: AHPCommand {
     public typealias Result = AHPNullResult
     public static let method = "disposeChat"
+}
+
+extension FetchDeferredTurnsParams: AHPCommand {
+    public typealias Result = FetchDeferredTurnsResult
+    public static let method = "fetchDeferredTurns"
 }
 
 extension CreateTerminalParams: AHPCommand {
@@ -2890,6 +3322,11 @@ extension DisposeTerminalParams: AHPCommand {
 extension CreateResourceWatchParams: AHPCommand {
     public typealias Result = CreateResourceWatchResult
     public static let method = "createResourceWatch"
+}
+
+extension CreateSearchParams: AHPCommand {
+    public typealias Result = CreateSearchResult
+    public static let method = "createSearch"
 }
 
 extension ListSessionsParams: AHPCommand {
@@ -2985,4 +3422,9 @@ extension RunAutomationParams: AHPCommand {
 extension FetchAutomationRunsParams: AHPCommand {
     public typealias Result = FetchAutomationRunsResult
     public static let method = "fetchAutomationRuns"
+}
+
+extension ValidateAutomationParams: AHPCommand {
+    public typealias Result = ValidateAutomationResult
+    public static let method = "validateAutomation"
 }

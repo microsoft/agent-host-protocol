@@ -7,7 +7,35 @@
  * @module channels-changeset/state
  */
 
-import type { StringOrMarkdown, FileEdit, ErrorInfo } from '../common/state.js';
+import type { StringOrMarkdown, FileEdit, ErrorInfo, URI } from '../common/state.js';
+
+// ─── Repositories ────────────────────────────────────────────────────────────
+
+/**
+ * A Git repository that a session or chat works in.
+ *
+ * Listed in {@link SessionState.repositories} and
+ * {@link ChatState.repositories}. Clients expand the `{repositoryId}`
+ * variable of a {@link Changeset.uriTemplate} with {@link Repository.id}.
+ *
+ * @category Changesets
+ * @stability 1.0
+ */
+export interface Repository {
+  /**
+   * Opaque host-issued identifier. The host persists it with the session, so
+   * it stays the same across host and client restarts, and when the
+   * repository moves into a worktree. The host never reuses it for another
+   * repository of the same session. MUST NOT contain `/`.
+   */
+  id: string;
+  /**
+   * Current repository root: the worktree root when the session works in a
+   * worktree. Lets clients match {@link Repository.id} to repository data
+   * they already have. Clients MUST NOT use it as an identity.
+   */
+  root: URI;
+}
 
 // ─── Changesets ──────────────────────────────────────────────────────────────
 
@@ -39,6 +67,10 @@ export interface Changeset {
    * | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
    * | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
    * | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+   * | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+   *
+   * Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare
+   * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
    *
    * Future protocol versions MAY add new well-known variables.
    */
@@ -60,6 +92,12 @@ export interface Changeset {
    * - `'compare-turns'`: a diff between two turns. Typically paired with
    *   `{originalTurnId}` and `{modifiedTurnId}` variables in
    *   {@link uriTemplate}.
+   *
+   * When the advertising session or chat lists `repositories` and the client
+   * declared
+   * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+   * the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+   * `{repositoryId}` variable, rather than once per repository.
    *
    * Implementations MAY provide additional values; clients SHOULD fall back
    * to a reasonable default when an unknown value is encountered.
@@ -132,6 +170,16 @@ export const enum ChangesetStatus {
  * Aggregate counts (`additions`, `deletions`, `files`) are likewise
  * omitted: clients trivially compute them from `files[].edit.diff`.
  *
+ * When the URI was expanded with a {@link Repository.id}, the state covers
+ * that repository only: `files` and `operations` are about it alone, so an
+ * operation such as a commit acts on it alone. If the id isn't in the
+ * advertising session's or chat's current `repositories`, the host sets
+ * `status` to {@link ChangesetStatus.Error | Error}, with `error.errorType`
+ * `'repositoryNotFound'` and `error.errorCode`
+ * {@link AhpErrorCodes.RepositoryNotFound | RepositoryNotFound}, and keeps
+ * the subscription open; the client picks another repository from the
+ * current list.
+ *
  * @category Changesets
  */
 export interface ChangesetState {
@@ -195,10 +243,25 @@ export interface ChangesetFile {
    */
   nonce?: string;
   /**
-   * Whether the host reports an ongoing edit to this file.
-   * This is advisory; false or absent does not guarantee that modifying the file is safe.
+   * Host-reported activity on this file, as a bitset of
+   * {@link ChangesetFileStatus} flags. Absent or `0` means no activity is
+   * reported. This is advisory; the absence of
+   * {@link ChangesetFileStatus.Editing} does not guarantee that modifying the
+   * file is safe.
    */
-  isEditing?: boolean;
+  status?: ChangesetFileStatus;
+}
+
+/**
+ * Bitset flags describing host-reported activity on a {@link ChangesetFile}.
+ *
+ * @category Changesets
+ * @nonexhaustive
+ * @bitset
+ */
+export const enum ChangesetFileStatus {
+  /** The host reports an ongoing edit to this file. */
+  Editing = 1,
 }
 
 /**

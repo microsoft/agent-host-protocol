@@ -142,6 +142,9 @@ internal static class GeneratedActionMetadata
             case ChatReasoningAction value:
                 actionType = value.Type;
                 return true;
+            case ChatRepositoriesChangedAction value:
+                actionType = value.Type;
+                return true;
             case ChatResponsePartAction value:
                 actionType = value.Type;
                 return true;
@@ -187,6 +190,9 @@ internal static class GeneratedActionMetadata
             case ChatTurnsLoadedAction value:
                 actionType = value.Type;
                 return true;
+            case ChatTurnsMaterializedAction value:
+                actionType = value.Type;
+                return true;
             case ChatTurnStartedAction value:
                 actionType = value.Type;
                 return true;
@@ -211,7 +217,25 @@ internal static class GeneratedActionMetadata
             case RootConfigChangedAction value:
                 actionType = value.Type;
                 return true;
+            case RootModelSourceRegisterRequestedAction value:
+                actionType = value.Type;
+                return true;
+            case RootModelSourceRemovedAction value:
+                actionType = value.Type;
+                return true;
+            case RootModelSourceSetAction value:
+                actionType = value.Type;
+                return true;
             case RootTerminalsChangedAction value:
+                actionType = value.Type;
+                return true;
+            case SearchLifecycleChangedAction value:
+                actionType = value.Type;
+                return true;
+            case SearchQueryChangedAction value:
+                actionType = value.Type;
+                return true;
+            case SearchResultsChangedAction value:
                 actionType = value.Type;
                 return true;
             case SessionActiveClientRemovedAction value:
@@ -305,6 +329,9 @@ internal static class GeneratedActionMetadata
                 actionType = value.Type;
                 return true;
             case SessionReasoningAction value:
+                actionType = value.Type;
+                return true;
+            case SessionRepositoriesChangedAction value:
                 actionType = value.Type;
                 return true;
             case SessionResponsePartAction value:

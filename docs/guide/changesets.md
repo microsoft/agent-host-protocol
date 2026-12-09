@@ -63,6 +63,11 @@ unknown variables.
 | _(none)_                                  | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
 | `{turnId}`                                | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session. |
 | `{originalTurnId}` and `{modifiedTurnId}` | Diff between two turns. Both must be present.                                |
+| `{repositoryId}`                          | One repository's changeset. Required: expand with a `Repository.id` from the advertising session's or chat's `repositories`. See [Repository-scoped changesets](#repository-scoped-changesets). |
+
+The URI layout behind a template is up to the host. Clients get changeset URIs
+only by expanding an advertised template, and never parse identity, such as a
+repository, out of a URI or path.
 
 ### Multiroot Sessions
 
@@ -73,10 +78,14 @@ matching each file's URI against the session's
 [`workingDirectories`](/guide/state-model#multiroot-sessions) (a list the
 client already has); a client that does not care simply renders one tree.
 
-A host MAY *also* advertise dedicated per-directory changesets — one catalogue
-entry per working directory — for clients that prefer server-scoped views. This
-needs no extra field: the `changesets` catalogue is already a list, so a host
-lists one entry per directory alongside the spanning ones.
+When the working directories are Git repositories, a host can list them in
+`repositories`, serve Branch and Uncommitted Changes per repository, and let
+clients group files by repository. See
+[Repository-scoped changesets](#repository-scoped-changesets). Otherwise, a host
+MAY advertise dedicated per-directory changesets — one catalogue entry per
+working directory — for clients that prefer server-scoped views. This needs no
+extra field: the `changesets` catalogue is already a list, so a host lists one
+entry per directory alongside the spanning ones.
 
 For a chat catalogue, "session-wide" above means the chat's effective working
 directory set: `ChatState.workingDirectories` when present, otherwise the
@@ -84,6 +93,110 @@ owning session's full `workingDirectories`. A host SHOULD scope each advertised
 chat changeset to that set. This allows chats backed by different repositories
 or worktrees to expose independent Branch and Uncommitted Changes entries while
 reusing the same changeset state and action contract.
+
+### Repository-scoped changesets
+
+A session or chat can work in several Git repositories. Branch and Uncommitted
+Changes are always about one repository, so their state and operations, such as
+commit or creating a pull request, must be too. The host lists the repositories
+in state, and the Branch and Uncommitted Changes templates carry a repository
+variable that the client expands with an id from that list.
+
+```typescript
+SessionState {
+  // ...existing fields...
+  repositories?: Repository[]
+}
+
+ChatState {
+  // ...existing fields...
+  repositories?: Repository[]    // the chat's subset, with the session's ids
+}
+
+Repository {
+  /** Opaque host-issued id. Persisted with the session. Never contains `/`. */
+  id: string
+  /** Current root (the worktree root in a worktree). Not an identity. */
+  root: URI
+}
+```
+
+- `SessionState.repositories` lists every repository of the session.
+  `ChatState.repositories` lists the ones that the chat's effective working
+  directories contain, with the same ids.
+- The repository of the first working directory comes first: the session's
+  first working directory for `SessionState.repositories`, and the chat's first
+  effective working directory for `ChatState.repositories`. Clients use the
+  first entry as the default selection.
+- The host replaces the whole list with `session/repositoriesChanged` or
+  `chat/repositoriesChanged`.
+- Absent means the host doesn't report repositories. Empty means there are
+  none.
+- The host persists ids with the session. A restored session lists the same
+  ids, so a client's saved selection still resolves after a restart. An id
+  stays the same when its repository moves into a worktree; only `root`
+  changes. Clients match an id to repository data they already have, such as
+  Git status in `_meta`, by `root`, but never use `root` as an identity.
+
+#### Branch and Uncommitted Changes
+
+For a client that declares `repositoryChangesets` (see
+[Negotiation](#negotiation)), a host that lists `repositories` MUST advertise
+`branch` and `uncommitted` once each per session or chat, with a required
+`{repositoryId}` variable, never as one entry per repository:
+
+```json
+[
+  { "label": "Branch Changes", "changeKind": "branch", "uriTemplate": "ahp-changeset:/s1/branch/{repositoryId}" },
+  { "label": "Uncommitted Changes", "changeKind": "uncommitted", "uriTemplate": "ahp-changeset:/s1/uncommitted/{repositoryId}" }
+]
+```
+
+The client expands `{repositoryId}` with an id from the same session's or
+chat's `repositories`. The changeset, including its `operations`, is about
+that repository only, so operations such as commit, discard, or creating a
+pull request act on it alone. Because one entry serves every repository, its
+`label` and `description` don't name a repository. Clients show the selected
+repository's branch and base from the repository data they already have.
+
+#### Session, turn, and compare views
+
+`session`, `turn`, and `compare-turns` changesets keep covering every working
+directory of the session or chat. A client that shows one repository's part of
+them filters the files itself: a file belongs to the repository with the
+deepest `root` that contains it. The changeset's own `changeset`-scoped
+operations still act on every repository, so a client that shows one
+repository on its own should offer only `resource` and `range` operations on
+its files.
+
+#### Unknown repositories
+
+When the client expands `{repositoryId}` with an id that isn't in the current
+`repositories` (the repository left the chat, or its folder was removed), the
+host sets the changeset's `status` to `error`. The `error` carries
+`errorCode` [`RepositoryNotFound`](/reference/error-codes#ahp-application-codes)
+(`-32014`) and `errorType` `'repositoryNotFound'`. The subscription stays open,
+and the client picks another repository from the current list.
+
+#### Negotiation
+
+Clients opt in with the `repositoryChangesets` capability:
+
+```typescript
+initialize({
+  // ...
+  capabilities: { repositoryChangesets: {} },
+})
+```
+
+- Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare it.
+  Those clients skip templates with unknown variables, so the host keeps
+  sending them static `branch` and `uncommitted` entries, which cover every
+  repository.
+- A client that declares the capability, connected to a host that doesn't list
+  `repositories`, uses the static entries.
+- The `repositories` lists themselves aren't gated. Clients that don't read
+  them ignore them.
 
 ### Changeset State
 
@@ -103,7 +216,7 @@ ChangesetFile {
   reviewed?: boolean                       // GitHub-style "Viewed" flag; absent ⇒ not reviewed
   _meta?: Record<string, unknown>
   nonce?: string                           // optional host-issued token for this change
-  isEditing?: boolean                      // optional indication of an ongoing edit
+  status?: ChangesetFileStatus             // optional bitset of host-reported activity (e.g. Editing)
 }
 ```
 
@@ -130,7 +243,15 @@ of the changeset URI:
 
 ### Per-file Editing Activity
 
-A host MAY set `ChangesetFile.isEditing` to `true` to report an ongoing edit to that file. Clients MAY use it to show progress or temporarily disable that file's review actions while other files remain reviewable. `false` or omission clears the editing indication; neither guarantees that the file is safe to modify. Hosts remain responsible for operation validation and write coordination.
+`ChangesetFile.status` is an optional bitset of
+[`ChangesetFileStatus`](/reference/changeset#changesetfilestatus) flags. A host
+MAY set the `Editing` flag (`1`) to report an ongoing edit to that file. Clients
+MAY use it to show progress or temporarily disable that file's review actions
+while other files remain reviewable. Clients test flags with a bitwise check
+and MUST preserve bits they don't recognize. Clearing the flag, or omitting
+`status`, clears the editing indication; neither guarantees that the file is
+safe to modify. Hosts remain responsible for operation validation and write
+coordination.
 
 The field travels through existing snapshots, `changeset/fileSet`, and `changeset/contentChanged`; no new action, command, or capability is needed. Hosts SHOULD keep it set until the file entry reflects the completed edit, then clear it together with the refreshed `edit` and any updated `nonce`, or remove the file if it no longer belongs to the changeset. An older refresh should not clear the indication for a newer ongoing edit.
 
@@ -303,7 +424,9 @@ When both the current file and the target carry a nonce, the host MUST compare t
 
 1. The server publishes a catalogue on `SessionState.changesets` and/or
    `ChatState.changesets`. Updates ride on `session/changesetsChanged` or
-   `chat/changesetsChanged`, respectively.
+   `chat/changesetsChanged`, respectively. When templates carry a repository
+   variable, the server also publishes `repositories`, updated with
+   `session/repositoriesChanged` or `chat/repositoriesChanged`.
 2. The client picks catalogue entries whose template variables it can
    satisfy and subscribes to the resulting URIs.
 3. The server returns a `ChangesetState` snapshot (`status: 'computing'`

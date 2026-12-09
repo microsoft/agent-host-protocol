@@ -8,8 +8,12 @@
  */
 
 import { TransportError } from '../client/error.js';
-import { encodeMessage, type AhpTransport, type TransportFrame } from '../client/transport.js';
-import type { ProtocolMessage } from '../types/common/messages.js';
+import {
+  encodeMessage,
+  type AhpTransport,
+  type JsonRpcMessage,
+  type TransportFrame,
+} from '../client/transport.js';
 
 interface PendingRead {
   resolve(value: TransportFrame | null): void;
@@ -53,6 +57,7 @@ export class WebSocketTransport implements AhpTransport {
   private closeInfo: WebSocketCloseInfo | null = null;
   private error: TransportError | null = null;
   private closed = false;
+  private locallyClosed = false;
 
   /**
    * Open a new WebSocket connection.
@@ -120,6 +125,7 @@ export class WebSocketTransport implements AhpTransport {
     socket.binaryType = 'arraybuffer';
 
     socket.addEventListener('message', ev => {
+      if (this.locallyClosed) return;
       const data: unknown = ev.data;
       if (typeof data === 'string') {
         this.deliver({ kind: 'text', text: data });
@@ -139,6 +145,7 @@ export class WebSocketTransport implements AhpTransport {
     });
 
     socket.addEventListener('error', () => {
+      if (this.locallyClosed) return;
       this.error = new TransportError('io', 'websocket error');
       this.drainWithError(this.error);
     });
@@ -146,6 +153,7 @@ export class WebSocketTransport implements AhpTransport {
     socket.addEventListener('close', ev => {
       this.closeInfo = { code: ev.code, reason: ev.reason, wasClean: ev.wasClean };
       this.closed = true;
+      if (this.locallyClosed) return;
       if (!ev.wasClean) {
         // Abnormal close — surface as a transport error so consumers
         // can distinguish unplanned drops from a clean EOF. The
@@ -176,7 +184,7 @@ export class WebSocketTransport implements AhpTransport {
     return this.closeInfo;
   }
 
-  send(message: ProtocolMessage | string): void {
+  send(message: JsonRpcMessage | string): void {
     if (this.closed) throw new TransportError('closed', 'transport closed');
     if (this.error) throw this.error;
     const payload = typeof message === 'string' ? message : encodeMessage(message);
@@ -188,11 +196,11 @@ export class WebSocketTransport implements AhpTransport {
   }
 
   recv(): Promise<TransportFrame | null> {
-    if (this.error) return Promise.reject(this.error);
     if (this.inbox.length > 0) {
       const frame = this.inbox.shift() ?? null;
       return Promise.resolve(frame);
     }
+    if (this.error) return Promise.reject(this.error);
     if (this.closed) return Promise.resolve(null);
     return new Promise((resolve, reject) => {
       this.waiters.push({ resolve, reject });
@@ -200,6 +208,12 @@ export class WebSocketTransport implements AhpTransport {
   }
 
   close(): Promise<void> {
+    if (!this.closed) {
+      this.closed = true;
+      this.locallyClosed = true;
+      this.inbox.length = 0;
+      this.drainWithNull();
+    }
     if (this.socket.readyState === this.socket.OPEN || this.socket.readyState === this.socket.CONNECTING) {
       try {
         this.socket.close();

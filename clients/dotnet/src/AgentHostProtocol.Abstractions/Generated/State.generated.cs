@@ -501,7 +501,7 @@ public readonly struct MessageKind : IEquatable<MessageKind>
     /// worker chat whose first message carries a seed prompt.</summary>
     public static readonly MessageKind Tool = new MessageKind("tool");
 
-    /// <summary>Emitted automatically when an automation run starts a session.</summary>
+    /// <summary>Sent by an automation run.</summary>
     public static readonly MessageKind Automation = new MessageKind("automation");
 
     /// <summary>A system-generated notification rather than a direct user message.</summary>
@@ -1408,6 +1408,186 @@ internal sealed class McpAuthRequiredReasonConverter : JsonConverter<McpAuthRequ
         => writer.WriteStringValue(value.Value);
 }
 
+/// <summary>Discriminant for the {@link ModelSourceState} union.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelSourceStatusConverter))]
+public readonly struct ModelSourceStatus : IEquatable<ModelSourceStatus>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelSourceStatus(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The agent is reading and validating the definition.</summary>
+    public static readonly ModelSourceStatus Starting = new ModelSourceStatus("starting");
+
+    /// <summary>The source is usable, and its models are in the agent's catalog.</summary>
+    public static readonly ModelSourceStatus Ready = new ModelSourceStatus("ready");
+
+    /// <summary>The source needs a credential before it can be used.</summary>
+    public static readonly ModelSourceStatus AuthRequired = new ModelSourceStatus("authRequired");
+
+    /// <summary>The source failed, or the host declined it.</summary>
+    public static readonly ModelSourceStatus Error = new ModelSourceStatus("error");
+
+    /// <inheritdoc />
+    public bool Equals(ModelSourceStatus other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelSourceStatus other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelSourceStatus left, ModelSourceStatus right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelSourceStatus left, ModelSourceStatus right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelSourceStatus"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelSourceStatusConverter : JsonConverter<ModelSourceStatus>
+{
+    /// <inheritdoc />
+    public override ModelSourceStatus Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelSourceStatus(reader.GetString() ?? throw new JsonException("ModelSourceStatus expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelSourceStatus value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>How long a registered model source lasts once its last contributing client
+/// leaves.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelSourceRetentionPolicyConverter))]
+public readonly struct ModelSourceRetentionPolicy : IEquatable<ModelSourceRetentionPolicy>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelSourceRetentionPolicy(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>Removed when the last contributing client leaves, once running turns finish.</summary>
+    public static readonly ModelSourceRetentionPolicy ContributingClient = new ModelSourceRetentionPolicy("contributingClient");
+
+    /// <summary>Kept until a client removes it, or host policy expires it.</summary>
+    public static readonly ModelSourceRetentionPolicy Host = new ModelSourceRetentionPolicy("host");
+
+    /// <inheritdoc />
+    public bool Equals(ModelSourceRetentionPolicy other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelSourceRetentionPolicy other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelSourceRetentionPolicy left, ModelSourceRetentionPolicy right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelSourceRetentionPolicy left, ModelSourceRetentionPolicy right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelSourceRetentionPolicy"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelSourceRetentionPolicyConverter : JsonConverter<ModelSourceRetentionPolicy>
+{
+    /// <inheritdoc />
+    public override ModelSourceRetentionPolicy Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelSourceRetentionPolicy(reader.GetString() ?? throw new JsonException("ModelSourceRetentionPolicy expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelSourceRetentionPolicy value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Why a model source needs a credential. Specific to model sources: the
+/// shared `AuthRequiredReason` folds rejection and revocation into `expired`.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(ModelSourceAuthRequiredReasonConverter))]
+public readonly struct ModelSourceAuthRequiredReason : IEquatable<ModelSourceAuthRequiredReason>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public ModelSourceAuthRequiredReason(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The host holds no credential yet.</summary>
+    public static readonly ModelSourceAuthRequiredReason Required = new ModelSourceAuthRequiredReason("required");
+
+    /// <summary>The credential's lifetime or lease lapsed. A client may renew it.</summary>
+    public static readonly ModelSourceAuthRequiredReason Expired = new ModelSourceAuthRequiredReason("expired");
+
+    /// <summary>The endpoint refused the credential. Clients don't send a credential with
+    /// the same {@link ModelSource.accountId} again.</summary>
+    public static readonly ModelSourceAuthRequiredReason Rejected = new ModelSourceAuthRequiredReason("rejected");
+
+    /// <summary>A client revoked the credential. Clients don't send one again without a user's action.</summary>
+    public static readonly ModelSourceAuthRequiredReason Revoked = new ModelSourceAuthRequiredReason("revoked");
+
+    /// <inheritdoc />
+    public bool Equals(ModelSourceAuthRequiredReason other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is ModelSourceAuthRequiredReason other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(ModelSourceAuthRequiredReason left, ModelSourceAuthRequiredReason right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(ModelSourceAuthRequiredReason left, ModelSourceAuthRequiredReason right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="ModelSourceAuthRequiredReason"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class ModelSourceAuthRequiredReasonConverter : JsonConverter<ModelSourceAuthRequiredReason>
+{
+    /// <inheritdoc />
+    public override ModelSourceAuthRequiredReason Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new ModelSourceAuthRequiredReason(reader.GetString() ?? throw new JsonException("ModelSourceAuthRequiredReason expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, ModelSourceAuthRequiredReason value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
 /// <summary>Computation lifecycle of a {@link ChangesetState}.</summary>
 [JsonConverter(typeof(ChangesetStatusConverter))]
 public readonly struct ChangesetStatus : IEquatable<ChangesetStatus>
@@ -1468,6 +1648,14 @@ internal sealed class ChangesetStatusConverter : JsonConverter<ChangesetStatus>
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, ChangesetStatus value, JsonSerializerOptions options)
         => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Bitset flags describing host-reported activity on a {@link ChangesetFile}.</summary>
+[Flags]
+public enum ChangesetFileStatus : uint
+{
+    /// <summary>The host reports an ongoing edit to this file.</summary>
+    Editing = 1,
 }
 
 /// <summary>Execution lifecycle of a {@link ChangesetOperation}.
@@ -1730,6 +1918,9 @@ public enum AutomationTriggerKind
     /// <summary>A host-defined external event discovered from trigger definitions.</summary>
     [WireValue("event")]
     Event,
+    /// <summary>A single {@link AutomationOneTimeTrigger.runAt | scheduled time}.</summary>
+    [WireValue("oneTime")]
+    OneTime,
 }
 
 /// <summary>Discriminant for an {@link AutomationDisableCondition}.</summary>
@@ -1744,18 +1935,74 @@ public enum AutomationDisableConditionKind
     AfterDate,
 }
 
+/// <summary>Discriminant for an {@link AutomationTarget}.</summary>
+[JsonConverter(typeof(AutomationTargetKindConverter))]
+public readonly struct AutomationTargetKind : IEquatable<AutomationTargetKind>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public AutomationTargetKind(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>Each run creates a session.</summary>
+    public static readonly AutomationTargetKind NewSession = new AutomationTargetKind("newSession");
+
+    /// <summary>Each run continues the session of the automation's previous run.</summary>
+    public static readonly AutomationTargetKind PreviousSession = new AutomationTargetKind("previousSession");
+
+    /// <summary>Each run sends its message to one existing chat.</summary>
+    public static readonly AutomationTargetKind Chat = new AutomationTargetKind("chat");
+
+    /// <inheritdoc />
+    public bool Equals(AutomationTargetKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is AutomationTargetKind other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(AutomationTargetKind left, AutomationTargetKind right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(AutomationTargetKind left, AutomationTargetKind right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="AutomationTargetKind"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class AutomationTargetKindConverter : JsonConverter<AutomationTargetKind>
+{
+    /// <inheritdoc />
+    public override AutomationTargetKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new AutomationTargetKind(reader.GetString() ?? throw new JsonException("AutomationTargetKind expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, AutomationTargetKind value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
 /// <summary>Lifecycle status of one automation run.
 ///
 /// `completed`, `failed`, and `cancelled` are terminal. A run remains `running`
-/// while any linked session awaits input or client-side work; linked session
-/// state is authoritative for those interactions.</summary>
+/// while its work in a linked session awaits input or client-side work; linked
+/// session state is authoritative for those interactions.</summary>
 [JsonConverter(typeof(WireEnumConverter<AutomationRunStatus>))]
 public enum AutomationRunStatus
 {
     /// <summary>The durable run record exists but execution has not started.</summary>
     [WireValue("pending")]
     Pending,
-    /// <summary>One or more linked sessions are executing or awaiting interaction.</summary>
+    /// <summary>The run's work in linked sessions is executing or awaiting interaction.</summary>
     [WireValue("running")]
     Running,
     /// <summary>Execution finished successfully.</summary>
@@ -1781,6 +2028,241 @@ public enum AutomationRunOriginKind
     Trigger,
 }
 
+/// <summary>Discriminant for {@link SearchTarget}.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(SearchTargetKindConverter))]
+public readonly struct SearchTargetKind : IEquatable<SearchTargetKind>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public SearchTargetKind(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>File paths.</summary>
+    public static readonly SearchTargetKind FileNames = new SearchTargetKind("fileNames");
+
+    /// <summary>The text content of files.</summary>
+    public static readonly SearchTargetKind FileText = new SearchTargetKind("fileText");
+
+    /// <summary>The host's sessions.</summary>
+    public static readonly SearchTargetKind Sessions = new SearchTargetKind("sessions");
+
+    /// <summary>The text of chat requests and responses.</summary>
+    public static readonly SearchTargetKind ChatMessages = new SearchTargetKind("chatMessages");
+
+    /// <inheritdoc />
+    public bool Equals(SearchTargetKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is SearchTargetKind other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(SearchTargetKind left, SearchTargetKind right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(SearchTargetKind left, SearchTargetKind right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="SearchTargetKind"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class SearchTargetKindConverter : JsonConverter<SearchTargetKind>
+{
+    /// <inheritdoc />
+    public override SearchTargetKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new SearchTargetKind(reader.GetString() ?? throw new JsonException("SearchTargetKind expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, SearchTargetKind value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Discriminant for {@link SearchResult}.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(SearchResultKindConverter))]
+public readonly struct SearchResultKind : IEquatable<SearchResultKind>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public SearchResultKind(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    public static readonly SearchResultKind FileName = new SearchResultKind("fileName");
+
+    public static readonly SearchResultKind FileText = new SearchResultKind("fileText");
+
+    public static readonly SearchResultKind Session = new SearchResultKind("session");
+
+    public static readonly SearchResultKind ChatMessage = new SearchResultKind("chatMessage");
+
+    /// <inheritdoc />
+    public bool Equals(SearchResultKind other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is SearchResultKind other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(SearchResultKind left, SearchResultKind right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(SearchResultKind left, SearchResultKind right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="SearchResultKind"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class SearchResultKindConverter : JsonConverter<SearchResultKind>
+{
+    /// <inheritdoc />
+    public override SearchResultKind Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new SearchResultKind(reader.GetString() ?? throw new JsonException("SearchResultKind expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, SearchResultKind value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Lifecycle status of a search.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(SearchLifecycleStatusConverter))]
+public readonly struct SearchLifecycleStatus : IEquatable<SearchLifecycleStatus>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public SearchLifecycleStatus(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The query changed and the host has not replaced the results yet.
+    /// {@link SearchState.results} belong to the previous query.</summary>
+    public static readonly SearchLifecycleStatus Pending = new SearchLifecycleStatus("pending");
+
+    /// <summary>The host is searching.</summary>
+    public static readonly SearchLifecycleStatus Running = new SearchLifecycleStatus("running");
+
+    /// <summary>The host found every result for the query.</summary>
+    public static readonly SearchLifecycleStatus Completed = new SearchLifecycleStatus("completed");
+
+    /// <summary>The search failed.</summary>
+    public static readonly SearchLifecycleStatus Failed = new SearchLifecycleStatus("failed");
+
+    /// <inheritdoc />
+    public bool Equals(SearchLifecycleStatus other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is SearchLifecycleStatus other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(SearchLifecycleStatus left, SearchLifecycleStatus right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(SearchLifecycleStatus left, SearchLifecycleStatus right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="SearchLifecycleStatus"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class SearchLifecycleStatusConverter : JsonConverter<SearchLifecycleStatus>
+{
+    /// <inheritdoc />
+    public override SearchLifecycleStatus Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new SearchLifecycleStatus(reader.GetString() ?? throw new JsonException("SearchLifecycleStatus expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, SearchLifecycleStatus value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
+/// <summary>Why a search completed.
+///
+/// Stability: 1.0 - Early development.</summary>
+[JsonConverter(typeof(SearchCompletionReasonConverter))]
+public readonly struct SearchCompletionReason : IEquatable<SearchCompletionReason>
+{
+    private readonly string? _value;
+
+    /// <summary>Wraps a raw wire value — including one this build does not recognize.</summary>
+    /// <param name="value">The raw wire string.</param>
+    public SearchCompletionReason(string value)
+    {
+        _value = value;
+    }
+
+    /// <summary>The raw wire value.</summary>
+    public string Value => _value ?? string.Empty;
+
+    /// <summary>The host searched every target.</summary>
+    public static readonly SearchCompletionReason Exhausted = new SearchCompletionReason("exhausted");
+
+    /// <summary>The host stopped at the result limit. More results may exist.</summary>
+    public static readonly SearchCompletionReason LimitReached = new SearchCompletionReason("limitReached");
+
+    /// <inheritdoc />
+    public bool Equals(SearchCompletionReason other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+
+    /// <inheritdoc />
+    public override bool Equals(object? obj) => obj is SearchCompletionReason other && Equals(other);
+
+    /// <inheritdoc />
+    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
+
+    /// <inheritdoc />
+    public override string ToString() => Value;
+
+    /// <summary>Ordinal equality over the raw wire value.</summary>
+    public static bool operator ==(SearchCompletionReason left, SearchCompletionReason right) => left.Equals(right);
+
+    /// <summary>Ordinal inequality over the raw wire value.</summary>
+    public static bool operator !=(SearchCompletionReason left, SearchCompletionReason right) => !left.Equals(right);
+}
+
+/// <summary>Reads and writes <see cref="SearchCompletionReason"/> as its raw wire string, preserving unrecognized values.</summary>
+internal sealed class SearchCompletionReasonConverter : JsonConverter<SearchCompletionReason>
+{
+    /// <inheritdoc />
+    public override SearchCompletionReason Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => new SearchCompletionReason(reader.GetString() ?? throw new JsonException("SearchCompletionReason expects a JSON string."));
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, SearchCompletionReason value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.Value);
+}
+
 // ─── Classes ──────────────────────────────────────────────────────────
 
 /// <summary>Present when the host supports `createTcpConnection`.
@@ -1798,28 +2280,28 @@ public sealed record TcpConnectionsCapability
 /// <summary>Limits on data that one peer receives on a windowed subscription.
 ///
 /// All sizes are UTF-16 bytes: two bytes for each UTF-16 code unit of a JSON-RPC
-/// message's complete text, as sent. For a `channel/frame` fragment, this
+/// message's complete text, as sent. For a `channel/frame` notification, this
 /// includes its envelope and escape characters. The same size is used for the
-/// window, credit, and `maximumFrameBytes`. There is no negotiated limit on the
+/// window, credit, and `maxFrameBytes`. There is no negotiated limit on the
 /// size of a complete data message. Outstanding data is always less than
-/// `windowBytes + maximumFrameBytes`.
+/// `windowBytes + maxFrameBytes`.
 ///
 /// Stability: 1.0 - Early development.</summary>
 public sealed record ChannelReceiveLimits
 {
     /// <summary>The target amount of outstanding data. This is a soft target.
-    /// The sender MUST NOT send a data message or fragment while outstanding data
-    /// is equal to or greater than this value. The last message or fragment sent
+    /// The sender MUST NOT send a data message or frame while outstanding data
+    /// is equal to or greater than this value. The last message or frame sent
     /// before the window is full can go past it, so a message that fits within
-    /// `maximumFrameBytes` can be sent whole even when it is larger than the
+    /// `maxFrameBytes` can be sent whole even when it is larger than the
     /// remaining credit.</summary>
     public long WindowBytes { get; init; }
 
     /// <summary>The largest JSON-RPC message that the sender can send for a data message.
     /// This is a hard limit, and MUST be at least 1024. For a `channel/frame`
     /// notification, it includes the envelope and escape characters. A larger data
-    /// message MUST be split into smaller messages or sent in fragments.</summary>
-    public long MaximumFrameBytes { get; init; }
+    /// message MUST be split into smaller messages or sent in frames.</summary>
+    public long MaxFrameBytes { get; init; }
 }
 
 /// <summary>The limits that the server accepted for a windowed subscription.
@@ -1988,6 +2470,14 @@ public sealed class RootState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RootConfigState? Config { get; set; }
 
+    /// <summary>Model sources on this host, keyed by `id`: the sources agents offer
+    /// models from, including ones clients registered. Clients use them to
+    /// label and group each agent's {@link AgentInfo.models}.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ModelSource>? ModelSources { get; set; }
+
     /// <summary>Additional implementation-defined metadata about the agent host itself.
     ///
     /// Clients MAY look for well-known keys here to provide enhanced UI.</summary>
@@ -2052,6 +2542,18 @@ public sealed record AgentInfo
     /// id.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public AgentCapabilities? Capabilities { get; init; }
+
+    /// <summary>Icons for UI display, such as in an agent picker.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Icon>? Icons { get; init; }
+
+    /// <summary>Additional implementation-defined metadata for this agent.
+    /// MUST NOT contain a credential.
+    ///
+    /// Clients MAY look for well-known keys here to provide enhanced UI.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
 }
 
 /// <summary>Static capabilities an {@link AgentInfo} advertises. Modelled after MCP
@@ -2080,6 +2582,13 @@ public sealed record AgentCapabilities
     /// {@link CreateSessionParams.workingDirectories}.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MultipleWorkingDirectoriesCapability? MultipleWorkingDirectories { get; init; }
+
+    /// <summary>The agent serves models from registered model sources, in the listed
+    /// definition formats.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelSourceRegistrationCapability? ModelSourceRegistration { get; init; }
 }
 
 /// <summary>Options for the {@link AgentCapabilities.multipleChats} capability.</summary>
@@ -2141,9 +2650,179 @@ public sealed record MultipleWorkingDirectoriesCapability
     public bool? PrimaryReplacement { get; init; }
 }
 
+/// <summary>Options for the {@link AgentCapabilities.modelSourceRegistration} capability.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceRegistrationCapability
+{
+    /// <summary>Definition formats the agent reads, most preferred first.</summary>
+    public required List<ModelSourceFormatInfo> Formats { get; init; }
+}
+
+/// <summary>A definition format an agent reads. An object so it can grow, for example
+/// with a JSON Schema for the format's definitions.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceFormatInfo
+{
+    /// <summary>A {@link ModelSourceRegistration.format} value.</summary>
+    public required string Format { get; init; }
+}
+
+/// <summary>How a client, or the host from its own configuration, registered a model
+/// source.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceRegistration
+{
+    /// <summary>The format of `definition`: the `format` of one of the agent's
+    /// {@link ModelSourceRegistrationCapability.formats}.
+    ///
+    /// Agents choose the formats they read. Some may read these common names:
+    ///
+    /// - `'openaiCompatible'`: an endpoint that implements OpenAI's API.
+    /// - `'anthropic'`: an endpoint that implements Anthropic's Messages API.
+    /// - `'azureOpenai'`: an Azure OpenAI deployment.
+    /// - `'gemini'`: Google's Gemini API.
+    ///
+    /// Other formats are named with a namespace, such as
+    /// `example.com/model-source@1`, so they don't collide.</summary>
+    public required string Format { get; init; }
+
+    /// <summary>How to reach the source, in `format`: endpoint, wire API, models, and so
+    /// on. The agent reads it. Every client can read it, so it MUST NOT contain
+    /// a credential.
+    ///
+    /// An agent that reads one of the common format names might expect a shape
+    /// like `{ endpoint, wireApi?, apiVersion?, models? }`, where `endpoint` is
+    /// the API's base URI and each `models` entry is `{ id, name?,
+    /// maxContextWindow?, maxOutputTokens?, supportsVision?, supportsTools? }`,
+    /// named as in {@link SessionModelInfo}.</summary>
+    public required Dictionary<string, JsonElement> Definition { get; init; }
+}
+
+/// <summary>A source that an agent provider offers models from, such as a service,
+/// subscription, or endpoint. The host lists the sources an agent provides
+/// itself, and clients can register more with a definition.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSource
+{
+    /// <summary>Host-unique ID, chosen by whoever registers the source. Also the
+    /// {@link SessionModelInfo.modelSourceId} of its models.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Agent provider whose agent serves the source's models.</summary>
+    public required string Provider { get; init; }
+
+    /// <summary>Human-readable name.</summary>
+    public required string DisplayName { get; init; }
+
+    /// <summary>Icons for UI display.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Icon>? Icons { get; init; }
+
+    /// <summary>How the source was registered. Absent on a source the agent provides
+    /// itself.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelSourceRegistration? Registration { get; init; }
+
+    /// <summary>The source's status.</summary>
+    public required ModelSourceState State { get; init; }
+
+    /// <summary>RFC 9728 metadata for the endpoint a registered source's credential is
+    /// for. Present whenever the source takes a credential, in every state, so
+    /// any client can deliver or rotate one.
+    ///
+    /// `credentialResource.resource` is the endpoint URL as the definition
+    /// names it, in any scheme the agent supports (for example
+    /// `http://localhost:11434/v1`). It's the value a client passes back as
+    /// `authenticate({ resource })`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ProtectedResourceMetadata? CredentialResource { get; init; }
+
+    /// <summary>The {@link AuthenticateParams.accountId} sent with the credential the
+    /// host most recently accepted.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? AccountId { get; init; }
+
+    /// <summary>Additional implementation-defined metadata for this model source.
+    /// MUST NOT contain a credential.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
+}
+
+/// <summary>The agent is reading and validating the definition, or listing the
+/// source's models again after a credential change.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceStartingState
+{
+    public ModelSourceStatus Kind { get; init; } = ModelSourceStatus.Starting;
+}
+
+/// <summary>The source is usable, and its models are in the catalog of the agent named
+/// by the model source's `provider`. They stay listed through later `starting`
+/// and `authRequired` states.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceReadyState
+{
+    public ModelSourceStatus Kind { get; init; } = ModelSourceStatus.Ready;
+}
+
+/// <summary>Why a model source needs a credential before it can be ready. Deliberately
+/// carries no credential. The endpoint the credential is for is the
+/// model source's {@link ModelSource.credentialResource}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceAuthRequirement
+{
+    /// <summary>Why a credential is needed.</summary>
+    public ModelSourceAuthRequiredReason Reason { get; init; }
+
+    /// <summary>Human-readable hint the host writes, for example "The endpoint rejected
+    /// the API key."</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Description { get; init; }
+}
+
+/// <summary>The source needs a credential before it can be used. A client answers with
+/// `authenticate`, the model source's `credentialResource.resource`, and a
+/// {@link ModelSourceAuthenticateTarget}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceAuthRequiredState
+{
+    /// <summary>Why a credential is needed.</summary>
+    public ModelSourceAuthRequiredReason Reason { get; init; }
+
+    /// <summary>Human-readable hint the host writes, for example "The endpoint rejected
+    /// the API key."</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Description { get; init; }
+
+    public ModelSourceStatus Kind { get; init; } = ModelSourceStatus.AuthRequired;
+}
+
+/// <summary>The source failed, or the host declined it, for example by policy.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ModelSourceErrorState
+{
+    public ModelSourceStatus Kind { get; init; } = ModelSourceStatus.Error;
+
+    /// <summary>Error details the host writes. MUST NOT contain the credential.</summary>
+    public required ErrorInfo Error { get; init; }
+}
+
 public sealed record SessionModelInfo
 {
-    /// <summary>Model identifier</summary>
+    /// <summary>Model identifier, unique within the agent's {@link AgentInfo.models}.
+    /// When several model sources serve the same upstream model, the host gives
+    /// each entry its own ID. A host SHOULD keep a model's ID across catalog
+    /// updates and MUST NOT reuse an ID for a different source or upstream model.</summary>
     public required string Id { get; init; }
 
     /// <summary>Agent provider that owns this model. Matches {@link AgentInfo.provider}.</summary>
@@ -2195,6 +2874,12 @@ public sealed record SessionModelInfo
     /// recognize.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Vendor { get; init; }
+
+    /// <summary>The source this model comes from: the {@link ModelSource.id} of an entry
+    /// in {@link RootState.modelSources} whose `provider` is this model's
+    /// {@link provider}.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ModelSourceId { get; init; }
 }
 
 /// <summary>A model selection: the chosen model ID together with any model-specific
@@ -2515,11 +3200,11 @@ public sealed class ChatState
     public ChatInteractivity? Interactivity { get; set; }
 
     /// <summary>Agent provider ID backing this chat. Absent means the session's
-    /// {@link SessionMetadata.provider | `provider`}; hosts set it when it
-    /// differs. The chat's agent never changes, but `provider` is reported
-    /// relative to its session, so `chat/moved` may set or clear it. Like
-    /// `resource`, it is omitted from `session/chatUpdated` changes. Forks and
-    /// side chats use the source chat's agent.
+    /// {@link SessionMetadata.provider | agent provider}; hosts set it when it
+    /// differs. The chat's agent provider never changes, but `provider` is
+    /// reported relative to its session, so `chat/moved` may set or clear it.
+    /// `session/chatUpdated` does not carry it. Forks and side chats use the
+    /// source chat's agent provider.
     ///
     /// Stability: 1.0 - Early development.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -2550,6 +3235,21 @@ public sealed class ChatState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; set; }
 
+    /// <summary>The repositories of the owning session's
+    /// {@link SessionState.repositories | `repositories`} that this chat's
+    /// effective working directories contain, with the same ids. The repository
+    /// of the chat's first effective working directory comes first, and clients
+    /// use the first entry as the default selection. Absent means the host
+    /// doesn't report repositories; empty means the chat has none. Updated with
+    /// `chat/repositoriesChanged`.
+    ///
+    /// Like {@link ChatState.changesets | changesets}, this is intentionally
+    /// absent from {@link ChatSummary}.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; set; }
+
     /// <summary>Work running in the background for this chat, such as shells and
     /// subagents. Only active work is listed: hosts remove an entry once the work
     /// ends. An entry may have been started by an earlier turn rather than the
@@ -2573,7 +3273,10 @@ public sealed class ChatState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ChatConfigState? Config { get; set; }
 
-    /// <summary>Completed turns</summary>
+    /// <summary>Completed turns, oldest first.
+    ///
+    /// Entries may be {@link DeferredTurn | deferred} only for clients that
+    /// declared {@link ClientCapabilities.deferredTurns | `deferredTurns`}.</summary>
     public required List<Turn> Turns { get; set; }
 
     /// <summary>Cursor for loading older completed turns into this chat state.
@@ -2581,7 +3284,14 @@ public sealed class ChatState
     /// Presence means `turns` is a tail window and more historical turns are
     /// available. Pass this opaque cursor to `fetchTurns`; the host MUST insert
     /// the loaded turns into state and update or clear this cursor before
-    /// responding. Absence means the state contains all retained turns.</summary>
+    /// responding. Absence means the state contains all retained turns.
+    ///
+    /// Hosts SHOULD NOT set this for clients that declared
+    /// {@link ClientCapabilities.deferredTurns | `deferredTurns`}. Instead, they
+    /// SHOULD send every retained turn and defer the ones the client doesn't need
+    /// yet.
+    ///
+    /// Stability: 3 - Legacy.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TurnsNextCursor { get; set; }
 
@@ -2676,7 +3386,7 @@ public sealed class CanvasState
     /// Source URIs MUST be redacted from diagnostic logs and MUST NOT be reused
     /// from persisted state after a provider or host restart.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? Url { get; set; }
+    public string? Uri { get; set; }
 }
 
 /// <summary>A choice in a select-style question.</summary>
@@ -3059,6 +3769,19 @@ public sealed class SessionState
     /// {@link /guide/changesets | Changesets} for an overview of the model.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; set; }
+
+    /// <summary>Git repositories this session works in. Clients expand the
+    /// `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+    /// entry's {@link Repository.id}.
+    ///
+    /// The repository of the first working directory comes first, and clients
+    /// use the first entry as the default selection. Absent means the host
+    /// doesn't report repositories; empty means the session has none. Updated
+    /// with `session/repositoriesChanged`.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; set; }
 
     /// <summary>Outstanding input the session is blocked on, aggregated across every chat
     /// so a client can discover and answer it from the session channel alone,
@@ -3558,7 +4281,7 @@ public sealed class ChatConfigState
 {
     /// <summary>Config schema for this chat's `chatMutable` properties. Absent means the
     /// session's schema. Hosts set it, as the chat's own schema, when the chat's
-    /// {@link ChatState.provider | `provider`} differs from the session's; when
+    /// {@link ChatState.provider | agent provider} differs from the session's; when
     /// present, clients use it instead of the session's schema.
     ///
     /// Stability: 1.0 - Early development.</summary>
@@ -3571,8 +4294,8 @@ public sealed class ChatConfigState
     public required Dictionary<string, JsonElement> Values { get; set; }
 }
 
-/// <summary>A completed request/response cycle.</summary>
-public sealed class Turn
+/// <summary>A completed request/response cycle, including its full response.</summary>
+public sealed class MaterializedTurn
 {
     /// <summary>Turn identifier</summary>
     public required string Id { get; set; }
@@ -3588,11 +4311,49 @@ public sealed class Turn
     /// <summary>The message that initiated the turn</summary>
     public required Message Message { get; set; }
 
+    /// <summary>Token usage info</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UsageInfo? Usage { get; set; }
+
+    /// <summary>How the turn ended</summary>
+    public TurnState State { get; set; }
+
     /// <summary>All response content in stream order: text, tool calls, reasoning, and content refs.
     ///
     /// Consumers should derive display text by concatenating markdown parts,
     /// and find tool calls by filtering for `ToolCall` parts.</summary>
     public required List<ResponsePart> ResponseParts { get; set; }
+}
+
+/// <summary>A completed turn whose response the host has not sent yet.
+///
+/// The turn keeps its position in {@link ChatState.turns}, so clients can show
+/// the initiating message and outcome without downloading the response.
+/// Request the response with {@link FetchDeferredTurnsParams | `fetchDeferredTurns`};
+/// the host replaces the entry in place with a {@link MaterializedTurn} via
+/// {@link ChatTurnsMaterializedAction | `chat/turnsMaterialized`}.
+///
+/// Hosts MUST NOT send a `DeferredTurn` to a client that did not declare
+/// {@link ClientCapabilities.deferredTurns | `deferredTurns`}, in a snapshot,
+/// action, or command result. Those clients receive the corresponding
+/// {@link MaterializedTurn}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed class DeferredTurn
+{
+    /// <summary>Turn identifier</summary>
+    public required string Id { get; set; }
+
+    /// <summary>ISO 8601 timestamp when this turn started.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StartedAt { get; set; }
+
+    /// <summary>Turn duration in milliseconds.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Duration { get; set; }
+
+    /// <summary>The message that initiated the turn</summary>
+    public required Message Message { get; set; }
 
     /// <summary>Token usage info</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -3600,6 +4361,9 @@ public sealed class Turn
 
     /// <summary>How the turn ended</summary>
     public TurnState State { get; set; }
+
+    /// <summary>Marks a turn without `responseParts`.</summary>
+    public bool IsDeferred { get; set; } = true;
 }
 
 /// <summary>An in-progress turn — the assistant is actively streaming.</summary>
@@ -6275,6 +7039,14 @@ public sealed record ErrorInfo
     /// <summary>Error type identifier</summary>
     public required string ErrorType { get; init; }
 
+    /// <summary>The {@link AhpErrorCodes} value for this error, when one applies. For
+    /// example, a turn whose registered model source can't serve it ends with
+    /// `ModelSourceUnavailable`.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? ErrorCode { get; init; }
+
     /// <summary>Human-readable error message</summary>
     public required string Message { get; init; }
 
@@ -6325,6 +7097,27 @@ public sealed record EmptyState
 {
 }
 
+/// <summary>A Git repository that a session or chat works in.
+///
+/// Listed in {@link SessionState.repositories} and
+/// {@link ChatState.repositories}. Clients expand the `{repositoryId}`
+/// variable of a {@link Changeset.uriTemplate} with {@link Repository.id}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record Repository
+{
+    /// <summary>Opaque host-issued identifier. The host persists it with the session, so
+    /// it stays the same across host and client restarts, and when the
+    /// repository moves into a worktree. The host never reuses it for another
+    /// repository of the same session. MUST NOT contain `/`.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Current repository root: the worktree root when the session works in a
+    /// worktree. Lets clients match {@link Repository.id} to repository data
+    /// they already have. Clients MUST NOT use it as an identity.</summary>
+    public required string Root { get; init; }
+}
+
 /// <summary>Catalogue entry describing one changeset the server can produce for a
 /// session or chat.
 ///
@@ -6350,6 +7143,10 @@ public sealed record Changeset
     /// | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
     /// | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
     /// | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+    /// | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+    ///
+    /// Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare
+    /// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
     ///
     /// Future protocol versions MAY add new well-known variables.</summary>
     public required string UriTemplate { get; init; }
@@ -6372,6 +7169,12 @@ public sealed record Changeset
     /// - `'compare-turns'`: a diff between two turns. Typically paired with
     ///   `{originalTurnId}` and `{modifiedTurnId}` variables in
     ///   {@link uriTemplate}.
+    ///
+    /// When the advertising session or chat lists `repositories` and the client
+    /// declared
+    /// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+    /// the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+    /// `{repositoryId}` variable, rather than once per repository.
     ///
     /// Implementations MAY provide additional values; clients SHOULD fall back
     /// to a reasonable default when an unknown value is encountered.</summary>
@@ -6412,7 +7215,17 @@ public sealed record ChangesetCapabilities
 /// The client already knows the URI it subscribed to, so this state does
 /// not redundantly carry it (or the catalogue's `id`, `label`, etc.).
 /// Aggregate counts (`additions`, `deletions`, `files`) are likewise
-/// omitted: clients trivially compute them from `files[].edit.diff`.</summary>
+/// omitted: clients trivially compute them from `files[].edit.diff`.
+///
+/// When the URI was expanded with a {@link Repository.id}, the state covers
+/// that repository only: `files` and `operations` are about it alone, so an
+/// operation such as a commit acts on it alone. If the id isn't in the
+/// advertising session's or chat's current `repositories`, the host sets
+/// `status` to {@link ChangesetStatus.Error | Error}, with `error.errorType`
+/// `'repositoryNotFound'` and `error.errorCode`
+/// {@link AhpErrorCodes.RepositoryNotFound | RepositoryNotFound}, and keeps
+/// the subscription open; the client picks another repository from the
+/// current list.</summary>
 public sealed class ChangesetState
 {
     /// <summary>Computation lifecycle.</summary>
@@ -6473,10 +7286,13 @@ public sealed record ChangesetFile
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Nonce { get; init; }
 
-    /// <summary>Whether the host reports an ongoing edit to this file.
-    /// This is advisory; false or absent does not guarantee that modifying the file is safe.</summary>
+    /// <summary>Host-reported activity on this file, as a bitset of
+    /// {@link ChangesetFileStatus} flags. Absent or `0` means no activity is
+    /// reported. This is advisory; the absence of
+    /// {@link ChangesetFileStatus.Editing} does not guarantee that modifying the
+    /// file is safe.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public bool? IsEditing { get; init; }
+    public ChangesetFileStatus? Status { get; init; }
 }
 
 /// <summary>A server-declared invokable verb the client can run against a
@@ -6735,7 +7551,8 @@ public sealed record AnnotationEntry
     public Dictionary<string, JsonElement>? Meta { get; init; }
 }
 
-/// <summary>Provenance recorded on a session created for an automation run.
+/// <summary>Provenance recorded on a session created for an automation run. Runs that
+/// later continue the session don't change it.
 ///
 /// The links let clients navigate from an ordinary session to the task-level
 /// run and its durable definition. The session channel remains authoritative
@@ -6869,6 +7686,33 @@ public sealed record AutomationEventTrigger
     public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
+/// <summary>Starts one run at a fixed time evaluated by the host.
+///
+/// The trigger fires at most once for a given {@link runAt}. Updating
+/// {@link runAt} moves the occurrence to the new time; the previous time no
+/// longer fires.</summary>
+public sealed record AutomationOneTimeTrigger
+{
+    /// <summary>Identifier unique and stable within this automation definition. Recorded in
+    /// {@link AutomationTriggeredRunOrigin.triggerId} when this trigger creates a
+    /// run.</summary>
+    public required string Id { get; init; }
+
+    public AutomationTriggerKind Kind { get; init; } = AutomationTriggerKind.OneTime;
+
+    /// <summary>Scheduled run timestamp in ISO 8601 format.</summary>
+    public required string RunAt { get; init; }
+
+    /// <summary>Policy when {@link runAt} passes while automatic execution is unavailable.
+    /// Omission is equivalent to {@link AutomationMisfirePolicy.RunOnce}.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationMisfirePolicy? MisfirePolicy { get; init; }
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
 /// <summary>Describes one host-defined trigger event.</summary>
 public sealed record AutomationTriggerEventDefinition
 {
@@ -6913,10 +7757,11 @@ public sealed record AutomationTriggerDefinition
     public ConfigSchema? ConfigSchema { get; init; }
 }
 
-/// <summary>Template from which the host creates a fresh session for each automation run.
-///
-/// The host revalidates every selection when the run starts. Definitions never
-/// carry credentials, confirmation decisions, or durable permission grants.</summary>
+/// <summary>Template from which the host creates a session for an automation run.
+/// {@link AutomationDefinition.target} decides whether a run creates one. In a
+/// session a run continues, only {@link AutomationSessionTemplate.model |
+/// `model`} and {@link AutomationSessionTemplate.agent | `agent`} apply, to the
+/// run's message.</summary>
 public sealed record AutomationSessionTemplate
 {
     /// <summary>Provider id matching {@link AgentInfo.provider}. Omit to use the host's default provider.</summary>
@@ -6945,7 +7790,7 @@ public sealed record AutomationSessionTemplate
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Config { get; init; }
 
-    /// <summary>Client plugins to make available in every run session, in the same
+    /// <summary>Client plugins to make available in every session a run creates, in the same
     /// published shape as
     /// {@link SessionActiveClient.customizations | `activeClients[].customizations`}.
     /// Entries are keyed by `id`.
@@ -6978,8 +7823,8 @@ public sealed record AutomationSessionTemplate
 
 /// <summary>Durable, client-editable definition of an automation.
 ///
-/// A definition combines the initial automation message, the session template
-/// used for each run, and zero or more automatic triggers. Run history,
+/// A definition combines the message each run sends, the session template, the
+/// run target, and zero or more automatic triggers. Run history,
 /// timestamps, and currently allowed operations live on
 /// {@link AutomationEntry} rather than in the definition.</summary>
 public sealed record AutomationDefinition
@@ -6987,11 +7832,12 @@ public sealed record AutomationDefinition
     /// <summary>Human-readable automation name.</summary>
     public required string Title { get; init; }
 
-    /// <summary>Initial message sent to every newly created run session. Its
+    /// <summary>Message each run sends (see {@link AutomationDefinition.target}). Its
     /// {@link Message.origin} kind MUST be {@link MessageKind.Automation}.</summary>
     public required Message Message { get; init; }
 
-    /// <summary>Template used to create fresh sessions for each run.</summary>
+    /// <summary>Template for the sessions runs create. Its model and agent also apply to
+    /// a run's turn in a continued session.</summary>
     public required AutomationSessionTemplate Session { get; init; }
 
     /// <summary>Whether automatic triggers may create runs. Manual runs remain available
@@ -7022,6 +7868,11 @@ public sealed record AutomationDefinition
     [JsonPropertyName("_meta")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Meta { get; init; }
+
+    /// <summary>Where each run sends {@link AutomationDefinition.message}. Absence means
+    /// {@link AutomationTargetKind.NewSession}.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationTarget? Target { get; init; }
 }
 
 /// <summary>Partial replacement of editable {@link AutomationDefinition} fields.
@@ -7068,6 +7919,10 @@ public sealed record AutomationDefinitionPatch
     [JsonPropertyName("_meta")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Meta { get; init; }
+
+    /// <summary>Replacement {@link AutomationDefinition.target}.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public AutomationTarget? Target { get; init; }
 }
 
 /// <summary>Stops scheduling after a fixed number of scheduled runs.</summary>
@@ -7096,6 +7951,106 @@ public sealed record AutomationAfterDateCondition
     public Dictionary<string, JsonElement>? Extra { get; set; }
 }
 
+/// <summary>Each run creates a session from {@link AutomationDefinition.session}.</summary>
+public sealed record AutomationNewSessionTarget
+{
+    public AutomationTargetKind Kind { get; init; } = AutomationTargetKind.NewSession;
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>Each run continues the session of the automation's previous run, so a
+/// recurring automation keeps one conversation.
+///
+/// The previous run's session is the
+/// {@link AutomationRunState.primarySession | primary session} of the most
+/// recently created earlier run of this automation that has one, even if that
+/// run was pruned from {@link AutomationEntry.runs}. The host decides whether
+/// that session is still usable. A session that was removed or archived, that
+/// has no {@link SessionState.defaultChat | default chat}, or that the
+/// automation may no longer drive, is never usable. The host MAY also treat a
+/// session as unusable when it can't honor the current template, for example
+/// after its agent provider, working directories, or configuration changed.
+/// When there is no usable session, the run creates one from
+/// {@link AutomationDefinition.session}, as with
+/// {@link AutomationNewSessionTarget}, and later runs continue that session.
+/// The host resolves targets and starts turns in run creation order, so
+/// overlapping runs share one session instead of each creating one.
+///
+/// When a run reuses a session, the host:
+///
+/// - links the session to the run with
+///   {@link AutomationRunSessionSetAction | `automationRun/sessionSet`} and
+///   makes it the run's primary session before delivering the message;
+/// - adds {@link AutomationDefinition.message} to the session's default chat
+///   as a {@link PendingMessageKind.Queued | queued} pending message, so it
+///   never steers an active turn and starts a turn once the chat is idle;
+/// - does not reapply {@link AutomationDefinition.session}, so the session
+///   keeps its agent provider, configuration, and working directories. The
+///   template's `model` and `agent` still apply to the queued message, as for
+///   every run. The host MAY update the session's copies of the automation's
+///   customizations to match {@link AutomationEntry.customizations}.
+///
+/// The run stays `pending` while its message waits and becomes `running` when
+/// a turn starts from it. It ends with the outcome of that turn. If its
+/// queued message is withdrawn without a turn starting from it, the run is
+/// `cancelled`. Cancelling the run removes its queued message or cancels its
+/// turn, and never affects other turns in the session. If the session becomes
+/// unusable before a turn starts from the message, the host removes the queued
+/// message, if its chat still exists, and the run fails.
+///
+/// {@link SessionMetadata.origin} keeps naming the run that created the
+/// session.</summary>
+public sealed record AutomationPreviousSessionTarget
+{
+    public AutomationTargetKind Kind { get; init; } = AutomationTargetKind.PreviousSession;
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>Each run sends its message to one existing chat, such as the conversation
+/// in which a user asked for a recurring check.
+///
+/// The host MUST reject a create or update request whose chat doesn't exist or
+/// that the automation may not drive. When it accepts one, it sets
+/// {@link AutomationChatTarget.session | `session`} to the session that
+/// currently owns the chat, replacing any submitted value.
+///
+/// Each run delivers its message the way an
+/// {@link AutomationPreviousSessionTarget} run does when it reuses a session,
+/// with the same run lifecycle: the host links the session to the run, makes it
+/// the run's primary session, and adds {@link AutomationDefinition.message} to
+/// the chat as a {@link PendingMessageKind.Queued | queued} pending message.
+/// The run never creates a session, and the host applies only the template's
+/// `model` and `agent`, to the queued message. It does not change the
+/// session's agent provider, configuration, working directories, or
+/// customizations.
+///
+/// If the chat no longer exists, or the automation may no longer drive it, the
+/// run fails. When that happens after the message was queued, the host first
+/// removes the queued message, if the chat still exists.</summary>
+public sealed record AutomationChatTarget
+{
+    public AutomationTargetKind Kind { get; init; } = AutomationTargetKind.Chat;
+
+    /// <summary>Session that currently owns {@link AutomationChatTarget.chat}. The host
+    /// maintains it: when the chat moves to another session, the host updates
+    /// the definition and publishes it with
+    /// {@link AutomationSetAction | `automation/set`}.</summary>
+    public required string Session { get; init; }
+
+    /// <summary>Chat that receives each run's message.</summary>
+    public required string Chat { get; init; }
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
 /// <summary>Authoritative state of one automation in {@link AutomationState.entries}.
 ///
 /// The host owns trigger evaluation, run claims, run retention, and operation
@@ -7109,7 +8064,7 @@ public sealed class AutomationEntry
     /// <summary>Current durable definition.</summary>
     public required AutomationDefinition Definition { get; set; }
 
-    /// <summary>Earliest schedule occurrence awaiting evaluation, as an ISO 8601 timestamp. It may be in the past while catch-up is pending.</summary>
+    /// <summary>Earliest schedule or one-time occurrence awaiting evaluation, as an ISO 8601 timestamp. It may be in the past while catch-up is pending.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? NextRunAt { get; set; }
 
@@ -7149,7 +8104,7 @@ public sealed class AutomationEntry
     /// connected. `clientId` is absent because the copy no longer depends on a
     /// client.
     ///
-    /// Every run session receives these plugins in
+    /// Every session a run creates receives these plugins in
     /// {@link SessionState.customizations}, with the enablement from the
     /// matching template entry.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -7196,12 +8151,13 @@ public sealed record AutomationTriggeredRunOrigin
 {
     public AutomationRunOriginKind Kind { get; init; } = AutomationRunOriginKind.Trigger;
 
-    /// <summary>Matches the stable {@link AutomationScheduleTrigger.id} or
-    /// {@link AutomationEventTrigger.id} in the definition.</summary>
+    /// <summary>Matches the stable {@link AutomationScheduleTrigger.id},
+    /// {@link AutomationEventTrigger.id}, or {@link AutomationOneTimeTrigger.id}
+    /// in the definition.</summary>
     public required string TriggerId { get; init; }
 
     /// <summary>Intended schedule occurrence as an ISO 8601 timestamp. Present for
-    /// schedule triggers and normally absent for event triggers.</summary>
+    /// schedule and one-time triggers and normally absent for event triggers.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ScheduledFor { get; init; }
 
@@ -7216,7 +8172,9 @@ public sealed record AutomationTriggeredRunOrigin
     public Dictionary<string, JsonElement>? Event { get; init; }
 }
 
-/// <summary>A durable run exists but has not begun external execution.</summary>
+/// <summary>A durable run exists but has not begun external execution. A run that
+/// continues a session also stays pending while that session's chat runs
+/// another turn (see {@link AutomationPreviousSessionTarget}).</summary>
 public sealed record AutomationPendingRunLifecycle
 {
     public AutomationRunStatus Status { get; init; } = AutomationRunStatus.Pending;
@@ -7225,7 +8183,7 @@ public sealed record AutomationPendingRunLifecycle
     public required string CreatedAt { get; init; }
 }
 
-/// <summary>The run is executing linked sessions or awaiting interaction on them.
+/// <summary>The run's work in linked sessions is executing or awaiting interaction.
 ///
 /// Linked {@link SessionState.status} and {@link SessionState.inputNeeded}
 /// remain authoritative for whether user attention or client-side work is
@@ -7255,7 +8213,7 @@ public sealed record AutomationCompletedRunLifecycle
     /// <summary>Completion timestamp in ISO 8601 format.</summary>
     public required string CompletedAt { get; init; }
 
-    /// <summary>Optional aggregate model usage across all linked sessions.</summary>
+    /// <summary>Optional aggregate model usage of the run's work in its linked sessions.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public UsageInfo? Usage { get; init; }
 }
@@ -7354,7 +8312,7 @@ public sealed class AutomationRunState
 
     /// <summary>Ordered, unique session URIs belonging to this run, each matching
     /// {@link SessionState.resource}. Entries may represent retries, parallel
-    /// workers, or delegated attempts.</summary>
+    /// workers, delegated attempts, or a session continued from an earlier run.</summary>
     public required List<string> Sessions { get; set; }
 
     /// <summary>Member of {@link AutomationRunState.sessions} that the host recommends opening first.</summary>
@@ -7365,6 +8323,342 @@ public sealed class AutomationRunState
     [JsonPropertyName("_meta")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, JsonElement>? Meta { get; set; }
+}
+
+/// <summary>Present when the host supports `createSearch`.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchCapability
+{
+    /// <summary>The target kinds the host can search. A client MUST NOT send a
+    /// {@link SearchTarget} whose kind is not listed here.</summary>
+    public required List<SearchTargetKind> Targets { get; init; }
+}
+
+/// <summary>What a search looks for and where.
+///
+/// The client sends a query in `createSearch` and replaces it with
+/// {@link SearchQueryChangedAction | `search/queryChanged`}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchQuery
+{
+    /// <summary>The text to search for. Its meaning depends on the target: see
+    /// {@link SearchTarget}. An empty `text` matches nothing; the host completes
+    /// the search with no results.</summary>
+    public required string Text { get; init; }
+
+    /// <summary>Match case. Defaults to `false`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? MatchCase { get; init; }
+
+    /// <summary>Match only whole words. Defaults to `false`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? WholeWord { get; init; }
+
+    /// <summary>Treat `text` as a regular expression. Defaults to `false`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IsRegex { get; init; }
+
+    /// <summary>A hint that precise matching isn't expected, for example because the
+    /// search powers a quick-find picker. The host MAY then match loosely, rank
+    /// results by how well they match, and ignore {@link isRegex} and
+    /// {@link wholeWord}. Defaults to `false`.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Fuzzy { get; init; }
+
+    /// <summary>Where to search. MUST contain at least one target.</summary>
+    public required List<SearchTarget> Targets { get; init; }
+
+    /// <summary>The maximum number of results. The host MAY apply a lower limit, and
+    /// completes the search with {@link SearchCompletionReason.LimitReached}
+    /// when it reaches the limit that applies.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? MaxResults { get; init; }
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>Searches file paths under {@link FileSearchTargetBase.roots}.
+///
+/// The host decides how to match {@link SearchQuery.text} against file paths,
+/// for example with fuzzy matching, and which query options apply. Results
+/// are {@link FileNameSearchResult}s.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record FileNamesSearchTarget
+{
+    /// <summary>The folders to search. MUST contain at least one URI.</summary>
+    public required List<string> Roots { get; init; }
+
+    /// <summary>Glob patterns relative to a root. When present, only matching files are searched.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Includes { get; init; }
+
+    /// <summary>Glob patterns relative to a root. Matching files are not searched.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Excludes { get; init; }
+
+    /// <summary>Also search files that the host's ignore rules, such as `.gitignore`
+    /// files, would otherwise skip. Defaults to `false`. `excludes` still apply.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IncludeIgnored { get; init; }
+
+    public SearchTargetKind Kind { get; init; } = SearchTargetKind.FileNames;
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>Searches the text content of files under {@link FileSearchTargetBase.roots}.
+/// Results are {@link FileTextSearchResult}s.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record FileTextSearchTarget
+{
+    /// <summary>The folders to search. MUST contain at least one URI.</summary>
+    public required List<string> Roots { get; init; }
+
+    /// <summary>Glob patterns relative to a root. When present, only matching files are searched.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Includes { get; init; }
+
+    /// <summary>Glob patterns relative to a root. Matching files are not searched.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<string>? Excludes { get; init; }
+
+    /// <summary>Also search files that the host's ignore rules, such as `.gitignore`
+    /// files, would otherwise skip. Defaults to `false`. `excludes` still apply.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? IncludeIgnored { get; init; }
+
+    public SearchTargetKind Kind { get; init; } = SearchTargetKind.FileText;
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>Searches the host's sessions, the same sessions that `listSessions`
+/// returns. The host decides which session content it matches, for example
+/// titles or requests. Results are {@link SessionSearchResult}s.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SessionsSearchTarget
+{
+    public SearchTargetKind Kind { get; init; } = SearchTargetKind.Sessions;
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>Searches the visible text of chat requests and responses, including the
+/// responses of deferred turns. Results are
+/// {@link ChatMessageSearchResult}s.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatMessagesSearchTarget
+{
+    public SearchTargetKind Kind { get; init; } = SearchTargetKind.ChatMessages;
+
+    /// <summary>The chats to search. MUST contain at least one chat URI.</summary>
+    public required List<string> Chats { get; init; }
+
+    /// <summary>Unrecognized wire members retained for full-object edits.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extra { get; set; }
+}
+
+/// <summary>A matched span within {@link SearchMatch.text}: the half-open interval
+/// `[rangeStart, rangeEnd)` of character offsets, measured in UTF-16 code
+/// units, as in {@link CompletionItem.rangeStart}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchHighlight
+{
+    /// <summary>The start of the span.</summary>
+    public long RangeStart { get; init; }
+
+    /// <summary>The end of the span, exclusive. MUST be greater than {@link rangeStart}
+    /// and at most the length of {@link SearchMatch.text}.</summary>
+    public long RangeEnd { get; init; }
+}
+
+/// <summary>The matched text of a result, with the matched spans highlighted. The host
+/// chooses how much text around the match to include.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchMatch
+{
+    /// <summary>The text to display.</summary>
+    public required string Text { get; init; }
+
+    /// <summary>The matched spans, in order. Spans MUST NOT overlap.</summary>
+    public required List<SearchHighlight> Highlights { get; init; }
+}
+
+/// <summary>A file whose path matches. {@link SearchResultBase.resource} is the file;
+/// the match text is its path, usually relative to the root that contains it.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record FileNameSearchResult
+{
+    /// <summary>The resource that contains the match.</summary>
+    public required string Resource { get; init; }
+
+    /// <summary>The text to display, with the matched spans highlighted.</summary>
+    public required SearchMatch Match { get; init; }
+
+    /// <summary>How well the result matches; higher is better. Scores have no fixed
+    /// range, and are comparable across all results of one search. Clients
+    /// SHOULD show results in descending score order. A host that does not rank
+    /// results omits the score.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Score { get; init; }
+
+    public SearchResultKind Kind { get; init; } = SearchResultKind.FileName;
+}
+
+/// <summary>A match in the text of a file. {@link SearchResultBase.resource} is the
+/// file; the match text is the text around the match, usually its line.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record FileTextSearchResult
+{
+    /// <summary>The resource that contains the match.</summary>
+    public required string Resource { get; init; }
+
+    /// <summary>The text to display, with the matched spans highlighted.</summary>
+    public required SearchMatch Match { get; init; }
+
+    /// <summary>How well the result matches; higher is better. Scores have no fixed
+    /// range, and are comparable across all results of one search. Clients
+    /// SHOULD show results in descending score order. A host that does not rank
+    /// results omits the score.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Score { get; init; }
+
+    public SearchResultKind Kind { get; init; } = SearchResultKind.FileText;
+
+    /// <summary>The location of the match in the file.</summary>
+    public required TextRange Range { get; init; }
+}
+
+/// <summary>A session whose content matches. {@link SearchResultBase.resource} is the
+/// session URI.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SessionSearchResult
+{
+    /// <summary>The resource that contains the match.</summary>
+    public required string Resource { get; init; }
+
+    /// <summary>The text to display, with the matched spans highlighted.</summary>
+    public required SearchMatch Match { get; init; }
+
+    /// <summary>How well the result matches; higher is better. Scores have no fixed
+    /// range, and are comparable across all results of one search. Clients
+    /// SHOULD show results in descending score order. A host that does not rank
+    /// results omits the score.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Score { get; init; }
+
+    public SearchResultKind Kind { get; init; } = SearchResultKind.Session;
+
+    /// <summary>The session's title.</summary>
+    public required string Title { get; init; }
+}
+
+/// <summary>A match in a chat request or response. {@link SearchResultBase.resource}
+/// is the chat URI.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatMessageSearchResult
+{
+    /// <summary>The resource that contains the match.</summary>
+    public required string Resource { get; init; }
+
+    /// <summary>The text to display, with the matched spans highlighted.</summary>
+    public required SearchMatch Match { get; init; }
+
+    /// <summary>How well the result matches; higher is better. Scores have no fixed
+    /// range, and are comparable across all results of one search. Clients
+    /// SHOULD show results in descending score order. A host that does not rank
+    /// results omits the score.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? Score { get; init; }
+
+    public SearchResultKind Kind { get; init; } = SearchResultKind.ChatMessage;
+
+    /// <summary>The chat's title.</summary>
+    public required string Title { get; init; }
+
+    /// <summary>The ID of the turn that contains the match.</summary>
+    public required string TurnId { get; init; }
+}
+
+/// <summary>The query changed and the host has not replaced the results yet. Clients
+/// MAY show the previous query's results differently, for example dimmed.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchPendingLifecycleState
+{
+    public SearchLifecycleStatus Status { get; init; } = SearchLifecycleStatus.Pending;
+}
+
+/// <summary>The host is searching and may add more results.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchRunningLifecycleState
+{
+    public SearchLifecycleStatus Status { get; init; } = SearchLifecycleStatus.Running;
+}
+
+/// <summary>The host found every result for the query. A host that watches the
+/// searched files, sessions, or chats MAY still change the results later.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchCompletedLifecycleState
+{
+    public SearchLifecycleStatus Status { get; init; } = SearchLifecycleStatus.Completed;
+
+    /// <summary>Why the search completed.</summary>
+    public SearchCompletionReason Reason { get; init; }
+}
+
+/// <summary>The search failed. Results found before the failure remain in
+/// {@link SearchState.results}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchFailedLifecycleState
+{
+    public SearchLifecycleStatus Status { get; init; } = SearchLifecycleStatus.Failed;
+
+    /// <summary>Why the search failed, for example an invalid regular expression.</summary>
+    public required ErrorInfo Error { get; init; }
+}
+
+/// <summary>Full state for one search, returned when a client subscribes to its
+/// `ahp-search:` URI.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed class SearchState
+{
+    /// <summary>The current query.</summary>
+    public required SearchQuery Query { get; set; }
+
+    /// <summary>Results in the order the host found them. Sort by
+    /// {@link SearchResultBase.score} to rank them. While {@link lifecycle} is
+    /// {@link SearchLifecycleStatus.Pending | pending}, these are results for the
+    /// previous query.</summary>
+    public required List<SearchResult> Results { get; set; }
+
+    /// <summary>Where the search is in its lifecycle.</summary>
+    public required SearchLifecycleState Lifecycle { get; set; }
 }
 
 // ─── Discriminated Unions ─────────────────────────────────────────────
@@ -7858,6 +9152,35 @@ internal sealed class McpServerStateConverter : UnionConverter<McpServerState>
     }
 }
 
+/// <summary>ModelSourceState is the lifecycle state of a registered model source.</summary>
+[JsonConverter(typeof(ModelSourceStateConverter))]
+public sealed class ModelSourceState : AhpUnion
+{
+    /// <summary>Creates an empty ModelSourceState (no active variant).</summary>
+    public ModelSourceState() { }
+
+    /// <summary>Creates a ModelSourceState wrapping the given variant value.</summary>
+    public ModelSourceState(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the ModelSourceState discriminated union.</summary>
+internal sealed class ModelSourceStateConverter : UnionConverter<ModelSourceState>
+{
+    public ModelSourceStateConverter()
+        : base(
+            discriminator: "kind",
+            variants: new Dictionary<string, Type>
+            {
+        ["starting"] = typeof(ModelSourceStartingState),
+        ["ready"] = typeof(ModelSourceReadyState),
+        ["authRequired"] = typeof(ModelSourceAuthRequiredState),
+        ["error"] = typeof(ModelSourceErrorState),
+            },
+            allowUnknown: true)
+    {
+    }
+}
+
 /// <summary>ToolCallContributor identifies who provides a tool call (client or MCP server).</summary>
 [JsonConverter(typeof(ToolCallContributorConverter))]
 public sealed class ToolCallContributor : AhpUnion
@@ -8015,6 +9338,7 @@ internal sealed class AutomationTriggerConverter : UnionConverter<AutomationTrig
             {
         ["schedule"] = typeof(AutomationScheduleTrigger),
         ["event"] = typeof(AutomationEventTrigger),
+        ["oneTime"] = typeof(AutomationOneTimeTrigger),
             },
             allowUnknown: false)
     {
@@ -8044,6 +9368,34 @@ internal sealed class AutomationDisableConditionConverter : UnionConverter<Autom
         ["afterDate"] = typeof(AutomationAfterDateCondition),
             },
             allowUnknown: false)
+    {
+    }
+}
+
+/// <summary>AutomationTarget is where an automation's runs send their message.</summary>
+[JsonConverter(typeof(AutomationTargetConverter))]
+public sealed class AutomationTarget : AhpUnion
+{
+    /// <summary>Creates an empty AutomationTarget (no active variant).</summary>
+    public AutomationTarget() { }
+
+    /// <summary>Creates a AutomationTarget wrapping the given variant value.</summary>
+    public AutomationTarget(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the AutomationTarget discriminated union.</summary>
+internal sealed class AutomationTargetConverter : UnionConverter<AutomationTarget>
+{
+    public AutomationTargetConverter()
+        : base(
+            discriminator: "kind",
+            variants: new Dictionary<string, Type>
+            {
+        ["newSession"] = typeof(AutomationNewSessionTarget),
+        ["previousSession"] = typeof(AutomationPreviousSessionTarget),
+        ["chat"] = typeof(AutomationChatTarget),
+            },
+            allowUnknown: true)
     {
     }
 }
@@ -8101,6 +9453,93 @@ internal sealed class AutomationRunLifecycleConverter : UnionConverter<Automatio
         ["cancelled"] = typeof(AutomationCancelledRunLifecycle),
             },
             allowUnknown: false)
+    {
+    }
+}
+
+/// <summary>SearchTarget is one place to search.</summary>
+[JsonConverter(typeof(SearchTargetConverter))]
+public sealed class SearchTarget : AhpUnion
+{
+    /// <summary>Creates an empty SearchTarget (no active variant).</summary>
+    public SearchTarget() { }
+
+    /// <summary>Creates a SearchTarget wrapping the given variant value.</summary>
+    public SearchTarget(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the SearchTarget discriminated union.</summary>
+internal sealed class SearchTargetConverter : UnionConverter<SearchTarget>
+{
+    public SearchTargetConverter()
+        : base(
+            discriminator: "kind",
+            variants: new Dictionary<string, Type>
+            {
+        ["fileNames"] = typeof(FileNamesSearchTarget),
+        ["fileText"] = typeof(FileTextSearchTarget),
+        ["sessions"] = typeof(SessionsSearchTarget),
+        ["chatMessages"] = typeof(ChatMessagesSearchTarget),
+            },
+            allowUnknown: true)
+    {
+    }
+}
+
+/// <summary>SearchResult is one search match.</summary>
+[JsonConverter(typeof(SearchResultConverter))]
+public sealed class SearchResult : AhpUnion
+{
+    /// <summary>Creates an empty SearchResult (no active variant).</summary>
+    public SearchResult() { }
+
+    /// <summary>Creates a SearchResult wrapping the given variant value.</summary>
+    public SearchResult(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the SearchResult discriminated union.</summary>
+internal sealed class SearchResultConverter : UnionConverter<SearchResult>
+{
+    public SearchResultConverter()
+        : base(
+            discriminator: "kind",
+            variants: new Dictionary<string, Type>
+            {
+        ["fileName"] = typeof(FileNameSearchResult),
+        ["fileText"] = typeof(FileTextSearchResult),
+        ["session"] = typeof(SessionSearchResult),
+        ["chatMessage"] = typeof(ChatMessageSearchResult),
+            },
+            allowUnknown: true)
+    {
+    }
+}
+
+/// <summary>SearchLifecycleState is the lifecycle of a search.</summary>
+[JsonConverter(typeof(SearchLifecycleStateConverter))]
+public sealed class SearchLifecycleState : AhpUnion
+{
+    /// <summary>Creates an empty SearchLifecycleState (no active variant).</summary>
+    public SearchLifecycleState() { }
+
+    /// <summary>Creates a SearchLifecycleState wrapping the given variant value.</summary>
+    public SearchLifecycleState(object? value) : base(value) { }
+}
+
+/// <summary>System.Text.Json converter for the SearchLifecycleState discriminated union.</summary>
+internal sealed class SearchLifecycleStateConverter : UnionConverter<SearchLifecycleState>
+{
+    public SearchLifecycleStateConverter()
+        : base(
+            discriminator: "status",
+            variants: new Dictionary<string, Type>
+            {
+        ["pending"] = typeof(SearchPendingLifecycleState),
+        ["running"] = typeof(SearchRunningLifecycleState),
+        ["completed"] = typeof(SearchCompletedLifecycleState),
+        ["failed"] = typeof(SearchFailedLifecycleState),
+            },
+            allowUnknown: true)
     {
     }
 }
@@ -8174,6 +9613,68 @@ internal sealed class ChatOriginConverter : UnionConverter<ChatOrigin>
             },
             allowUnknown: true)
     {
+    }
+}
+
+/// <summary>
+/// Turn is a completed turn in ChatState.Turns: either a
+/// <see cref="MaterializedTurn"/> or a <see cref="DeferredTurn"/>,
+/// discriminated by <c>isDeferred</c>.
+/// </summary>
+[JsonConverter(typeof(TurnConverter))]
+public sealed class Turn : AhpUnion
+{
+    /// <summary>Creates an empty Turn (no active variant).</summary>
+    public Turn() { }
+
+    /// <summary>Creates a Turn wrapping a <see cref="MaterializedTurn"/> or <see cref="DeferredTurn"/>.</summary>
+    public Turn(object? value) : base(value) { }
+
+    /// <summary>The materialized variant, or <see langword="null"/> when this turn is not materialized.</summary>
+    [JsonIgnore]
+    public MaterializedTurn? Materialized => Value as MaterializedTurn;
+
+    /// <summary>The deferred variant, or <see langword="null"/> when this turn is not deferred.</summary>
+    [JsonIgnore]
+    public DeferredTurn? Deferred => Value as DeferredTurn;
+}
+
+/// <summary>System.Text.Json converter for the Turn union.</summary>
+internal sealed class TurnConverter : JsonConverter<Turn>
+{
+    public override Turn? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Null)
+        {
+            return null;
+        }
+
+        using JsonDocument doc = JsonDocument.ParseValue(ref reader);
+        JsonElement root = doc.RootElement;
+        bool isDeferred = root.ValueKind == JsonValueKind.Object
+            && root.TryGetProperty("isDeferred", out JsonElement flag)
+            && flag.ValueKind == JsonValueKind.True;
+        return isDeferred
+            ? new Turn(JsonSerializer.Deserialize(root, AhpJsonTypeInfo.Get<DeferredTurn>(options)))
+            : new Turn(JsonSerializer.Deserialize(root, AhpJsonTypeInfo.Get<MaterializedTurn>(options)));
+    }
+
+    public override void Write(Utf8JsonWriter writer, Turn value, JsonSerializerOptions options)
+    {
+        switch (value.Value)
+        {
+            case MaterializedTurn materialized:
+                JsonSerializer.Serialize(writer, materialized, AhpJsonTypeInfo.Get<MaterializedTurn>(options));
+                return;
+            case DeferredTurn deferred:
+                JsonSerializer.Serialize(writer, deferred, AhpJsonTypeInfo.Get<DeferredTurn>(options));
+                return;
+            case null:
+                writer.WriteNullValue();
+                return;
+            default:
+                throw new JsonException("Turn cannot hold a " + value.Value.GetType().Name + ".");
+        }
     }
 }
 
@@ -8261,6 +9762,9 @@ public sealed class SnapshotState
     /// <summary>Automation run state variant, when populated.</summary>
     public AutomationRunState? AutomationRun { get; set; }
 
+    /// <summary>Search state variant, when populated.</summary>
+    public SearchState? Search { get; set; }
+
     /// <summary>
     /// A state that this version does not recognize, such as the state of a channel
     /// added in a later protocol version. Kept as raw JSON so it re-encodes unchanged.
@@ -8284,6 +9788,7 @@ public sealed class SnapshotState
             "ahp-resource-watch" => new SnapshotState { ResourceWatch = value.Deserialize(AhpJsonTypeInfo.Get<ResourceWatchState>(options)) ?? throw new JsonException("Expected ResourceWatchState.") },
             "ahp-annotations" => new SnapshotState { Annotations = value.Deserialize(AhpJsonTypeInfo.Get<AnnotationsState>(options)) ?? throw new JsonException("Expected AnnotationsState.") },
             "ahp-automation-run" => new SnapshotState { AutomationRun = value.Deserialize(AhpJsonTypeInfo.Get<AutomationRunState>(options)) ?? throw new JsonException("Expected AutomationRunState.") },
+            "ahp-search" => new SnapshotState { Search = value.Deserialize(AhpJsonTypeInfo.Get<SearchState>(options)) ?? throw new JsonException("Expected SearchState.") },
             "ahp-tcp" => new SnapshotState { Empty = value.Deserialize(AhpJsonTypeInfo.Get<EmptyState>(options)) ?? throw new JsonException("Expected EmptyState.") },
             "ahp-otlp" => new SnapshotState { Empty = value.Deserialize(AhpJsonTypeInfo.Get<EmptyState>(options)) ?? throw new JsonException("Expected EmptyState.") },
             _ => new SnapshotState { Unknown = value.Clone() },
@@ -8310,6 +9815,7 @@ internal sealed class SnapshotStateConverter : JsonConverter<SnapshotState>
         if (value.Automations is not null) { JsonSerializer.Serialize(writer, value.Automations, AhpJsonTypeInfo.Get<AutomationState>(options)); return; }
         if (value.Chat is not null) { JsonSerializer.Serialize(writer, value.Chat, AhpJsonTypeInfo.Get<ChatState>(options)); return; }
         if (value.Canvas is not null) { JsonSerializer.Serialize(writer, value.Canvas, AhpJsonTypeInfo.Get<CanvasState>(options)); return; }
+        if (value.Search is not null) { JsonSerializer.Serialize(writer, value.Search, AhpJsonTypeInfo.Get<SearchState>(options)); return; }
         if (value.Session is not null) { JsonSerializer.Serialize(writer, value.Session, AhpJsonTypeInfo.Get<SessionState>(options)); return; }
         if (value.Terminal is not null) { JsonSerializer.Serialize(writer, value.Terminal, AhpJsonTypeInfo.Get<TerminalState>(options)); return; }
         if (value.Changeset is not null) { JsonSerializer.Serialize(writer, value.Changeset, AhpJsonTypeInfo.Get<ChangesetState>(options)); return; }

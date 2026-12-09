@@ -19,11 +19,13 @@ use crate::state::{
     ChangesetOperation, ChangesetOperationStatus, ChangesetStatus, ChatInputAnswer,
     ChatInputRequest, ChatInputResponseKind, ChatInteractivity, ChatOrigin, ChatSummary,
     ConfirmationOption, ContentRef, Customization, CustomizationEnablement, ErrorInfo,
-    ErrorResponsePart, FileEditCollection, McpAuthRequirement, McpServerState, Message,
-    ModelSelection, PendingMessageKind, ResponsePart, SessionActiveClient, SessionConfigSchema,
-    SessionInputRequest, SideChatSelection, TerminalClaim, TerminalInfo, TextRange,
-    ToolCallCancellationReason, ToolCallConfirmationReason, ToolCallContributor, ToolCallResult,
-    ToolCallRiskAssessment, ToolDefinition, ToolInput, ToolResultContent, Turn, UsageInfo,
+    ErrorResponsePart, FileEditCollection, Icon, MaterializedTurn, McpAuthRequirement,
+    McpServerState, Message, ModelSelection, ModelSource, ModelSourceRegistration,
+    ModelSourceRetentionPolicy, PendingMessageKind, Repository, ResponsePart, SearchLifecycleState,
+    SearchQuery, SearchResult, SessionActiveClient, SessionConfigSchema, SessionInputRequest,
+    SideChatSelection, TerminalClaim, TerminalInfo, TextRange, ToolCallCancellationReason,
+    ToolCallConfirmationReason, ToolCallContributor, ToolCallResult, ToolCallRiskAssessment,
+    ToolDefinition, ToolInput, ToolResultContent, Turn, UsageInfo,
 };
 
 // ─── ActionType ──────────────────────────────────────────────────────
@@ -61,6 +63,7 @@ pub enum ActionType {
     ChatBackgroundWorkRemoved,
     ChatMovableChanged,
     ChatChangesetsChanged,
+    ChatRepositoriesChanged,
     ChatCanvasesChanged,
     CanvasStateChanged,
     ChatWorkingDirectorySet,
@@ -97,10 +100,12 @@ pub enum ActionType {
     SessionMcpServerBackgroundRequested,
     ChatTruncated,
     ChatTurnsLoaded,
+    ChatTurnsMaterialized,
     SessionIsReadChanged,
     SessionIsArchivedChanged,
     SessionActivityChanged,
     SessionChangesetsChanged,
+    SessionRepositoriesChanged,
     SessionConfigChanged,
     SessionMetaChanged,
     ChangesetStatusChanged,
@@ -118,6 +123,9 @@ pub enum ActionType {
     AnnotationsEntryRemoved,
     RootTerminalsChanged,
     RootConfigChanged,
+    RootModelSourceRegisterRequested,
+    RootModelSourceSet,
+    RootModelSourceRemoved,
     TerminalData,
     TerminalInput,
     TerminalResized,
@@ -130,6 +138,9 @@ pub enum ActionType {
     TerminalCommandExecuted,
     TerminalCommandFinished,
     ResourceWatchChanged,
+    SearchQueryChanged,
+    SearchResultsChanged,
+    SearchLifecycleChanged,
     AutomationCreateRequested,
     AutomationUpdateRequested,
     AutomationSet,
@@ -189,6 +200,7 @@ impl serde::Serialize for ActionType {
             }
             Self::ChatMovableChanged => serializer.serialize_str("chat/movableChanged"),
             Self::ChatChangesetsChanged => serializer.serialize_str("chat/changesetsChanged"),
+            Self::ChatRepositoriesChanged => serializer.serialize_str("chat/repositoriesChanged"),
             Self::ChatCanvasesChanged => serializer.serialize_str("chat/canvasesChanged"),
             Self::CanvasStateChanged => serializer.serialize_str("canvas/stateChanged"),
             Self::ChatWorkingDirectorySet => serializer.serialize_str("chat/workingDirectorySet"),
@@ -259,10 +271,14 @@ impl serde::Serialize for ActionType {
             }
             Self::ChatTruncated => serializer.serialize_str("chat/truncated"),
             Self::ChatTurnsLoaded => serializer.serialize_str("chat/turnsLoaded"),
+            Self::ChatTurnsMaterialized => serializer.serialize_str("chat/turnsMaterialized"),
             Self::SessionIsReadChanged => serializer.serialize_str("session/isReadChanged"),
             Self::SessionIsArchivedChanged => serializer.serialize_str("session/isArchivedChanged"),
             Self::SessionActivityChanged => serializer.serialize_str("session/activityChanged"),
             Self::SessionChangesetsChanged => serializer.serialize_str("session/changesetsChanged"),
+            Self::SessionRepositoriesChanged => {
+                serializer.serialize_str("session/repositoriesChanged")
+            }
             Self::SessionConfigChanged => serializer.serialize_str("session/configChanged"),
             Self::SessionMetaChanged => serializer.serialize_str("session/metaChanged"),
             Self::ChangesetStatusChanged => serializer.serialize_str("changeset/statusChanged"),
@@ -286,6 +302,11 @@ impl serde::Serialize for ActionType {
             Self::AnnotationsEntryRemoved => serializer.serialize_str("annotations/entryRemoved"),
             Self::RootTerminalsChanged => serializer.serialize_str("root/terminalsChanged"),
             Self::RootConfigChanged => serializer.serialize_str("root/configChanged"),
+            Self::RootModelSourceRegisterRequested => {
+                serializer.serialize_str("root/modelSourceRegisterRequested")
+            }
+            Self::RootModelSourceSet => serializer.serialize_str("root/modelSourceSet"),
+            Self::RootModelSourceRemoved => serializer.serialize_str("root/modelSourceRemoved"),
             Self::TerminalData => serializer.serialize_str("terminal/data"),
             Self::TerminalInput => serializer.serialize_str("terminal/input"),
             Self::TerminalResized => serializer.serialize_str("terminal/resized"),
@@ -300,6 +321,9 @@ impl serde::Serialize for ActionType {
             Self::TerminalCommandExecuted => serializer.serialize_str("terminal/commandExecuted"),
             Self::TerminalCommandFinished => serializer.serialize_str("terminal/commandFinished"),
             Self::ResourceWatchChanged => serializer.serialize_str("resourceWatch/changed"),
+            Self::SearchQueryChanged => serializer.serialize_str("search/queryChanged"),
+            Self::SearchResultsChanged => serializer.serialize_str("search/resultsChanged"),
+            Self::SearchLifecycleChanged => serializer.serialize_str("search/lifecycleChanged"),
             Self::AutomationCreateRequested => {
                 serializer.serialize_str("automation/createRequested")
             }
@@ -363,6 +387,7 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "chat/backgroundWorkRemoved" => Self::ChatBackgroundWorkRemoved,
             "chat/movableChanged" => Self::ChatMovableChanged,
             "chat/changesetsChanged" => Self::ChatChangesetsChanged,
+            "chat/repositoriesChanged" => Self::ChatRepositoriesChanged,
             "chat/canvasesChanged" => Self::ChatCanvasesChanged,
             "canvas/stateChanged" => Self::CanvasStateChanged,
             "chat/workingDirectorySet" => Self::ChatWorkingDirectorySet,
@@ -399,10 +424,12 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "session/mcpServerBackgroundRequested" => Self::SessionMcpServerBackgroundRequested,
             "chat/truncated" => Self::ChatTruncated,
             "chat/turnsLoaded" => Self::ChatTurnsLoaded,
+            "chat/turnsMaterialized" => Self::ChatTurnsMaterialized,
             "session/isReadChanged" => Self::SessionIsReadChanged,
             "session/isArchivedChanged" => Self::SessionIsArchivedChanged,
             "session/activityChanged" => Self::SessionActivityChanged,
             "session/changesetsChanged" => Self::SessionChangesetsChanged,
+            "session/repositoriesChanged" => Self::SessionRepositoriesChanged,
             "session/configChanged" => Self::SessionConfigChanged,
             "session/metaChanged" => Self::SessionMetaChanged,
             "changeset/statusChanged" => Self::ChangesetStatusChanged,
@@ -420,6 +447,9 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "annotations/entryRemoved" => Self::AnnotationsEntryRemoved,
             "root/terminalsChanged" => Self::RootTerminalsChanged,
             "root/configChanged" => Self::RootConfigChanged,
+            "root/modelSourceRegisterRequested" => Self::RootModelSourceRegisterRequested,
+            "root/modelSourceSet" => Self::RootModelSourceSet,
+            "root/modelSourceRemoved" => Self::RootModelSourceRemoved,
             "terminal/data" => Self::TerminalData,
             "terminal/input" => Self::TerminalInput,
             "terminal/resized" => Self::TerminalResized,
@@ -432,6 +462,9 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "terminal/commandExecuted" => Self::TerminalCommandExecuted,
             "terminal/commandFinished" => Self::TerminalCommandFinished,
             "resourceWatch/changed" => Self::ResourceWatchChanged,
+            "search/queryChanged" => Self::SearchQueryChanged,
+            "search/resultsChanged" => Self::SearchResultsChanged,
+            "search/lifecycleChanged" => Self::SearchLifecycleChanged,
             "automation/createRequested" => Self::AutomationCreateRequested,
             "automation/updateRequested" => Self::AutomationUpdateRequested,
             "automation/set" => Self::AutomationSet,
@@ -508,6 +541,61 @@ pub struct RootConfigChangedAction {
     pub replace: Option<bool>,
 }
 
+/// Adds a model source, or replaces the one with the same `id`. Only the host
+/// dispatches it, to publish a registration, a source an agent provides
+/// itself, or a change in a source's status.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootModelSourceSetAction {
+    /// The model source to add or replace, matched by `id`.
+    pub model_source: ModelSource,
+}
+
+/// Removes the model source with the given `modelSourceId`, for every client.
+/// A no-op when none matches.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootModelSourceRemovedAction {
+    /// The model source's `id`.
+    pub model_source_id: String,
+}
+
+/// Asks the host to register a model source, or to update the one with the
+/// same `modelSourceId`. The reducer leaves state unchanged. The host counts
+/// the dispatching client as a contributing client, validates the
+/// registration, and publishes the result with
+/// {@link RootModelSourceSetAction | `root/modelSourceSet`}. It keeps the
+/// source's status and credential when the registration is unchanged.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RootModelSourceRegisterRequestedAction {
+    /// The model source's `id`, chosen by the client.
+    pub model_source_id: String,
+    /// Agent provider whose agent serves the source's models.
+    pub provider: String,
+    /// Human-readable name.
+    pub display_name: String,
+    /// Icons for UI display.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icons: Option<Vec<Icon>>,
+    /// The source's format and definition.
+    pub registration: ModelSourceRegistration,
+    /// What happens to the source when the last contributing client leaves.
+    /// Absent means `contributingClient`. The host keeps it privately.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retention: Option<ModelSourceRetentionPolicy>,
+    /// Additional implementation-defined metadata for this model source.
+    /// MUST NOT contain a credential.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+}
+
 /// Session backend initialized successfully.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -561,8 +649,11 @@ pub struct SessionChatUpdatedAction {
     pub chat: Uri,
     /// Mutable summary fields that changed; omitted fields are unchanged.
     ///
-    /// Identity fields (`resource`, `provider`) never change and MUST be omitted by
-    /// senders; receivers SHOULD ignore them if present.
+    /// `resource` is an identity field and never changes. `provider` is reported
+    /// relative to the owning session and changes only when the chat moves to
+    /// another session, which republishes the whole summary through
+    /// `session/chatAdded`. Senders MUST omit both fields here; receivers SHOULD
+    /// ignore them if present.
     pub changes: PartialChatSummary,
 }
 
@@ -1080,7 +1171,8 @@ impl Serialize for ChatErrorAction {
 /// The turn MUST be the latest turn, its state MUST be `error`, and its final
 /// response part MUST be a resumable error. The reducer reopens the same turn
 /// with its existing message, response parts, and usage intact. The host then
-/// resumes the provider's execution for that turn.
+/// resumes the provider's execution for that turn. A deferred turn cannot be
+/// resumed until it is materialized.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatTurnResumeAction {
@@ -1149,6 +1241,24 @@ pub struct ChatChangesetsChangedAction {
     /// New catalogue, or `undefined` to clear it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changesets: Option<Vec<Changeset>>,
+}
+
+/// The {@link Repository | repositories} this chat's effective working
+/// directories contain changed. Replaces
+/// {@link ChatState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Every entry MUST also be in the owning session's
+/// {@link SessionState.repositories | `repositories`}, with the same id.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatRepositoriesChangedAction {
+    /// New repository list, or `undefined` to clear it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repositories: Option<Vec<Repository>>,
 }
 
 /// The live canvas channels exposed by this chat changed.
@@ -1284,6 +1394,20 @@ pub struct SessionChangesetsChangedAction {
     /// New catalogue, or `undefined` to clear it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changesets: Option<Vec<Changeset>>,
+}
+
+/// The {@link Repository | repositories} this session works in changed.
+/// Replaces {@link SessionState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRepositoriesChangedAction {
+    /// New repository list, or `undefined` to clear it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repositories: Option<Vec<Repository>>,
 }
 
 /// Server tools for this session have changed.
@@ -1564,6 +1688,8 @@ pub struct ChatIsArchivedChangedAction {
 /// `replace` is `true`; keys missing after a replace take their property's
 /// `default`. Only properties with `chatMutable: true` in
 /// the effective schema may be set.
+///
+/// Stability: 1.0 - Early development.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatConfigChangedAction {
@@ -1578,17 +1704,19 @@ pub struct ChatConfigChangedAction {
 ///
 /// Dispatched by the host on the moved chat's channel after a cross-session
 /// `moveChat`. `provider` and `schema` are the chat's
-/// {@link ChatState.provider | `provider`} and
+/// {@link ChatState.provider | agent provider} and
 /// {@link ChatConfigState.schema | `config.schema`} relative to the new
 /// session; absent clears them. `ChatState` has no session field, so the
 /// reducer does not store `session`; it tells subscribers which session now
 /// owns the chat.
+///
+/// Stability: 1.0 - Early development.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatMovedAction {
     /// The new owning session URI.
     pub session: Uri,
-    /// The chat's provider in the new session; absent clears it.
+    /// The chat's agent provider ID in the new session; absent clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
     /// The chat's config schema in the new session; absent clears it.
@@ -1826,7 +1954,14 @@ pub struct ChatTruncatedAction {
 /// any operation that references a turn older than the currently loaded window.
 /// `turns` is ordered oldest-first and is prepended to the current `turns`
 /// window. `turnsNextCursor` replaces the state's cursor; omit it when all
-/// retained turns are now loaded.
+/// retained turns are now loaded. Entries may be {@link DeferredTurn | deferred}
+/// only for clients that declared
+/// {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// This belongs to the legacy tail-window paging scheme, which deferred turns
+/// replace. See {@link FetchTurnsParams | `fetchTurns`}.
+///
+/// Stability: 3 - Legacy.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChatTurnsLoadedAction {
@@ -1835,6 +1970,22 @@ pub struct ChatTurnsLoadedAction {
     /// Opaque cursor for loading the next older page, if one remains.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub turns_next_cursor: Option<String>,
+}
+
+/// Replaces {@link DeferredTurn | deferred turns} in place with their full
+/// {@link MaterializedTurn | turns}.
+///
+/// Hosts dispatch this before responding to `fetchDeferredTurns`, and before
+/// applying any operation that needs a deferred turn's response, such as
+/// `chat/turnResume`. Each entry replaces the deferred turn with the same `id`.
+/// Entries whose `id` does not name a deferred turn in state are ignored.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatTurnsMaterializedAction {
+    /// Full turns to replace their deferred entries.
+    pub turns: Vec<MaterializedTurn>,
 }
 
 /// Client changed a mutable config value mid-session.
@@ -2256,6 +2407,72 @@ pub struct ResourceWatchChangedAction {
     pub changes: AnyValue,
 }
 
+/// Replaces the search's query and restarts the search.
+///
+/// Keeps {@link SearchState.results} and sets {@link SearchState.lifecycle} to
+/// {@link SearchLifecycleStatus.Pending | pending}. The old results stay
+/// visible until the host replaces them, so the client does not flash an empty
+/// list.
+///
+/// After the host applies this action, it stops the previous search and drops
+/// any of its results that it has not dispatched yet. The host MUST then
+/// dispatch {@link SearchResultsChangedAction | `search/resultsChanged`} with
+/// `replace: true` before any other search action. The replacement can keep
+/// old results that still match the new query, and can be empty. If the new
+/// query is not valid,
+/// for example because it contains an invalid regular expression, the host
+/// replaces the results with an empty list and then changes the lifecycle to
+/// {@link SearchLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchQueryChangedAction {
+    /// The new query.
+    pub query: SearchQuery,
+}
+
+/// Adds results to {@link SearchState.results}, or replaces them.
+///
+/// By default, the reducer appends `results`. Set `replace` to `true` to
+/// replace every result instead; if {@link SearchState.lifecycle} is
+/// {@link SearchLifecycleStatus.Pending | pending}, a replacement also changes
+/// it to {@link SearchLifecycleStatus.Running | running}.
+///
+/// The host MUST dispatch a replacement first after a
+/// {@link SearchQueryChangedAction | `search/queryChanged`}. It MAY also
+/// replace the results at other times, for example to re-rank them, to remove
+/// duplicates, or to update a completed search when a watched file changes.
+/// The host MUST NOT dispatch an empty `results` list unless `replace` is
+/// `true`.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchResultsChangedAction {
+    /// The results to append, in the order the host found them, or the replacement results.
+    pub results: Vec<SearchResult>,
+    /// When `true`, replaces every result instead of appending.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replace: Option<bool>,
+}
+
+/// Replaces {@link SearchState.lifecycle}.
+///
+/// The host dispatches this to complete or fail a search, or to move a
+/// completed search back to {@link SearchLifecycleStatus.Running | running} when it
+/// searches again, for example after a watched file changes. The host MUST NOT
+/// change the lifecycle to {@link SearchLifecycleStatus.Pending | pending}; only
+/// {@link SearchQueryChangedAction | `search/queryChanged`} does that.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchLifecycleChangedAction {
+    /// The new lifecycle.
+    pub lifecycle: SearchLifecycleState,
+}
+
 /// Ask the host to create a durable automation at a client-chosen resource.
 ///
 /// Clients may dispatch this action only when the host advertises its `create`
@@ -2448,6 +2665,12 @@ pub enum StateAction {
     RootActiveSessionsChanged(RootActiveSessionsChangedAction),
     #[serde(rename = "root/configChanged")]
     RootConfigChanged(RootConfigChangedAction),
+    #[serde(rename = "root/modelSourceSet")]
+    RootModelSourceSet(Box<RootModelSourceSetAction>),
+    #[serde(rename = "root/modelSourceRemoved")]
+    RootModelSourceRemoved(RootModelSourceRemovedAction),
+    #[serde(rename = "root/modelSourceRegisterRequested")]
+    RootModelSourceRegisterRequested(RootModelSourceRegisterRequestedAction),
     #[serde(rename = "session/ready")]
     SessionReady(SessionReadyAction),
     #[serde(rename = "session/creationFailed")]
@@ -2504,6 +2727,8 @@ pub enum StateAction {
     ChatMovableChanged(ChatMovableChangedAction),
     #[serde(rename = "chat/changesetsChanged")]
     ChatChangesetsChanged(ChatChangesetsChangedAction),
+    #[serde(rename = "chat/repositoriesChanged")]
+    ChatRepositoriesChanged(ChatRepositoriesChangedAction),
     #[serde(rename = "chat/canvasesChanged")]
     ChatCanvasesChanged(ChatCanvasesChangedAction),
     #[serde(rename = "canvas/stateChanged")]
@@ -2522,6 +2747,8 @@ pub enum StateAction {
     SessionActivityChanged(SessionActivityChangedAction),
     #[serde(rename = "session/changesetsChanged")]
     SessionChangesetsChanged(SessionChangesetsChangedAction),
+    #[serde(rename = "session/repositoriesChanged")]
+    SessionRepositoriesChanged(SessionRepositoriesChangedAction),
     #[serde(rename = "session/serverToolsChanged")]
     SessionServerToolsChanged(SessionServerToolsChangedAction),
     #[serde(rename = "session/activeClientSet")]
@@ -2584,6 +2811,8 @@ pub enum StateAction {
     ChatTruncated(ChatTruncatedAction),
     #[serde(rename = "chat/turnsLoaded")]
     ChatTurnsLoaded(ChatTurnsLoadedAction),
+    #[serde(rename = "chat/turnsMaterialized")]
+    ChatTurnsMaterialized(ChatTurnsMaterializedAction),
     #[serde(rename = "session/configChanged")]
     SessionConfigChanged(SessionConfigChangedAction),
     #[serde(rename = "session/metaChanged")]
@@ -2640,6 +2869,12 @@ pub enum StateAction {
     TerminalCommandFinished(TerminalCommandFinishedAction),
     #[serde(rename = "resourceWatch/changed")]
     ResourceWatchChanged(ResourceWatchChangedAction),
+    #[serde(rename = "search/queryChanged")]
+    SearchQueryChanged(SearchQueryChangedAction),
+    #[serde(rename = "search/resultsChanged")]
+    SearchResultsChanged(SearchResultsChangedAction),
+    #[serde(rename = "search/lifecycleChanged")]
+    SearchLifecycleChanged(SearchLifecycleChangedAction),
     #[serde(rename = "automation/createRequested")]
     AutomationCreateRequested(Box<AutomationCreateRequestedAction>),
     #[serde(rename = "automation/updateRequested")]

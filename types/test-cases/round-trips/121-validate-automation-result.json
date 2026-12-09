@@ -1,0 +1,108 @@
+{
+  "name": "validate-automation-result",
+  "group": "A",
+  "description": "ValidateAutomationResult preserves normalized definition and problems with optional JSON Pointer path, plain or markdown StringOrMarkdown messages, and known or unknown non-exhaustive severities.",
+  "type": "ValidateAutomationResult",
+  "input": {
+    "definition": {
+      "title": "PR triage",
+      "message": {
+        "text": "Review incoming pull requests",
+        "origin": {
+          "kind": "automation"
+        }
+      },
+      "session": {
+        "provider": "copilot"
+      },
+      "enabled": true,
+      "triggers": [
+        {
+          "id": "pr-events",
+          "kind": "event",
+          "type": "github",
+          "title": "GitHub Events",
+          "events": [
+            {
+              "id": "pull_request.opened",
+              "title": "Pull request opened"
+            }
+          ],
+          "config": {
+            "labels": ["does-not-exist"]
+          }
+        }
+      ]
+    },
+    "problems": [
+      {
+        "path": "/triggers/0/config/labels",
+        "message": "Label \"does-not-exist\" was not found in this repository.",
+        "severity": "error"
+      },
+      {
+        "message": {
+          "markdown": "This repository receives about **400 events** a day and includes activity from bots."
+        },
+        "severity": "warning"
+      },
+      {
+        "path": "/title",
+        "message": "Consider a more descriptive title.",
+        "severity": "info"
+      }
+    ]
+  },
+  "acceptableOutputs": [
+    {
+      "definition": {
+        "title": "PR triage",
+        "message": {
+          "text": "Review incoming pull requests",
+          "origin": {
+            "kind": "automation"
+          }
+        },
+        "session": {
+          "provider": "copilot"
+        },
+        "enabled": true,
+        "triggers": [
+          {
+            "id": "pr-events",
+            "kind": "event",
+            "type": "github",
+            "title": "GitHub Events",
+            "events": [
+              {
+                "id": "pull_request.opened",
+                "title": "Pull request opened"
+              }
+            ],
+            "config": {
+              "labels": ["does-not-exist"]
+            }
+          }
+        ]
+      },
+      "problems": [
+        {
+          "path": "/triggers/0/config/labels",
+          "message": "Label \"does-not-exist\" was not found in this repository.",
+          "severity": "error"
+        },
+        {
+          "message": {
+            "markdown": "This repository receives about **400 events** a day and includes activity from bots."
+          },
+          "severity": "warning"
+        },
+        {
+          "path": "/title",
+          "message": "Consider a more descriptive title.",
+          "severity": "info"
+        }
+      ]
+    }
+  ]
+}

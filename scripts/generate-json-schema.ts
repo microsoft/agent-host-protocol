@@ -68,13 +68,18 @@ function hasPropertyTag(prop: PropertySignature, tagName: string): boolean {
 }
 
 function getNumericPropertyTag(prop: PropertySignature, tagName: string): number | undefined {
-  const tag = prop.getJsDocs()
+  const tags = prop.getJsDocs()
     .flatMap(doc => doc.getTags())
-    .find(candidate => candidate.getTagName() === tagName);
-  if (!tag) return undefined;
+    .filter(candidate => candidate.getTagName() === tagName);
+  if (tags.length === 0) return undefined;
+  if (tags.length > 1) {
+    throw new Error(
+      `${prop.getSourceFile().getFilePath()}: ${prop.getName()} has duplicate @${tagName} tags`,
+    );
+  }
 
-  const text = tag.getCommentText()?.trim();
-  const value = text === undefined ? Number.NaN : Number(text);
+  const text = tags[0].getCommentText()?.trim();
+  const value = !text ? Number.NaN : Number(text);
   if (!Number.isFinite(value)) {
     throw new Error(
       `${prop.getSourceFile().getFilePath()}: ${prop.getName()} has invalid @${tagName} value ${JSON.stringify(text)}`,
@@ -84,10 +89,16 @@ function getNumericPropertyTag(prop: PropertySignature, tagName: string): number
 }
 
 function getUniqueItemsByConstraints(prop: PropertySignature): JsonSchema[] | undefined {
-  const tag = prop.getJsDocs()
+  const tags = prop.getJsDocs()
     .flatMap(doc => doc.getTags())
-    .find(candidate => candidate.getTagName() === 'uniqueItemsBy');
-  if (!tag) return undefined;
+    .filter(candidate => candidate.getTagName() === 'uniqueItemsBy');
+  if (tags.length === 0) return undefined;
+  if (tags.length > 1) {
+    throw new Error(
+      `${prop.getSourceFile().getFilePath()}: ${prop.getName()} has duplicate @uniqueItemsBy tags`,
+    );
+  }
+  const tag = tags[0];
 
   const key = tag.getCommentText()?.trim();
   const itemType = prop.getType().getNonNullableType().getArrayElementType();
@@ -159,7 +170,9 @@ function findEnum(project: Project, name: string): EnumDeclaration | undefined {
 function enumToSchema(en: EnumDeclaration): JsonSchema {
   const values = en.getMembers().map(m => m.getValue());
   const defined = values.filter((v): v is string | number => v !== undefined);
-  const rawDesc = en.getJsDocs()[0]?.getDescription();
+  const rawDesc = en.getJsDocs()
+    .find(doc => !doc.getTags().some(tag => tag.getTagName() === 'module'))
+    ?.getDescription();
   const desc = rawDesc ? normalizeDescription(rawDesc) : '';
   const isNumeric = values.every(v => typeof v === 'number');
   const isBitset = isBitsetEnum(en);
@@ -182,14 +195,24 @@ function enumToSchema(en: EnumDeclaration): JsonSchema {
   return schema;
 }
 
-function getAllInterfaceProperties(iface: InterfaceDeclaration, project: Project): PropertySignature[] {
+function getAllInterfaceProperties(
+  iface: InterfaceDeclaration,
+  project: Project,
+  visited = new Set<string>(),
+): PropertySignature[] {
+  const name = iface.getName();
+  if (visited.has(name)) {
+    return [];
+  }
+  visited.add(name);
+
   const props: PropertySignature[] = [];
 
   for (const extension of iface.getExtends()) {
     const baseName = extension.getExpression().getText();
     const baseIface = findInterface(project, baseName);
     if (baseIface) {
-      props.push(...getAllInterfaceProperties(baseIface, project));
+      props.push(...getAllInterfaceProperties(baseIface, project, visited));
     }
   }
 
@@ -200,6 +223,35 @@ function getAllInterfaceProperties(iface: InterfaceDeclaration, project: Project
     byName.set(prop.getName(), prop);
   }
   return [...byName.values()];
+}
+
+function hasMatchingOuterParens(text: string): boolean {
+  if (!text.startsWith('(') || !text.endsWith(')')) return false;
+  let depth = 0;
+  let quote: "'" | '"' | null = null;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quote) {
+      if (ch === '\\') {
+        i++;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+    } else if (ch === '(') {
+      depth++;
+    } else if (ch === ')') {
+      depth--;
+      if (depth === 0 && i < text.length - 1) {
+        return false;
+      }
+      if (depth < 0) return false;
+    }
+  }
+  return depth === 0 && quote === null;
 }
 
 // ─── Type → JSON Schema Conversion ──────────────────────────────────────────
@@ -215,8 +267,8 @@ function typeTextToSchema(typeText: string, project: Project, _depth = 0): JsonS
     .replace(/import\([^)]+\)\./g, '')
     .trim();
 
-  // Strip outer parentheses: (A | B) → A | B
-  while (cleaned.startsWith('(') && cleaned.endsWith(')')) {
+  // Strip balanced outer parentheses only: (A | B) → A | B, without corrupting (A | B) | (C | D)
+  while (hasMatchingOuterParens(cleaned)) {
     cleaned = cleaned.slice(1, -1).trim();
   }
 
@@ -230,6 +282,7 @@ function typeTextToSchema(typeText: string, project: Project, _depth = 0): JsonS
   if (cleaned === 'string') return { type: 'string' };
   if (cleaned === 'number') return { type: 'number' };
   if (cleaned === 'boolean') return { type: 'boolean' };
+  if (cleaned === 'true' || cleaned === 'false') return { type: 'boolean', const: cleaned === 'true' };
   if (cleaned === 'null') return { type: 'null' };
   if (cleaned === 'unknown') return {};
   if (cleaned === 'object') return { type: 'object' };
@@ -430,6 +483,15 @@ function interfaceToSchema(iface: InterfaceDeclaration, project: Project): JsonS
         }
         propSchema[constraint] = value;
       }
+    }
+    if (
+      propSchema.minimum !== undefined &&
+      propSchema.maximum !== undefined &&
+      propSchema.minimum > propSchema.maximum
+    ) {
+      throw new Error(
+        `${prop.getSourceFile().getFilePath()}: ${name} has @minimum (${propSchema.minimum}) greater than @maximum (${propSchema.maximum})`,
+      );
     }
     const minLength = getNumericPropertyTag(prop, 'minLength');
     if (minLength !== undefined) {
@@ -702,7 +764,7 @@ function generateErrorsSchema(project: Project): JsonSchema {
       AhpErrorCode: {
         description: 'AHP application-specific error codes.',
         type: 'number',
-        enum: [-32001, -32002, -32003, -32004, -32005, -32007, -32008, -32009, -32010, -32011],
+        enum: [-32001, -32002, -32003, -32004, -32005, -32007, -32008, -32009, -32010, -32011, -32013, -32014],
       },
     },
   };
@@ -761,6 +823,12 @@ function collectRefTargets(node: JsonSchema | undefined, acc: Set<string>): void
 function buildDefForName(project: Project, name: string): JsonSchema | undefined {
   const iface = findInterface(project, name);
   if (iface) return interfaceToSchema(iface, project);
+
+  // An error code carried in state is an integer. Receivers keep codes they
+  // don't know, so it isn't limited to the current `AhpErrorCodes` values.
+  if (name === 'AhpErrorCode') {
+    return { type: 'integer', description: 'An AHP application error code, such as a value of `AhpErrorCodes`.' };
+  }
 
   const ta = findTypeAlias(project, name);
   if (ta) {

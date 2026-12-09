@@ -16,6 +16,7 @@ import type { StateAction } from '../../types/common/actions.js';
 import type { URI } from '../../types/common/state.js';
 import type { AhpClient, DispatchHandle } from '../client.js';
 import {
+  HostNotConnectedError,
   HostReconnectedError,
   HostShutDownError,
   type HostId,
@@ -60,9 +61,9 @@ export class HostClientHandle {
   }
 
   /**
-   * Validate this handle against the host's current generation and
-   * shutdown state. Throws {@link HostShutDownError} or
-   * {@link HostReconnectedError} on failure.
+   * Validate this handle against the host's current generation, connection,
+   * and shutdown state. Throws {@link HostShutDownError},
+   * {@link HostReconnectedError}, or {@link HostNotConnectedError} on failure.
    */
   checkAlive(): void {
     if (this.source.shutdownReason !== null) {
@@ -70,6 +71,9 @@ export class HostClientHandle {
     }
     if (this.source.generation !== this.generation) {
       throw new HostReconnectedError(this.hostId, this.generation, this.source.generation);
+    }
+    if (this.source.currentClient !== this.client) {
+      throw new HostNotConnectedError(this.hostId);
     }
   }
 

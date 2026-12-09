@@ -95,6 +95,23 @@ export const AhpErrorCodes = {
   Conflict: -32011,
   /** The host could not open the requested TCP connection. */
   TcpConnectionOpenFailed: -32012,
+  /**
+   * A request or turn needs a registered model source that can't serve it,
+   * for example because the source needs a credential or was removed. A turn
+   * carries it in its error part's `ErrorInfo.errorCode`.
+   *
+   * @see {@link /guide/model-sources#unavailable-sources | Model Sources guide}
+   */
+  ModelSourceUnavailable: -32013,
+  /**
+   * A changeset URI was expanded with a `Repository.id` that the owning
+   * session or chat doesn't list in its `repositories`, for example because
+   * the repository was removed. A changeset carries it in its
+   * `ChangesetState.error.errorCode`.
+   *
+   * @see {@link /guide/changesets#repository-scoped-changesets | Changesets guide}
+   */
+  RepositoryNotFound: -32014,
 } as const;
 
 /** Union type of all AHP application error codes. */

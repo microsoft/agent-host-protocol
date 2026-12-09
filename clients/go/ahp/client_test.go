@@ -763,3 +763,274 @@ func TestShutdownIsIdempotent(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestSubscriptionAndEventStreamCloseUnregisters(t *testing.T) {
+	clientSide, _ := newMemTransportPair()
+	ctx := context.Background()
+	client, err := Connect(ctx, clientSide, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer client.Shutdown(ctx)
+
+	const uri = "ahp-session:/leak-check"
+	sub1 := client.AttachSubscription(uri)
+	sub2 := client.AttachSubscription(uri)
+	stream1 := client.Events()
+	stream2 := client.Events()
+
+	sub1.Close()
+	sub1.Close() // idempotent
+	stream1.Close()
+	stream1.Close() // idempotent
+
+	client.subscriptionsMu.Lock()
+	gotSubs := len(client.subscriptions[uri])
+	gotListeners := len(client.eventListeners)
+	client.subscriptionsMu.Unlock()
+	if gotSubs != 1 {
+		t.Fatalf("subscriptions[%q] len = %d, want 1", uri, gotSubs)
+	}
+	if gotListeners != 1 {
+		t.Fatalf("eventListeners len = %d, want 1", gotListeners)
+	}
+
+	sub2.Close()
+	stream2.Close()
+
+	client.subscriptionsMu.Lock()
+	_, uriExists := client.subscriptions[uri]
+	gotListeners = len(client.eventListeners)
+	client.subscriptionsMu.Unlock()
+	if uriExists {
+		t.Fatalf("subscriptions[%q] still present after closing last subscription", uri)
+	}
+	if gotListeners != 0 {
+		t.Fatalf("eventListeners len = %d, want 0", gotListeners)
+	}
+}
+
+func TestAttachSubscriptionAndEventsAfterShutdownReturnClosed(t *testing.T) {
+	clientSide, _ := newMemTransportPair()
+	ctx := context.Background()
+	client, err := Connect(ctx, clientSide, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	if err := client.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	sub := client.AttachSubscription("ahp-session:/after-shutdown")
+	if _, ok := <-sub.Events(); ok {
+		t.Fatal("expected closed channel from AttachSubscription after Shutdown")
+	}
+
+	stream := client.Events()
+	if _, ok := <-stream.Events(); ok {
+		t.Fatal("expected closed channel from Events after Shutdown")
+	}
+
+	client.subscriptionsMu.Lock()
+	defer client.subscriptionsMu.Unlock()
+	if len(client.subscriptions) != 0 {
+		t.Fatalf("subscriptions len = %d, want 0 after Shutdown", len(client.subscriptions))
+	}
+	if len(client.eventListeners) != 0 {
+		t.Fatalf("eventListeners len = %d, want 0 after Shutdown", len(client.eventListeners))
+	}
+}
+
+func TestClientShutdownDeterministicallyReturnsErrShutdown(t *testing.T) {
+	clientSide, _ := newMemTransportPair()
+	ctx := context.Background()
+	client, err := Connect(ctx, clientSide, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+
+	const n = 16
+	errs := make(chan error, n)
+	for i := 0; i < n; i++ {
+		go func() {
+			errs <- client.Ping(ctx)
+		}()
+	}
+
+	// Wait until all requests are registered in pending before shutting down.
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		client.pendingMu.Lock()
+		pendingCount := len(client.pending)
+		client.pendingMu.Unlock()
+		if pendingCount == n {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("timed out waiting for %d pending requests (got %d)", n, pendingCount)
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	if err := client.Shutdown(ctx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	for i := 0; i < n; i++ {
+		select {
+		case err := <-errs:
+			if !errors.Is(err, ErrShutdown) {
+				t.Fatalf("in-flight request %d returned %v (%T), want ErrShutdown", i, err, err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("timed out waiting for in-flight request %d after Shutdown", i)
+		}
+	}
+}
+
+type blockingSendTransport struct {
+	closeCh   chan struct{}
+	closeOnce sync.Once
+	mu        sync.Mutex
+	sends     int
+}
+
+func newBlockingSendTransport() *blockingSendTransport {
+	return &blockingSendTransport{closeCh: make(chan struct{})}
+}
+
+func (t *blockingSendTransport) Send(ctx context.Context, _ TransportMessage) error {
+	t.mu.Lock()
+	t.sends++
+	t.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.closeCh:
+		return ErrClosed
+	}
+}
+
+func (t *blockingSendTransport) Recv(ctx context.Context) (TransportMessage, error) {
+	select {
+	case <-ctx.Done():
+		return TransportMessage{}, ctx.Err()
+	case <-t.closeCh:
+		return TransportMessage{}, ErrClosed
+	}
+}
+
+func (t *blockingSendTransport) Close(_ context.Context) error {
+	t.closeOnce.Do(func() { close(t.closeCh) })
+	return nil
+}
+
+func (t *blockingSendTransport) sendCount() int {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.sends
+}
+
+func TestRequestDefaultTimeoutBoundsStalledSend(t *testing.T) {
+	tr := newBlockingSendTransport()
+	cfg := DefaultConfig()
+	cfg.DefaultRequestTimeout = 50 * time.Millisecond
+	client, err := Connect(context.Background(), tr, cfg)
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer client.Shutdown(context.Background())
+
+	err = client.Request(context.Background(), "ping", nil, nil)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Request err = %v, want context.DeadlineExceeded", err)
+	}
+
+	client.pendingMu.Lock()
+	pendingCount := len(client.pending)
+	client.pendingMu.Unlock()
+	if pendingCount != 0 {
+		t.Fatalf("pending len = %d after send timeout, want 0", pendingCount)
+	}
+}
+
+func TestPreCancelledContextDoesNotTransmitFrames(t *testing.T) {
+	tr := newBlockingSendTransport()
+	client, err := Connect(context.Background(), tr, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+	defer client.Shutdown(context.Background())
+
+	cancelledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	if err := client.Request(cancelledCtx, "ping", nil, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Request err = %v, want context.Canceled", err)
+	}
+	if err := client.Notify(cancelledCtx, "unsubscribe", nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Notify err = %v, want context.Canceled", err)
+	}
+
+	if got := tr.sendCount(); got != 0 {
+		t.Fatalf("transport.Send called %d times for pre-cancelled contexts, want 0", got)
+	}
+}
+
+func TestResourceHandlerContextCancelsOnShutdown(t *testing.T) {
+	clientSide, serverSide := newMemTransportPair()
+	client, err := Connect(context.Background(), clientSide, DefaultConfig())
+	if err != nil {
+		t.Fatalf("Connect: %v", err)
+	}
+
+	started := make(chan struct{})
+	cancelled := make(chan error, 1)
+	client.SetResourceRequestHandlers(ResourceRequestHandlers{
+		OnResourceRead: func(ctx context.Context, _ ahptypes.ResourceReadParams) (*ahptypes.ResourceReadResult, error) {
+			close(started)
+			<-ctx.Done()
+			cancelled <- ctx.Err()
+			return nil, ctx.Err()
+		},
+	})
+
+	reqParams, err := json.Marshal(ahptypes.ResourceReadParams{
+		Channel: ahptypes.RootResourceURI,
+		Uri:     "ahp-resource:/slow.txt",
+	})
+	if err != nil {
+		t.Fatalf("marshal params: %v", err)
+	}
+	frame, err := EncodeMessage(ahptypes.JsonRpcMessage{Request: &ahptypes.JsonRpcRequest{
+		JsonRpc: ahptypes.JsonRpcV2,
+		ID:      99,
+		Method:  "resourceRead",
+		Params:  reqParams,
+	}})
+	if err != nil {
+		t.Fatalf("EncodeMessage: %v", err)
+	}
+	if err := serverSide.Send(context.Background(), frame); err != nil {
+		t.Fatalf("server send: %v", err)
+	}
+
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for resource handler to start")
+	}
+
+	if err := client.Shutdown(context.Background()); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
+
+	select {
+	case err := <-cancelled:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("handler ctx err = %v, want context.Canceled", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("resource handler context was not cancelled on Client.Shutdown")
+	}
+}

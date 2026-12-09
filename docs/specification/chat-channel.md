@@ -35,6 +35,58 @@ matching compact `SessionChatSummary.status` projection synchronized through
 `session/isReadChanged` independently changes the owning session's read state;
 neither action implies the other.
 
+### Deferred turns
+
+A client that declares `capabilities.deferredTurns` in `initialize` can receive
+completed turns without their responses. Such an entry in `ChatState.turns` is a
+[`DeferredTurn`](/reference/chat#deferredturn): it keeps the turn's `id`,
+initiating `message`, `state`, `usage`, and timing, sets `isDeferred: true`, and
+omits `responseParts`. Every other entry is a
+[`MaterializedTurn`](/reference/chat#materializedturn) with its full response,
+and the two may be interleaved. Because a
+deferred turn stays in its position in `turns`, clients can show the full
+prompt list and outcomes without downloading every response, and actions that
+refer to turns by ID keep working.
+
+Hosts MUST NOT send a deferred turn to a client that did not declare the
+capability, whether in a snapshot, an action such as `chat/turnsLoaded`, or a
+command result. Those clients receive full turns, so the feature is
+wire-compatible with existing clients.
+
+To read deferred turns, the client sends
+[`fetchDeferredTurns`](/reference/chat#fetchdeferredturns) with the first
+`turnId` and an optional inclusive `endTurnId`. Before responding, the host
+dispatches [`chat/turnsMaterialized`](/reference/chat#chatturnsmaterializedaction),
+which replaces each deferred turn in the range with its full turn in place:
+
+```jsonc
+// Client → Server: open turn t45 and read through t49
+{ "jsonrpc": "2.0", "id": 9, "method": "fetchDeferredTurns",
+  "params": { "channel": "ahp-chat:/<uuid>", "turnId": "t45", "endTurnId": "t49" } }
+
+// Server → Client: replace the deferred entries in place
+{ "jsonrpc": "2.0", "method": "action", "params": { "channel": "ahp-chat:/<uuid>",
+  "serverSeq": 120, "action": { "type": "chat/turnsMaterialized", "turns": [ /* full t45…t49 */ ] } } }
+
+// Server → Client
+{ "jsonrpc": "2.0", "id": 9, "result": {} }
+```
+
+Hosts MUST likewise materialize a deferred turn before applying an operation
+that needs its response, such as `chat/turnResume`.
+
+Hosts SHOULD send a client that declared `deferredTurns` every retained turn,
+deferring the ones it doesn't need yet, and SHOULD NOT give it a tail window
+with `turnsNextCursor`. That client SHOULD omit `view.turns`.
+
+#### Legacy tail-window paging
+
+::: warning Deprecated
+Tail-window paging (`view.turns`, `ChatState.turnsNextCursor`, `fetchTurns`, and
+`chat/turnsLoaded`) is legacy. It remains supported for 1.x clients that do not
+declare `deferredTurns`, but new clients SHOULD use deferred turns instead.
+:::
+
 When a client subscribes with `view.turns`, the server MAY expose only a tail of
 the most recent completed turns in the initial snapshot. The requested number is
 advisory: the server MAY return more or fewer turns than requested. If
@@ -45,7 +97,7 @@ client passes this opaque cursor to
 dispatch `chat/turnsLoaded`, which prepends older turns into the same reduced
 chat state and updates or clears `turnsNextCursor`.
 
-Hosts MUST also eagerly load older turns into state before applying any
+Hosts MUST eagerly load older turns into state before applying any
 operation that references a turn outside the currently loaded window (for
 example, a fork, side-chat source, chat attachment, or truncation targeting an
 older turn).
@@ -86,6 +138,15 @@ itself changes, the server dispatches
 [`chat/changesetsChanged`](/reference/chat#chatchangesetschangedaction), which
 fully replaces the catalogue or clears it when `changesets` is absent.
 
+[`ChatState.repositories`](/reference/chat#chatstate) lists the owning session's
+[`repositories`](/reference/session#sessionstate) that the chat's effective
+working directories contain, with the same ids. A client that declared
+`repositoryChangesets` expands the chat's repository-scoped templates with
+these ids; see
+[Repository-scoped changesets](/guide/changesets#repository-scoped-changesets).
+The server replaces the list with
+[`chat/repositoriesChanged`](/reference/chat#chatrepositorieschangedaction).
+
 ### Per-chat configuration
 
 [`ChatState.config`](/reference/chat#chatstate) holds the chat's own values for
@@ -100,7 +161,7 @@ from `values` takes that property's `default`.
 
 The effective schema is `config.schema` when present, otherwise the session's
 schema. Hosts set `config.schema`, the chat's own schema for its `chatMutable`
-properties, only for a chat whose `provider` differs from the session's.
+properties, only for a chat whose agent provider differs from the session's.
 
 Clients change a chat's `chatMutable` properties by dispatching [`chat/configChanged`](/reference/chat#chatconfigchangedaction),
 which merges into `values` or replaces them when `replace` is `true`. Hosts
@@ -108,17 +169,19 @@ reject keys that are not `chatMutable` in the effective schema.
 
 ### Chat providers
 
-Every chat is backed by one agent. `SessionState.provider` is the session's
-agent, and [`ChatSummary.provider`](/reference/chat#chatsummary) names a chat's
-agent when it differs; absence means the session's agent. A chat's agent never
-changes, but `provider` is relative to its session, so `chat/moved` may set or
-clear it.
+Every chat is backed by one agent provider. `SessionState.provider` is the
+session's agent provider, and [`ChatSummary.provider`](/reference/chat#chatsummary)
+names a chat's agent provider when it differs; absence means the session's
+agent provider. A chat's agent provider never changes, but `provider` is
+relative to its session, so `chat/moved` may set or clear it. This is distinct
+from a message's custom [`agent`](/reference/chat#message) selection, which
+picks a custom agent within the chat's agent provider.
 
 Hosts that advertise
 [`multipleChatProviders`](/reference/common#initializeresult) accept a
-`provider` on `createChat`, letting one session mix agents. Forks and side
-chats continue the source chat's history, so they always use the source chat's
-agent.
+`provider` on `createChat`, letting one session mix agent providers. Forks and
+side chats continue the source chat's history, so they always use the source
+chat's agent provider.
 
 ## Relationship to the session channel
 
@@ -141,7 +204,7 @@ agent.
 [`createChat`](/reference/chat#createchat) is a JSON-RPC request. Callers identify the owning session via the request's `channel` parameter (`ahp-session:/<sid>`) and MAY supply:
 
 - a `title` containing the client-selected initial display title for the target chat,
-- a `provider` selecting the chat's agent (see [Chat providers](#chat-providers)),
+- a `provider` selecting the chat's agent provider (see [Chat providers](#chat-providers)),
 - an `initialMessage` to start the first turn immediately — carrying its own [`model`](/reference/chat#message) / [`agent`](/reference/chat#message) selection — and
 - a `source` of type [`ChatSource`](/reference/chat#chatsource), either
   `{ kind: "fork", chat, turnId }` or `{ kind: "sideChat", chat, turnId }`,
@@ -263,10 +326,10 @@ durable session catalogs. The protocol does not require provider equality,
 prohibit active turns universally, or otherwise expose host-specific storage
 and runtime constraints.
 
-A moved chat keeps its agent. After the move the host reports `provider` on the
-chat whenever it differs from the destination session's provider, including
-when the chat had none because it matched its old session. Hosts MAY refuse, as
-an unsupported destination, a move they cannot support.
+A moved chat keeps its agent provider. After the move the host reports
+`provider` on the chat whenever it differs from the destination session's agent
+provider, including when the chat had none because it matched its old session.
+Hosts MAY refuse, as an unsupported destination, a move they cannot support.
 
 A moved chat's `config.values` move with it unchanged. If a move changes whether
 the chat needs its own `config.schema`, the host sets or clears it, or refuses
@@ -386,7 +449,8 @@ This section lists wire methods that are interpreted in the context of a chat UR
 
 | Method | Kind | Purpose |
 |---|---|---|
-| `fetchTurns` | request | Ask the host to load older historical turns into this chat state. |
+| `fetchTurns` | request | Legacy: ask the host to load older historical turns into this chat state. Prefer `fetchDeferredTurns`. |
+| `fetchDeferredTurns` | request | Ask the host to replace a range of [deferred turns](#deferred-turns) with their full responses. |
 | `completions` | request | Chat-scoped inline completions (e.g. user-message mentions). |
 
 `createChat` is dispatched against the owning session URI (`params.channel = "ahp-session:/<sid>"`).

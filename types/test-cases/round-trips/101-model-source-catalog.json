@@ -1,0 +1,152 @@
+{
+  "name": "model-source-catalog",
+  "group": "A",
+  "description": "Root state lists the model sources an agent labels and groups its models by, each naming its agent provider, including a source with no models. Two sources serving the same upstream model get distinct model IDs. Another agent has no model sources.",
+  "type": "InitializeResult",
+  "input": {
+    "protocolVersion": "1.1.0",
+    "serverSeq": 1,
+    "snapshots": [
+      {
+        "resource": "ahp-root://",
+        "fromSeq": 1,
+        "state": {
+          "agents": [
+            {
+              "provider": "example",
+              "displayName": "Example",
+              "description": "Groups models by source",
+              "models": [
+                {
+                  "id": "shared-model-a",
+                  "provider": "example",
+                  "name": "Shared model",
+                  "vendor": "Example vendor",
+                  "modelSourceId": "source-a"
+                },
+                {
+                  "id": "shared-model-b",
+                  "provider": "example",
+                  "name": "Shared model",
+                  "modelSourceId": "source-b"
+                }
+              ]
+            },
+            {
+              "provider": "plain",
+              "displayName": "Plain",
+              "description": "No model sources",
+              "models": [
+                {
+                  "id": "shared-model",
+                  "provider": "plain",
+                  "name": "Shared model"
+                }
+              ]
+            }
+          ],
+          "modelSources": [
+            {
+              "id": "source-a",
+              "provider": "example",
+              "displayName": "Service A",
+              "state": {
+                "kind": "ready"
+              }
+            },
+            {
+              "id": "source-b",
+              "provider": "example",
+              "displayName": "Service B",
+              "state": {
+                "kind": "ready"
+              }
+            },
+            {
+              "id": "source-c",
+              "provider": "example",
+              "displayName": "Service C",
+              "state": {
+                "kind": "ready"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "acceptableOutputs": [
+    {
+      "protocolVersion": "1.1.0",
+      "serverSeq": 1,
+      "snapshots": [
+        {
+          "resource": "ahp-root://",
+          "fromSeq": 1,
+          "state": {
+            "agents": [
+              {
+                "provider": "example",
+                "displayName": "Example",
+                "description": "Groups models by source",
+                "models": [
+                  {
+                    "id": "shared-model-a",
+                    "provider": "example",
+                    "name": "Shared model",
+                    "vendor": "Example vendor",
+                    "modelSourceId": "source-a"
+                  },
+                  {
+                    "id": "shared-model-b",
+                    "provider": "example",
+                    "name": "Shared model",
+                    "modelSourceId": "source-b"
+                  }
+                ]
+              },
+              {
+                "provider": "plain",
+                "displayName": "Plain",
+                "description": "No model sources",
+                "models": [
+                  {
+                    "id": "shared-model",
+                    "provider": "plain",
+                    "name": "Shared model"
+                  }
+                ]
+              }
+            ],
+            "modelSources": [
+              {
+                "id": "source-a",
+                "provider": "example",
+                "displayName": "Service A",
+                "state": {
+                  "kind": "ready"
+                }
+              },
+              {
+                "id": "source-b",
+                "provider": "example",
+                "displayName": "Service B",
+                "state": {
+                  "kind": "ready"
+                }
+              },
+              {
+                "id": "source-c",
+                "provider": "example",
+                "displayName": "Service C",
+                "state": {
+                  "kind": "ready"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

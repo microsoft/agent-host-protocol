@@ -14,6 +14,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  AhpClient,
   InMemoryTransport,
   type AhpTransport,
   type JsonRpcMessage,
@@ -53,13 +54,34 @@ import {
   type HostSubscriptionEvent,
   type HostTransportFactory,
 } from '../src/client/hosts/index.js';
+import { HostClientHandle, type HostClientHandleSource } from '../src/client/hosts/host-client-handle.js';
 
 import { PROTOCOL_VERSION } from '../src/types/version/registry.js';
 import { SessionLifecycle, SessionStatus } from '../src/types/channels-session/state.js';
+import type { AnnotationsState } from '../src/types/channels-annotations/state.js';
+import { MessageKind, type ChatState } from '../src/types/channels-chat/state.js';
+import { ResourceChangeType, type ResourceWatchState } from '../src/types/channels-resource-watch/state.js';
 import type { CanvasState } from '../src/types/channels-canvas/state.js';
+import { SearchCompletionReason, SearchLifecycleStatus, SearchTargetKind, type SearchState } from '../src/types/channels-search/state.js';
 import { ActionType, type ActionEnvelope } from '../src/types/common/actions.js';
 
 const ROOT = 'ahp-root://' as const;
+
+test('HostClientHandle rejects a disconnected client before generation changes', async () => {
+  const [transport] = InMemoryTransport.pair();
+  const client = new AhpClient(transport);
+  const source: HostClientHandleSource = {
+    hostId: 'h1', generation: 1, currentClient: client, shutdownReason: null,
+  };
+  const handle = new HostClientHandle(source, 1, client);
+  source.currentClient = null;
+  assert.throws(() => handle.checkAlive(), HostNotConnectedError);
+  source.generation = 2;
+  assert.throws(() => handle.checkAlive(), HostReconnectedError);
+  source.shutdownReason = 'removed';
+  assert.throws(() => handle.checkAlive(), HostShutDownError);
+  await client.shutdown();
+});
 
 // ─── Fake host harness ───────────────────────────────────────────────────────
 
@@ -231,6 +253,97 @@ test('disabled policy exhausts immediately', () => {
 
 test('unbounded policy never exhausts', () => {
   assert.equal(attemptsExhausted(exponentialPolicy(), 1_000_000), false);
+});
+
+test('exponential backoff preserves growth when maxMs is Infinity and saturates to a finite timer ceiling', () => {
+  const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+  const uncapped = {
+    kind: 'exponential' as const,
+    initialMs: 250,
+    maxMs: Number.POSITIVE_INFINITY,
+    multiplier: 2,
+  };
+  assert.equal(backoffDelayForAttempt(uncapped, 1), 250);
+  assert.equal(backoffDelayForAttempt(uncapped, 2), 500);
+  assert.equal(backoffDelayForAttempt(uncapped, 5), 4000);
+
+  const saturated = backoffDelayForAttempt(uncapped, 1025);
+  assert.equal(Number.isFinite(saturated), true);
+  assert.equal(saturated, MAX_TIMEOUT_MS);
+  assert.equal(backoffDelayForAttempt(uncapped, Number.POSITIVE_INFINITY), MAX_TIMEOUT_MS);
+
+  const jittered = delayWithJitter(
+    { backoff: uncapped, jitter: 0.5, maxAttempts: null, resetOnSuccess: true },
+    1025,
+    1,
+  );
+  assert.equal(Number.isFinite(jittered), true);
+  assert.equal(jittered, MAX_TIMEOUT_MS);
+});
+
+test('exponential backoff with initialMs = 0 stays 0 on large attempts instead of NaN', () => {
+  const backoff = {
+    kind: 'exponential' as const,
+    initialMs: 0,
+    maxMs: 30_000,
+    multiplier: 2,
+  };
+  assert.equal(backoffDelayForAttempt(backoff, 1), 0);
+  assert.equal(backoffDelayForAttempt(backoff, 1025), 0);
+  assert.equal(backoffDelayForAttempt(backoff, Number.POSITIVE_INFINITY), 0);
+  assert.equal(backoffDelayForAttempt({ ...backoff, maxMs: Number.POSITIVE_INFINITY }, 1025), 0);
+});
+
+test('backoffDelayForAttempt guards NaN, negative, and non-finite inputs', () => {
+  const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+  assert.equal(backoffDelayForAttempt({ kind: 'constant', delayMs: Number.NaN }, 1), 0);
+  assert.equal(backoffDelayForAttempt({ kind: 'constant', delayMs: -50 }, 1), 0);
+  assert.equal(
+    backoffDelayForAttempt({ kind: 'constant', delayMs: Number.POSITIVE_INFINITY }, 1),
+    MAX_TIMEOUT_MS,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: -10, multiplier: 2 },
+      1,
+    ),
+    0,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: Number.NaN, multiplier: 2 },
+      5,
+    ),
+    250,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: 1_000, multiplier: 1 },
+      Number.POSITIVE_INFINITY,
+    ),
+    250,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: 1_000, multiplier: Number.NaN },
+      5,
+    ),
+    250,
+  );
+  assert.equal(
+    backoffDelayForAttempt(
+      { kind: 'exponential', initialMs: 250, maxMs: 1_000, multiplier: 2 },
+      Number.NaN,
+    ),
+    250,
+  );
+});
+
+test('delayWithJitter guards NaN jitter and sample values', () => {
+  const basePolicy = exponentialPolicy();
+  assert.equal(delayWithJitter({ ...basePolicy, jitter: Number.NaN }, 1, 0), 250);
+  assert.equal(delayWithJitter(basePolicy, 1, Number.NaN), 250);
+  assert.equal(delayWithJitter({ ...basePolicy, jitter: Number.POSITIVE_INFINITY }, 1, 1), 500);
 });
 
 // ─── InMemoryClientIdStore ──────────────────────────────────────────────────
@@ -410,6 +523,39 @@ test('MultiHostStateMirror isolates canvas updates and clears canvas state on re
   });
 });
 
+test('MultiHostStateMirror isolates search updates and clears search state on reset', () => {
+  const mirror = new MultiHostStateMirror();
+  const resource = 'ahp-search:/s1';
+  const initial: SearchState = {
+    query: { text: 'parseConfig', targets: [{ kind: SearchTargetKind.Sessions }] },
+    results: [],
+    lifecycle: { status: SearchLifecycleStatus.Pending },
+  };
+  mirror.applySnapshot('host-a', { resource, state: initial, fromSeq: 1 });
+  mirror.applySnapshot('host-b', { resource, state: initial, fromSeq: 1 });
+  mirror.applyEnvelope('host-a', {
+    channel: resource,
+    serverSeq: 2,
+    origin: undefined,
+    action: {
+      type: ActionType.SearchLifecycleChanged,
+      lifecycle: { status: SearchLifecycleStatus.Completed, reason: SearchCompletionReason.LimitReached },
+    },
+  });
+  const updated = mirror.getSearch('host-a', resource)?.lifecycle;
+  mirror.resetHost('host-a');
+  const afterHostReset = {
+    removed: mirror.getSearch('host-a', resource),
+    retained: mirror.getSearch('host-b', resource),
+  };
+  mirror.reset();
+  assert.deepEqual({ updated, afterHostReset, remaining: mirror.searches.size }, {
+    updated: { status: SearchLifecycleStatus.Completed, reason: SearchCompletionReason.LimitReached },
+    afterHostReset: { removed: undefined, retained: initial },
+    remaining: 0,
+  });
+});
+
 test('MultiHostStateMirror.resetHost drops every keyed state for that host', () => {
   const mirror = new MultiHostStateMirror();
   mirror.applySnapshot('host-a', { resource: ROOT, state: { agents: [] }, fromSeq: 0 });
@@ -423,6 +569,84 @@ test('MultiHostStateMirror.resetHost drops every keyed state for that host', () 
   assert.equal(mirror.getRoot('host-a'), undefined);
   assert.equal(mirror.getSession('host-a', 'ahp-session:/s1'), undefined);
   assert.ok(mirror.getRoot('host-b') !== undefined);
+});
+
+test('MultiHostStateMirror isolates chat, annotations, and resource-watch state per host and clears on reset', () => {
+  const mirror = new MultiHostStateMirror();
+
+  const chatUri = 'ahp-chat:/shared';
+  const initialChat: ChatState = {
+    resource: chatUri,
+    title: 'Shared URI',
+    status: SessionStatus.Idle,
+    modifiedAt: '2026-08-01T00:00:00Z',
+    turns: [],
+  };
+  mirror.applySnapshot('host-a', { resource: chatUri, state: initialChat, fromSeq: 1 });
+  mirror.applySnapshot('host-b', { resource: chatUri, state: initialChat, fromSeq: 1 });
+  mirror.applyEnvelope('host-a', {
+    channel: chatUri,
+    serverSeq: 2,
+    origin: undefined,
+    action: {
+      type: ActionType.ChatTurnStarted,
+      turnId: 'turn-a',
+      startedAt: '2026-08-01T00:01:00Z',
+      message: { text: 'from host-a', origin: { kind: MessageKind.User } },
+    },
+  });
+  assert.equal(mirror.getChat('host-a', chatUri)?.activeTurn?.id, 'turn-a');
+  assert.equal(mirror.getChat('host-b', chatUri)?.activeTurn, undefined);
+
+  const annotationsUri = 'ahp-annotations:/s1';
+  const initialAnnotations: AnnotationsState = { annotations: [] };
+  mirror.applySnapshot('host-a', { resource: annotationsUri, state: initialAnnotations, fromSeq: 1 });
+  mirror.applySnapshot('host-b', { resource: annotationsUri, state: initialAnnotations, fromSeq: 1 });
+  mirror.applyEnvelope('host-a', {
+    channel: annotationsUri,
+    serverSeq: 2,
+    origin: undefined,
+    action: {
+      type: ActionType.AnnotationsSet,
+      annotation: {
+        id: 'ann-a',
+        origin: { session: 'ahp-session:/s1', chat: chatUri },
+        resource: 'file:///repo/a.ts',
+        resolved: false,
+        entries: [{ id: 'e1', text: 'Host A note' }],
+      },
+    },
+  });
+  assert.equal(mirror.getAnnotations('host-a', annotationsUri)?.annotations.length, 1);
+  assert.equal(mirror.getAnnotations('host-b', annotationsUri)?.annotations.length, 0);
+
+  const watchUri = 'ahp-resource-watch:/w1';
+  const initialWatch: ResourceWatchState = { root: 'file:///repo', recursive: false };
+  mirror.applySnapshot('host-a', { resource: watchUri, state: initialWatch, fromSeq: 1 });
+  mirror.applySnapshot('host-b', { resource: watchUri, state: initialWatch, fromSeq: 1 });
+  mirror.applyEnvelope('host-a', {
+    channel: watchUri,
+    serverSeq: 2,
+    origin: undefined,
+    action: {
+      type: ActionType.ResourceWatchChanged,
+      changes: [{ type: ResourceChangeType.Added, uri: 'file:///repo/a.ts' }],
+    },
+  });
+  assert.deepEqual(mirror.getResourceWatch('host-a', watchUri), initialWatch);
+
+  mirror.resetHost('host-a');
+  assert.equal(mirror.getChat('host-a', chatUri), undefined);
+  assert.equal(mirror.getAnnotations('host-a', annotationsUri), undefined);
+  assert.equal(mirror.getResourceWatch('host-a', watchUri), undefined);
+  assert.ok(mirror.getChat('host-b', chatUri) !== undefined);
+  assert.ok(mirror.getAnnotations('host-b', annotationsUri) !== undefined);
+  assert.ok(mirror.getResourceWatch('host-b', watchUri) !== undefined);
+
+  mirror.reset();
+  assert.equal(mirror.chats.size, 0);
+  assert.equal(mirror.annotations.size, 0);
+  assert.equal(mirror.resourceWatches.size, 0);
 });
 
 // ─── MultiHostClient — single-host shape ────────────────────────────────────

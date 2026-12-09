@@ -17,15 +17,21 @@ import type {
 import type { ActionEnvelope, StateAction } from './actions.js';
 import type { AutomationRunCancelRequestedAction } from '../channels-automation-run/actions.js';
 import type { AutomationCreateRequestedAction } from '../channels-automation/actions.js';
+import type { ValidateAutomationParams } from '../channels-automation/commands.js';
 import type {
+  AutomationDefinition,
   AutomationSchedule,
   AutomationScheduleTrigger,
   AutomationSessionTemplate,
   AutomationEntry,
   AutomationState,
+  AutomationChatTarget,
+  AutomationNewSessionTarget,
+  AutomationPreviousSessionTarget,
 } from '../channels-automation/state.js';
 import type { TelemetryCapabilities } from '../channels-otlp/state.js';
 import type { TcpConnectionsCapability } from '../channels-tcp/state.js';
+import type { SearchCapability } from '../channels-search/state.js';
 
 // ─── BaseParams ──────────────────────────────────────────────────────────────
 
@@ -229,7 +235,49 @@ export interface ClientCapabilities {
    * App-bearing tool calls as ordinary MCP tool calls.
    */
   mcpApps?: Record<string, never>;
+  /**
+   * Client understands {@link DeferredTurn} entries in
+   * {@link ChatState.turns | `ChatState.turns`} and can request their responses with
+   * {@link FetchDeferredTurnsParams | `fetchDeferredTurns`}.
+   *
+   * Hosts MAY then defer any completed turn they send this client. Hosts
+   * MUST NOT send deferred turns to clients that omit this capability.
+   *
+   * @stability 1.0
+   */
+  deferredTurns?: DeferredTurnsCapability;
+  /**
+   * Client understands repository-scoped changesets. It reads
+   * {@link SessionState.repositories} and {@link ChatState.repositories}, and
+   * expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+   *
+   * Hosts MUST NOT advertise templates with this variable to clients that
+   * omit this capability. Those clients keep receiving static `branch` and
+   * `uncommitted` changesets. A client that declares it, connected to a host
+   * that doesn't list `repositories`, uses the static changesets too.
+   *
+   * @stability 1.0
+   * @see {@link /guide/changesets#repository-scoped-changesets | Changesets guide}
+   */
+  repositoryChangesets?: RepositoryChangesetsCapability;
 }
+
+/**
+ * Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
+ *
+ * @category Commands
+ * @stability 1.0
+ */
+export interface DeferredTurnsCapability {}
+
+/**
+ * Presence-only client capability for
+ * {@link ClientCapabilities.repositoryChangesets}.
+ *
+ * @category Commands
+ * @stability 1.0
+ */
+export interface RepositoryChangesetsCapability {}
 
 /**
  * Native filesystem path grammar used by a host environment.
@@ -354,8 +402,16 @@ export interface InitializeResult {
    */
   tcpConnections?: TcpConnectionsCapability;
   /**
-   * Present when chats in one session may be backed by different agents
-   * (see {@link CreateChatParams.provider} and {@link ChatState.provider}).
+   * Present when the host supports `createSearch`, which searches files,
+   * sessions, and chats and streams the results on an `ahp-search:` channel.
+   * @stability 1.0
+   * @see {@link /specification/search-channel | Search Channel}
+   */
+  search?: SearchCapability;
+  /**
+   * Present when chats in one session may be backed by different agent
+   * providers (see {@link CreateChatParams.provider} and
+   * {@link ChatState.provider}).
    * Clients MUST NOT send `CreateChatParams.provider` without it.
    * @stability 1.0
    * @see {@link /specification/chat-channel#chat-providers | Chat Channel: Chat providers}
@@ -389,6 +445,8 @@ export interface AutomationCapabilities {
   create?: AutomationCreateCapability;
   /** Present when definitions may contain {@link AutomationScheduleTrigger | schedule triggers}. */
   schedules?: AutomationScheduleCapabilities;
+  /** Present when definitions may contain {@link AutomationOneTimeTrigger | one-time triggers}. */
+  oneTime?: AutomationOneTimeCapability;
   /**
    * Present when clients may request cancellation of `pending` or `running`
    * automation runs.
@@ -405,7 +463,58 @@ export interface AutomationCapabilities {
    * client plugins for the host to capture.
    */
   customizations?: AutomationCustomizationsCapability;
+  /**
+   * Present when definitions may set {@link AutomationDefinition.target}.
+   * Absence means each run creates a session.
+   */
+  targets?: AutomationTargetsCapabilities;
+  /**
+   * Present when the host supports {@link ValidateAutomationParams | `validateAutomation`}
+   * for side-effect-free validation and normalization of prospective automation definitions.
+   */
+  validate?: AutomationValidateCapability;
 }
+
+/**
+ * Run targets supported for {@link AutomationDefinition.target}.
+ * {@link AutomationNewSessionTarget} is always supported.
+ *
+ * @category Commands
+ */
+export interface AutomationTargetsCapabilities {
+  /**
+   * Present when {@link AutomationDefinition.target} may be an
+   * {@link AutomationPreviousSessionTarget}. Clients SHOULD NOT author that
+   * target when this is absent.
+   */
+  previousSession?: AutomationPreviousSessionTargetCapability;
+  /**
+   * Present when {@link AutomationDefinition.target} may be an
+   * {@link AutomationChatTarget}. Clients SHOULD NOT author that target when
+   * this is absent.
+   */
+  chat?: AutomationChatTargetCapability;
+}
+
+/**
+ * Presence capability for {@link AutomationPreviousSessionTarget}.
+ *
+ * The empty object means "supported"; fields are reserved for future
+ * options.
+ *
+ * @category Commands
+ */
+export interface AutomationPreviousSessionTargetCapability {}
+
+/**
+ * Presence capability for {@link AutomationChatTarget}.
+ *
+ * The empty object means "supported"; fields are reserved for future
+ * options.
+ *
+ * @category Commands
+ */
+export interface AutomationChatTargetCapability {}
 
 /**
  * Presence capability for
@@ -419,6 +528,13 @@ export interface AutomationCapabilities {
 export interface AutomationCustomizationsCapability {}
 
 /**
+ * Presence capability for {@link AutomationOneTimeTrigger | one-time triggers}.
+ *
+ * @category Commands
+ */
+export interface AutomationOneTimeCapability {}
+
+/**
  * Presence capability for {@link AutomationCreateRequestedAction |
  * `automation/createRequested`}.
  *
@@ -428,6 +544,16 @@ export interface AutomationCustomizationsCapability {}
  * @category Commands
  */
 export interface AutomationCreateCapability {}
+
+/**
+ * Presence capability for {@link ValidateAutomationParams | `validateAutomation`}.
+ *
+ * The empty object means "supported"; fields are reserved for future
+ * validation options.
+ *
+ * @category Commands
+ */
+export interface AutomationValidateCapability {}
 
 /**
  * Host restrictions on portable {@link AutomationSchedule} triggers.
@@ -690,6 +816,13 @@ export interface SubscribeView {
    * returned {@link ChatState} carries `turnsNextCursor`; clients pass that
    * cursor to `fetchTurns` to ask the host to page more turns into the chat
    * state.
+   *
+   * Clients that declare
+   * {@link ClientCapabilities.deferredTurns | `deferredTurns`} SHOULD omit this
+   * field and read history through deferred turns instead.
+   *
+   * @deprecated Declare `deferredTurns` and use `fetchDeferredTurns`.
+   * @stability 3
    */
   turns?: number;
 }
@@ -1065,8 +1198,20 @@ export interface ResourceListParams extends BaseParams {
 export interface DirectoryEntry {
   /** Base name of the entry */
   name: string;
-  /** Whether the entry is a file or directory */
+  /**
+   * Whether the entry is a file or directory.
+   *
+   * For a symbolic link (`isSymlink: true`), this reports the resolved target
+   * kind when known and permitted by the receiver's access policy, or `'file'`
+   * as a non-expandable fallback when the target was not inspected or could
+   * not be resolved or accessed.
+   */
   type: 'file' | 'directory';
+  /**
+   * Whether the entry is a symbolic link. Callers that need target resolution
+   * or canonical URIs SHOULD use `resourceResolve`.
+   */
+  isSymlink?: boolean;
 }
 
 /**
@@ -1386,6 +1531,12 @@ export interface ResourceMkdirResult {
  */
 export const enum AuthenticateTargetKind {
   McpServer = 'mcpServer',
+  /**
+   * A {@link ModelSourceAuthenticateTarget}.
+   *
+   * @stability 1.0
+   */
+  ModelSource = 'modelSource',
 }
 
 /**
@@ -1406,22 +1557,42 @@ export interface McpServerAuthenticateTarget {
 }
 
 /**
+ * A registered model source. The host applies the credential only to that
+ * source, and publishes the request's `accountId` as the source's
+ * `ModelSource.accountId`.
+ *
+ * @category Commands
+ * @stability 1.0
+ * @see {@link /specification/authentication#model-source-credentials | Model source credentials}
+ */
+export interface ModelSourceAuthenticateTarget {
+  kind: AuthenticateTargetKind.ModelSource;
+  /** The source's `ModelSource.id`. */
+  modelSourceId: string;
+}
+
+/**
  * Consumer of an authentication token, discriminated by `kind`.
  * Extensible to support additional consumers, such as host-owned authentication.
  *
  * @category Commands
  */
-export type AuthenticateTarget = McpServerAuthenticateTarget;
+export type AuthenticateTarget =
+  | McpServerAuthenticateTarget
+  | ModelSourceAuthenticateTarget;
 
 /**
  * Pushes a Bearer token for a protected resource. The `resource` field MUST
  * match a protected-resource identifier the client has discovered from the
  * server — whether declared statically in `AgentInfo.protectedResources`,
  * or discovered dynamically from a live `McpServerAuthRequiredState.resource`
- * or `ToolCallAuthRequiredState.auth.resource` (both surfaced only once the
- * corresponding MCP server or tool call actually challenges for auth).
+ * or `ToolCallAuthRequiredState.auth.resource` (each surfaced only once the
+ * corresponding MCP server or tool call actually challenges for auth), or
+ * from a registered model source's `ModelSource.credentialResource`.
  * Servers MUST accept any `resource` value they have themselves advertised
- * through one of these three mechanisms.
+ * through one of these mechanisms, subject to the `target` rules. A
+ * `modelSource` target takes only the source's current
+ * `credentialResource.resource`.
  *
  * Tokens are delivered using [RFC 6750](https://datatracker.ietf.org/doc/html/rfc6750)
  * (Bearer Token Usage) semantics. The client obtains the token from the
@@ -1454,7 +1625,8 @@ export interface AuthenticateParams extends BaseParams {
    * The protected resource identifier. MUST match a `resource` value the
    * server has advertised — via `ProtectedResourceMetadata` in
    * `AgentInfo.protectedResources`, or via a live
-   * `McpServerAuthRequiredState.resource` / `ToolCallAuthRequiredState.auth.resource`.
+   * `McpServerAuthRequiredState.resource`, `ToolCallAuthRequiredState.auth.resource`,
+   * or `ModelSource.credentialResource`.
    */
   resource: string;
   /** Bearer token obtained from the resource's authorization server */
@@ -1488,15 +1660,22 @@ export interface AuthenticateParams extends BaseParams {
   /**
    * Optional consumer of the token. Clients SHOULD include this when answering
    * a specific MCP server's `McpServerAuthRequiredState` or
-   * `ToolCallAuthRequiredState` challenge, and omit it for provider-level
+   * `ToolCallAuthRequiredState` challenge, MUST include it when delivering a
+   * registered model source's credential, and omit it for provider-level
    * resources (`AgentInfo.protectedResources` or `AuthRequired` -32007 data).
    *
-   * When present, the host MUST apply the token only to that MCP server in
-   * that session, never to sibling servers, other sessions, or agent-level
-   * resources, even if they share the resource and scopes. `resource` MUST
-   * still equal that server's advertised `McpAuthRequirement.resource.resource`.
-   * The host MUST reject an unknown session or customization, or a
-   * customization that is not an MCP server, with `InvalidParams` (-32602).
+   * For an `mcpServer` target, the host MUST apply the token only to that MCP
+   * server in that session, never to sibling servers, other sessions, or
+   * agent-level resources, even if they share the resource and scopes.
+   * `resource` MUST still equal that server's advertised
+   * `McpAuthRequirement.resource.resource`. The host MUST reject an unknown
+   * session or customization, or a customization that is not an MCP server,
+   * with `InvalidParams` (-32602).
+   *
+   * A registered model source takes its credential only through a
+   * `modelSource` target, and the host rejects an untargeted `resource` that
+   * matches only model source challenges with `InvalidParams` (-32602). See
+   * [Model source credentials](/specification/authentication#model-source-credentials).
    *
    * Without a target, resource/scope matching is unchanged; the token may
    * satisfy every matching pending challenge. Older hosts ignore this field.
@@ -1511,6 +1690,15 @@ export interface AuthenticateParams extends BaseParams {
    * @minLength 1
    */
   accountId?: string;
+  /**
+   * Optional OpenID Connect ID Token issued with `token`, forwarded unchanged
+   * (`id_token` in an OpenID Connect token response). Lets the host read
+   * identity claims that the opaque access token and `accountId` do not expose.
+   * see {@link /specification/authentication#id-tokens | ID tokens}.
+   *
+   * @minLength 1
+   */
+  idToken?: string;
 }
 
 /**

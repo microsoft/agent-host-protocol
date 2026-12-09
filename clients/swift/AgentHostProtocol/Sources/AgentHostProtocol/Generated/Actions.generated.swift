@@ -36,6 +36,7 @@ public enum ActionType: Codable, Sendable, Equatable {
     case chatBackgroundWorkRemoved
     case chatMovableChanged
     case chatChangesetsChanged
+    case chatRepositoriesChanged
     case chatCanvasesChanged
     case canvasStateChanged
     case chatWorkingDirectorySet
@@ -72,10 +73,12 @@ public enum ActionType: Codable, Sendable, Equatable {
     case sessionMcpServerBackgroundRequested
     case chatTruncated
     case chatTurnsLoaded
+    case chatTurnsMaterialized
     case sessionIsReadChanged
     case sessionIsArchivedChanged
     case sessionActivityChanged
     case sessionChangesetsChanged
+    case sessionRepositoriesChanged
     case sessionConfigChanged
     case sessionMetaChanged
     case changesetStatusChanged
@@ -93,6 +96,9 @@ public enum ActionType: Codable, Sendable, Equatable {
     case annotationsEntryRemoved
     case rootTerminalsChanged
     case rootConfigChanged
+    case rootModelSourceRegisterRequested
+    case rootModelSourceSet
+    case rootModelSourceRemoved
     case terminalData
     case terminalInput
     case terminalResized
@@ -105,6 +111,9 @@ public enum ActionType: Codable, Sendable, Equatable {
     case terminalCommandExecuted
     case terminalCommandFinished
     case resourceWatchChanged
+    case searchQueryChanged
+    case searchResultsChanged
+    case searchLifecycleChanged
     case automationCreateRequested
     case automationUpdateRequested
     case automationSet
@@ -151,6 +160,7 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "chat/backgroundWorkRemoved": self = .chatBackgroundWorkRemoved
         case "chat/movableChanged": self = .chatMovableChanged
         case "chat/changesetsChanged": self = .chatChangesetsChanged
+        case "chat/repositoriesChanged": self = .chatRepositoriesChanged
         case "chat/canvasesChanged": self = .chatCanvasesChanged
         case "canvas/stateChanged": self = .canvasStateChanged
         case "chat/workingDirectorySet": self = .chatWorkingDirectorySet
@@ -187,10 +197,12 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "session/mcpServerBackgroundRequested": self = .sessionMcpServerBackgroundRequested
         case "chat/truncated": self = .chatTruncated
         case "chat/turnsLoaded": self = .chatTurnsLoaded
+        case "chat/turnsMaterialized": self = .chatTurnsMaterialized
         case "session/isReadChanged": self = .sessionIsReadChanged
         case "session/isArchivedChanged": self = .sessionIsArchivedChanged
         case "session/activityChanged": self = .sessionActivityChanged
         case "session/changesetsChanged": self = .sessionChangesetsChanged
+        case "session/repositoriesChanged": self = .sessionRepositoriesChanged
         case "session/configChanged": self = .sessionConfigChanged
         case "session/metaChanged": self = .sessionMetaChanged
         case "changeset/statusChanged": self = .changesetStatusChanged
@@ -208,6 +220,9 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "annotations/entryRemoved": self = .annotationsEntryRemoved
         case "root/terminalsChanged": self = .rootTerminalsChanged
         case "root/configChanged": self = .rootConfigChanged
+        case "root/modelSourceRegisterRequested": self = .rootModelSourceRegisterRequested
+        case "root/modelSourceSet": self = .rootModelSourceSet
+        case "root/modelSourceRemoved": self = .rootModelSourceRemoved
         case "terminal/data": self = .terminalData
         case "terminal/input": self = .terminalInput
         case "terminal/resized": self = .terminalResized
@@ -220,6 +235,9 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "terminal/commandExecuted": self = .terminalCommandExecuted
         case "terminal/commandFinished": self = .terminalCommandFinished
         case "resourceWatch/changed": self = .resourceWatchChanged
+        case "search/queryChanged": self = .searchQueryChanged
+        case "search/resultsChanged": self = .searchResultsChanged
+        case "search/lifecycleChanged": self = .searchLifecycleChanged
         case "automation/createRequested": self = .automationCreateRequested
         case "automation/updateRequested": self = .automationUpdateRequested
         case "automation/set": self = .automationSet
@@ -266,6 +284,7 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .chatBackgroundWorkRemoved: try container.encode("chat/backgroundWorkRemoved")
         case .chatMovableChanged: try container.encode("chat/movableChanged")
         case .chatChangesetsChanged: try container.encode("chat/changesetsChanged")
+        case .chatRepositoriesChanged: try container.encode("chat/repositoriesChanged")
         case .chatCanvasesChanged: try container.encode("chat/canvasesChanged")
         case .canvasStateChanged: try container.encode("canvas/stateChanged")
         case .chatWorkingDirectorySet: try container.encode("chat/workingDirectorySet")
@@ -302,10 +321,12 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .sessionMcpServerBackgroundRequested: try container.encode("session/mcpServerBackgroundRequested")
         case .chatTruncated: try container.encode("chat/truncated")
         case .chatTurnsLoaded: try container.encode("chat/turnsLoaded")
+        case .chatTurnsMaterialized: try container.encode("chat/turnsMaterialized")
         case .sessionIsReadChanged: try container.encode("session/isReadChanged")
         case .sessionIsArchivedChanged: try container.encode("session/isArchivedChanged")
         case .sessionActivityChanged: try container.encode("session/activityChanged")
         case .sessionChangesetsChanged: try container.encode("session/changesetsChanged")
+        case .sessionRepositoriesChanged: try container.encode("session/repositoriesChanged")
         case .sessionConfigChanged: try container.encode("session/configChanged")
         case .sessionMetaChanged: try container.encode("session/metaChanged")
         case .changesetStatusChanged: try container.encode("changeset/statusChanged")
@@ -323,6 +344,9 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .annotationsEntryRemoved: try container.encode("annotations/entryRemoved")
         case .rootTerminalsChanged: try container.encode("root/terminalsChanged")
         case .rootConfigChanged: try container.encode("root/configChanged")
+        case .rootModelSourceRegisterRequested: try container.encode("root/modelSourceRegisterRequested")
+        case .rootModelSourceSet: try container.encode("root/modelSourceSet")
+        case .rootModelSourceRemoved: try container.encode("root/modelSourceRemoved")
         case .terminalData: try container.encode("terminal/data")
         case .terminalInput: try container.encode("terminal/input")
         case .terminalResized: try container.encode("terminal/resized")
@@ -335,6 +359,9 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .terminalCommandExecuted: try container.encode("terminal/commandExecuted")
         case .terminalCommandFinished: try container.encode("terminal/commandFinished")
         case .resourceWatchChanged: try container.encode("resourceWatch/changed")
+        case .searchQueryChanged: try container.encode("search/queryChanged")
+        case .searchResultsChanged: try container.encode("search/resultsChanged")
+        case .searchLifecycleChanged: try container.encode("search/lifecycleChanged")
         case .automationCreateRequested: try container.encode("automation/createRequested")
         case .automationUpdateRequested: try container.encode("automation/updateRequested")
         case .automationSet: try container.encode("automation/set")
@@ -475,8 +502,11 @@ public struct SessionChatUpdatedAction: Codable, Sendable, Equatable {
     public var chat: String
     /// Mutable summary fields that changed; omitted fields are unchanged.
     ///
-    /// Identity fields (`resource`, `provider`) never change and MUST be omitted by
-    /// senders; receivers SHOULD ignore them if present.
+    /// `resource` is an identity field and never changes. `provider` is reported
+    /// relative to the owning session and changes only when the chat moves to
+    /// another session, which republishes the whole summary through
+    /// `session/chatAdded`. Senders MUST omit both fields here; receivers SHOULD
+    /// ignore them if present.
     public var changes: PartialChatSummary
 
     public init(
@@ -1283,6 +1313,30 @@ public struct ChatChangesetsChangedAction: Codable, Sendable, Equatable {
     }
 }
 
+/// The {@link Repository | repositories} this chat's effective working
+/// directories contain changed. Replaces
+/// {@link ChatState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Every entry MUST also be in the owning session's
+/// {@link SessionState.repositories | `repositories`}, with the same id.
+///
+/// Stability: 1.0 - Early development.
+public struct ChatRepositoriesChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// New repository list, or `undefined` to clear it.
+    public var repositories: [Repository]?
+
+    public init(
+        type: ActionType,
+        repositories: [Repository]? = nil
+    ) {
+        self.type = type
+        self.repositories = repositories
+    }
+}
+
 public struct ChatCanvasesChangedAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// New canvas channel references, or `undefined` to clear the collection.
@@ -1463,6 +1517,26 @@ public struct SessionChangesetsChangedAction: Codable, Sendable, Equatable {
     ) {
         self.type = type
         self.changesets = changesets
+    }
+}
+
+/// The {@link Repository | repositories} this session works in changed.
+/// Replaces {@link SessionState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Stability: 1.0 - Early development.
+public struct SessionRepositoriesChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// New repository list, or `undefined` to clear it.
+    public var repositories: [Repository]?
+
+    public init(
+        type: ActionType,
+        repositories: [Repository]? = nil
+    ) {
+        self.type = type
+        self.repositories = repositories
     }
 }
 
@@ -1706,6 +1780,15 @@ public struct ChatIsArchivedChangedAction: Codable, Sendable, Equatable {
     }
 }
 
+/// Config values set on a chat changed.
+///
+/// Merges `config` into the chat's
+/// {@link ChatConfigState | `ChatState.config`} values, or replaces them when
+/// `replace` is `true`; keys missing after a replace take their property's
+/// `default`. Only properties with `chatMutable: true` in
+/// the effective schema may be set.
+///
+/// Stability: 1.0 - Early development.
 public struct ChatConfigChangedAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// Config values to set on the chat
@@ -1724,11 +1807,22 @@ public struct ChatConfigChangedAction: Codable, Sendable, Equatable {
     }
 }
 
+/// The chat moved to another session.
+///
+/// Dispatched by the host on the moved chat's channel after a cross-session
+/// `moveChat`. `provider` and `schema` are the chat's
+/// {@link ChatState.provider | agent provider} and
+/// {@link ChatConfigState.schema | `config.schema`} relative to the new
+/// session; absent clears them. `ChatState` has no session field, so the
+/// reducer does not store `session`; it tells subscribers which session now
+/// owns the chat.
+///
+/// Stability: 1.0 - Early development.
 public struct ChatMovedAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// The new owning session URI.
     public var session: String
-    /// The chat's provider in the new session; absent clears it.
+    /// The chat's agent provider ID in the new session; absent clears it.
     public var provider: String?
     /// The chat's config schema in the new session; absent clears it.
     public var schema: SessionConfigSchema?
@@ -1944,6 +2038,20 @@ public struct ChatTruncatedAction: Codable, Sendable, Equatable {
     }
 }
 
+/// Loads older completed turns into this chat's state.
+///
+/// Hosts dispatch this before responding to `fetchTurns`, and before applying
+/// any operation that references a turn older than the currently loaded window.
+/// `turns` is ordered oldest-first and is prepended to the current `turns`
+/// window. `turnsNextCursor` replaces the state's cursor; omit it when all
+/// retained turns are now loaded. Entries may be {@link DeferredTurn | deferred}
+/// only for clients that declared
+/// {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// This belongs to the legacy tail-window paging scheme, which deferred turns
+/// replace. See {@link FetchTurnsParams | `fetchTurns`}.
+///
+/// Stability: 3 - Legacy.
 public struct ChatTurnsLoadedAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// Older completed turns loaded into the state, ordered oldest-first.
@@ -1959,6 +2067,29 @@ public struct ChatTurnsLoadedAction: Codable, Sendable, Equatable {
         self.type = type
         self.turns = turns
         self.turnsNextCursor = turnsNextCursor
+    }
+}
+
+/// Replaces {@link DeferredTurn | deferred turns} in place with their full
+/// {@link MaterializedTurn | turns}.
+///
+/// Hosts dispatch this before responding to `fetchDeferredTurns`, and before
+/// applying any operation that needs a deferred turn's response, such as
+/// `chat/turnResume`. Each entry replaces the deferred turn with the same `id`.
+/// Entries whose `id` does not name a deferred turn in state are ignored.
+///
+/// Stability: 1.0 - Early development.
+public struct ChatTurnsMaterializedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// Full turns to replace their deferred entries.
+    public var turns: [MaterializedTurn]
+
+    public init(
+        type: ActionType,
+        turns: [MaterializedTurn]
+    ) {
+        self.type = type
+        self.turns = turns
     }
 }
 
@@ -2258,6 +2389,102 @@ public struct RootConfigChangedAction: Codable, Sendable, Equatable {
     }
 }
 
+/// Adds a model source, or replaces the one with the same `id`. Only the host
+/// dispatches it, to publish a registration, a source an agent provides
+/// itself, or a change in a source's status.
+///
+/// Stability: 1.0 - Early development.
+public struct RootModelSourceSetAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The model source to add or replace, matched by `id`.
+    public var modelSource: ModelSource
+
+    public init(
+        type: ActionType,
+        modelSource: ModelSource
+    ) {
+        self.type = type
+        self.modelSource = modelSource
+    }
+}
+
+/// Removes the model source with the given `modelSourceId`, for every client.
+/// A no-op when none matches.
+///
+/// Stability: 1.0 - Early development.
+public struct RootModelSourceRemovedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The model source's `id`.
+    public var modelSourceId: String
+
+    public init(
+        type: ActionType,
+        modelSourceId: String
+    ) {
+        self.type = type
+        self.modelSourceId = modelSourceId
+    }
+}
+
+/// Asks the host to register a model source, or to update the one with the
+/// same `modelSourceId`. The reducer leaves state unchanged. The host counts
+/// the dispatching client as a contributing client, validates the
+/// registration, and publishes the result with
+/// {@link RootModelSourceSetAction | `root/modelSourceSet`}. It keeps the
+/// source's status and credential when the registration is unchanged.
+///
+/// Stability: 1.0 - Early development.
+public struct RootModelSourceRegisterRequestedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The model source's `id`, chosen by the client.
+    public var modelSourceId: String
+    /// Agent provider whose agent serves the source's models.
+    public var provider: String
+    /// Human-readable name.
+    public var displayName: String
+    /// Icons for UI display.
+    public var icons: [Icon]?
+    /// The source's format and definition.
+    public var registration: ModelSourceRegistration
+    /// What happens to the source when the last contributing client leaves.
+    /// Absent means `contributingClient`. The host keeps it privately.
+    public var retention: ModelSourceRetentionPolicy?
+    /// Additional implementation-defined metadata for this model source.
+    /// MUST NOT contain a credential.
+    public var meta: [String: AnyCodable]?
+
+    enum CodingKeys: String, CodingKey {
+        case type
+        case modelSourceId
+        case provider
+        case displayName
+        case icons
+        case registration
+        case retention
+        case meta = "_meta"
+    }
+
+    public init(
+        type: ActionType,
+        modelSourceId: String,
+        provider: String,
+        displayName: String,
+        icons: [Icon]? = nil,
+        registration: ModelSourceRegistration,
+        retention: ModelSourceRetentionPolicy? = nil,
+        meta: [String: AnyCodable]? = nil
+    ) {
+        self.type = type
+        self.modelSourceId = modelSourceId
+        self.provider = provider
+        self.displayName = displayName
+        self.icons = icons
+        self.registration = registration
+        self.retention = retention
+        self.meta = meta
+    }
+}
+
 public struct TerminalDataAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// Output data (may contain ANSI escape sequences)
@@ -2438,6 +2665,94 @@ public struct ResourceWatchChangedAction: Codable, Sendable, Equatable {
     ) {
         self.type = type
         self.changes = changes
+    }
+}
+
+/// Replaces the search's query and restarts the search.
+///
+/// Keeps {@link SearchState.results} and sets {@link SearchState.lifecycle} to
+/// {@link SearchLifecycleStatus.Pending | pending}. The old results stay
+/// visible until the host replaces them, so the client does not flash an empty
+/// list.
+///
+/// After the host applies this action, it stops the previous search and drops
+/// any of its results that it has not dispatched yet. The host MUST then
+/// dispatch {@link SearchResultsChangedAction | `search/resultsChanged`} with
+/// `replace: true` before any other search action. The replacement can keep
+/// old results that still match the new query, and can be empty. If the new
+/// query is not valid,
+/// for example because it contains an invalid regular expression, the host
+/// replaces the results with an empty list and then changes the lifecycle to
+/// {@link SearchLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.
+public struct SearchQueryChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The new query.
+    public var query: SearchQuery
+
+    public init(
+        type: ActionType,
+        query: SearchQuery
+    ) {
+        self.type = type
+        self.query = query
+    }
+}
+
+/// Adds results to {@link SearchState.results}, or replaces them.
+///
+/// By default, the reducer appends `results`. Set `replace` to `true` to
+/// replace every result instead; if {@link SearchState.lifecycle} is
+/// {@link SearchLifecycleStatus.Pending | pending}, a replacement also changes
+/// it to {@link SearchLifecycleStatus.Running | running}.
+///
+/// The host MUST dispatch a replacement first after a
+/// {@link SearchQueryChangedAction | `search/queryChanged`}. It MAY also
+/// replace the results at other times, for example to re-rank them, to remove
+/// duplicates, or to update a completed search when a watched file changes.
+/// The host MUST NOT dispatch an empty `results` list unless `replace` is
+/// `true`.
+///
+/// Stability: 1.0 - Early development.
+public struct SearchResultsChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The results to append, in the order the host found them, or the replacement results.
+    public var results: [SearchResult]
+    /// When `true`, replaces every result instead of appending.
+    public var replace: Bool?
+
+    public init(
+        type: ActionType,
+        results: [SearchResult],
+        replace: Bool? = nil
+    ) {
+        self.type = type
+        self.results = results
+        self.replace = replace
+    }
+}
+
+/// Replaces {@link SearchState.lifecycle}.
+///
+/// The host dispatches this to complete or fail a search, or to move a
+/// completed search back to {@link SearchLifecycleStatus.Running | running} when it
+/// searches again, for example after a watched file changes. The host MUST NOT
+/// change the lifecycle to {@link SearchLifecycleStatus.Pending | pending}; only
+/// {@link SearchQueryChangedAction | `search/queryChanged`} does that.
+///
+/// Stability: 1.0 - Early development.
+public struct SearchLifecycleChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// The new lifecycle.
+    public var lifecycle: SearchLifecycleState
+
+    public init(
+        type: ActionType,
+        lifecycle: SearchLifecycleState
+    ) {
+        self.type = type
+        self.lifecycle = lifecycle
     }
 }
 
@@ -2670,6 +2985,7 @@ public enum StateAction: Codable, Sendable, Equatable {
     case chatBackgroundWorkRemoved(ChatBackgroundWorkRemovedAction)
     case chatMovableChanged(ChatMovableChangedAction)
     case chatChangesetsChanged(ChatChangesetsChangedAction)
+    case chatRepositoriesChanged(ChatRepositoriesChangedAction)
     case chatCanvasesChanged(ChatCanvasesChangedAction)
     case canvasStateChanged(CanvasStateChangedAction)
     case sessionTitleChanged(SessionTitleChangedAction)
@@ -2679,6 +2995,7 @@ public enum StateAction: Codable, Sendable, Equatable {
     case sessionIsArchivedChanged(SessionIsArchivedChangedAction)
     case sessionActivityChanged(SessionActivityChangedAction)
     case sessionChangesetsChanged(SessionChangesetsChangedAction)
+    case sessionRepositoriesChanged(SessionRepositoriesChangedAction)
     case sessionServerToolsChanged(SessionServerToolsChangedAction)
     case sessionActiveClientSet(SessionActiveClientSetAction)
     case sessionActiveClientRemoved(SessionActiveClientRemovedAction)
@@ -2710,6 +3027,7 @@ public enum StateAction: Codable, Sendable, Equatable {
     case sessionMcpServerBackgroundRequested(SessionMcpServerBackgroundRequestedAction)
     case chatTruncated(ChatTruncatedAction)
     case chatTurnsLoaded(ChatTurnsLoadedAction)
+    case chatTurnsMaterialized(ChatTurnsMaterializedAction)
     case sessionConfigChanged(SessionConfigChangedAction)
     case sessionMetaChanged(SessionMetaChangedAction)
     case changesetStatusChanged(ChangesetStatusChangedAction)
@@ -2727,6 +3045,9 @@ public enum StateAction: Codable, Sendable, Equatable {
     case annotationsEntryRemoved(AnnotationsEntryRemovedAction)
     case rootTerminalsChanged(RootTerminalsChangedAction)
     case rootConfigChanged(RootConfigChangedAction)
+    case rootModelSourceSet(RootModelSourceSetAction)
+    case rootModelSourceRemoved(RootModelSourceRemovedAction)
+    case rootModelSourceRegisterRequested(RootModelSourceRegisterRequestedAction)
     case terminalData(TerminalDataAction)
     case terminalInput(TerminalInputAction)
     case terminalResized(TerminalResizedAction)
@@ -2739,6 +3060,9 @@ public enum StateAction: Codable, Sendable, Equatable {
     case terminalCommandExecuted(TerminalCommandExecutedAction)
     case terminalCommandFinished(TerminalCommandFinishedAction)
     case resourceWatchChanged(ResourceWatchChangedAction)
+    case searchQueryChanged(SearchQueryChangedAction)
+    case searchResultsChanged(SearchResultsChangedAction)
+    case searchLifecycleChanged(SearchLifecycleChangedAction)
     case automationCreateRequested(AutomationCreateRequestedAction)
     case automationUpdateRequested(AutomationUpdateRequestedAction)
     case automationSet(AutomationSetAction)
@@ -2820,6 +3144,8 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .chatMovableChanged(try ChatMovableChangedAction(from: decoder))
         case "chat/changesetsChanged":
             self = .chatChangesetsChanged(try ChatChangesetsChangedAction(from: decoder))
+        case "chat/repositoriesChanged":
+            self = .chatRepositoriesChanged(try ChatRepositoriesChangedAction(from: decoder))
         case "chat/canvasesChanged":
             self = .chatCanvasesChanged(try ChatCanvasesChangedAction(from: decoder))
         case "canvas/stateChanged":
@@ -2838,6 +3164,8 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .sessionActivityChanged(try SessionActivityChangedAction(from: decoder))
         case "session/changesetsChanged":
             self = .sessionChangesetsChanged(try SessionChangesetsChangedAction(from: decoder))
+        case "session/repositoriesChanged":
+            self = .sessionRepositoriesChanged(try SessionRepositoriesChangedAction(from: decoder))
         case "session/serverToolsChanged":
             self = .sessionServerToolsChanged(try SessionServerToolsChangedAction(from: decoder))
         case "session/activeClientSet":
@@ -2900,6 +3228,8 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .chatTruncated(try ChatTruncatedAction(from: decoder))
         case "chat/turnsLoaded":
             self = .chatTurnsLoaded(try ChatTurnsLoadedAction(from: decoder))
+        case "chat/turnsMaterialized":
+            self = .chatTurnsMaterialized(try ChatTurnsMaterializedAction(from: decoder))
         case "session/configChanged":
             self = .sessionConfigChanged(try SessionConfigChangedAction(from: decoder))
         case "session/metaChanged":
@@ -2934,6 +3264,12 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .rootTerminalsChanged(try RootTerminalsChangedAction(from: decoder))
         case "root/configChanged":
             self = .rootConfigChanged(try RootConfigChangedAction(from: decoder))
+        case "root/modelSourceSet":
+            self = .rootModelSourceSet(try RootModelSourceSetAction(from: decoder))
+        case "root/modelSourceRemoved":
+            self = .rootModelSourceRemoved(try RootModelSourceRemovedAction(from: decoder))
+        case "root/modelSourceRegisterRequested":
+            self = .rootModelSourceRegisterRequested(try RootModelSourceRegisterRequestedAction(from: decoder))
         case "terminal/data":
             self = .terminalData(try TerminalDataAction(from: decoder))
         case "terminal/input":
@@ -2958,6 +3294,12 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .terminalCommandFinished(try TerminalCommandFinishedAction(from: decoder))
         case "resourceWatch/changed":
             self = .resourceWatchChanged(try ResourceWatchChangedAction(from: decoder))
+        case "search/queryChanged":
+            self = .searchQueryChanged(try SearchQueryChangedAction(from: decoder))
+        case "search/resultsChanged":
+            self = .searchResultsChanged(try SearchResultsChangedAction(from: decoder))
+        case "search/lifecycleChanged":
+            self = .searchLifecycleChanged(try SearchLifecycleChangedAction(from: decoder))
         case "automation/createRequested":
             self = .automationCreateRequested(try AutomationCreateRequestedAction(from: decoder))
         case "automation/updateRequested":
@@ -3013,6 +3355,7 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .chatBackgroundWorkRemoved(let v): try v.encode(to: encoder)
         case .chatMovableChanged(let v): try v.encode(to: encoder)
         case .chatChangesetsChanged(let v): try v.encode(to: encoder)
+        case .chatRepositoriesChanged(let v): try v.encode(to: encoder)
         case .chatCanvasesChanged(let v): try v.encode(to: encoder)
         case .canvasStateChanged(let v): try v.encode(to: encoder)
         case .sessionTitleChanged(let v): try v.encode(to: encoder)
@@ -3022,6 +3365,7 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .sessionIsArchivedChanged(let v): try v.encode(to: encoder)
         case .sessionActivityChanged(let v): try v.encode(to: encoder)
         case .sessionChangesetsChanged(let v): try v.encode(to: encoder)
+        case .sessionRepositoriesChanged(let v): try v.encode(to: encoder)
         case .sessionServerToolsChanged(let v): try v.encode(to: encoder)
         case .sessionActiveClientSet(let v): try v.encode(to: encoder)
         case .sessionActiveClientRemoved(let v): try v.encode(to: encoder)
@@ -3053,6 +3397,7 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .sessionMcpServerBackgroundRequested(let v): try v.encode(to: encoder)
         case .chatTruncated(let v): try v.encode(to: encoder)
         case .chatTurnsLoaded(let v): try v.encode(to: encoder)
+        case .chatTurnsMaterialized(let v): try v.encode(to: encoder)
         case .sessionConfigChanged(let v): try v.encode(to: encoder)
         case .sessionMetaChanged(let v): try v.encode(to: encoder)
         case .changesetStatusChanged(let v): try v.encode(to: encoder)
@@ -3070,6 +3415,9 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .annotationsEntryRemoved(let v): try v.encode(to: encoder)
         case .rootTerminalsChanged(let v): try v.encode(to: encoder)
         case .rootConfigChanged(let v): try v.encode(to: encoder)
+        case .rootModelSourceSet(let v): try v.encode(to: encoder)
+        case .rootModelSourceRemoved(let v): try v.encode(to: encoder)
+        case .rootModelSourceRegisterRequested(let v): try v.encode(to: encoder)
         case .terminalData(let v): try v.encode(to: encoder)
         case .terminalInput(let v): try v.encode(to: encoder)
         case .terminalResized(let v): try v.encode(to: encoder)
@@ -3082,6 +3430,9 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .terminalCommandExecuted(let v): try v.encode(to: encoder)
         case .terminalCommandFinished(let v): try v.encode(to: encoder)
         case .resourceWatchChanged(let v): try v.encode(to: encoder)
+        case .searchQueryChanged(let v): try v.encode(to: encoder)
+        case .searchResultsChanged(let v): try v.encode(to: encoder)
+        case .searchLifecycleChanged(let v): try v.encode(to: encoder)
         case .automationCreateRequested(let v): try v.encode(to: encoder)
         case .automationUpdateRequested(let v): try v.encode(to: encoder)
         case .automationSet(let v): try v.encode(to: encoder)

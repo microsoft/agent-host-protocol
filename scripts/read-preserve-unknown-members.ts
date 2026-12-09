@@ -2,7 +2,11 @@ import type { InterfaceDeclaration, TypeAliasDeclaration, Project } from 'ts-mor
 
 /** Fixed-schema objects edited and replaced in full must retain newer fields. */
 export function preservesUnknownMembers(node: InterfaceDeclaration | TypeAliasDeclaration): boolean {
-  const tags = node.getJsDocs().flatMap(doc => doc.getTags())
+  const declarationDocs = node
+    .getJsDocs()
+    .filter(doc => !doc.getTags().some(tag => tag.getTagName() === 'module'));
+  const tags = declarationDocs
+    .flatMap(doc => doc.getTags())
     .filter(tag => tag.getTagName() === 'preserveUnknownMembers');
   if (tags.length === 0) return false;
   if (tags.length !== 1 || (tags[0].getCommentText()?.trim() ?? '') !== '') {
@@ -13,7 +17,15 @@ export function preservesUnknownMembers(node: InterfaceDeclaration | TypeAliasDe
 
 /** Inline union variants share the annotation on their containing alias. */
 export function aliasPreservesUnknownMembers(project: Project, name: string): boolean {
-  const alias = project.getSourceFiles().map(file => file.getTypeAlias(name)).find(node => node !== undefined);
-  if (!alias) throw new Error(`Type alias ${name} not found`);
-  return preservesUnknownMembers(alias);
+  const aliases = project
+    .getSourceFiles()
+    .map(file => file.getTypeAlias(name))
+    .filter((node): node is TypeAliasDeclaration => node !== undefined);
+  if (aliases.length === 0) throw new Error(`Type alias ${name} not found`);
+  if (aliases.length > 1) {
+    throw new Error(
+      `Type alias ${name} is defined in multiple files: ${aliases.map(a => a.getSourceFile().getFilePath()).join(', ')}`,
+    );
+  }
+  return preservesUnknownMembers(aliases[0]);
 }

@@ -203,7 +203,7 @@ const (
 	// Produced by a tool rather than the user — for example, a tool that spawns a
 	// worker chat whose first message carries a seed prompt.
 	MessageKindTool MessageKind = "tool"
-	// Emitted automatically when an automation run starts a session.
+	// Sent by an automation run.
 	MessageKindAutomation MessageKind = "automation"
 	// A system-generated notification rather than a direct user message.
 	MessageKindSystemNotification MessageKind = "systemNotification"
@@ -438,6 +438,53 @@ const (
 	McpAuthRequiredReasonInsufficientScope McpAuthRequiredReason = "insufficientScope"
 )
 
+// Discriminant for the {@link ModelSourceState} union.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceStatus string
+
+const (
+	// The agent is reading and validating the definition.
+	ModelSourceStatusStarting ModelSourceStatus = "starting"
+	// The source is usable, and its models are in the agent's catalog.
+	ModelSourceStatusReady ModelSourceStatus = "ready"
+	// The source needs a credential before it can be used.
+	ModelSourceStatusAuthRequired ModelSourceStatus = "authRequired"
+	// The source failed, or the host declined it.
+	ModelSourceStatusError ModelSourceStatus = "error"
+)
+
+// How long a registered model source lasts once its last contributing client
+// leaves.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceRetentionPolicy string
+
+const (
+	// Removed when the last contributing client leaves, once running turns finish.
+	ModelSourceRetentionPolicyContributingClient ModelSourceRetentionPolicy = "contributingClient"
+	// Kept until a client removes it, or host policy expires it.
+	ModelSourceRetentionPolicyHost ModelSourceRetentionPolicy = "host"
+)
+
+// Why a model source needs a credential. Specific to model sources: the
+// shared `AuthRequiredReason` folds rejection and revocation into `expired`.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceAuthRequiredReason string
+
+const (
+	// The host holds no credential yet.
+	ModelSourceAuthRequiredReasonRequired ModelSourceAuthRequiredReason = "required"
+	// The credential's lifetime or lease lapsed. A client may renew it.
+	ModelSourceAuthRequiredReasonExpired ModelSourceAuthRequiredReason = "expired"
+	// The endpoint refused the credential. Clients don't send a credential with
+	// the same {@link ModelSource.accountId} again.
+	ModelSourceAuthRequiredReasonRejected ModelSourceAuthRequiredReason = "rejected"
+	// A client revoked the credential. Clients don't send one again without a user's action.
+	ModelSourceAuthRequiredReasonRevoked ModelSourceAuthRequiredReason = "revoked"
+)
+
 // Computation lifecycle of a {@link ChangesetState}.
 type ChangesetStatus string
 
@@ -454,6 +501,20 @@ const (
 	// {@link ChangesetState.error}.
 	ChangesetStatusError ChangesetStatus = "error"
 )
+
+// Bitset flags describing host-reported activity on a {@link ChangesetFile}.
+type ChangesetFileStatus uint32
+
+const (
+	// The host reports an ongoing edit to this file.
+	ChangesetFileStatusEditing ChangesetFileStatus = 1
+)
+
+// Has reports whether every flag in other is also set in s.
+func (s ChangesetFileStatus) Has(other ChangesetFileStatus) bool { return s&other == other }
+
+// Or returns s combined with the flags in other.
+func (s ChangesetFileStatus) Or(other ChangesetFileStatus) ChangesetFileStatus { return s | other }
 
 // Execution lifecycle of a {@link ChangesetOperation}.
 //
@@ -542,6 +603,8 @@ const (
 	AutomationTriggerKindSchedule AutomationTriggerKind = "schedule"
 	// A host-defined external event discovered from trigger definitions.
 	AutomationTriggerKindEvent AutomationTriggerKind = "event"
+	// A single {@link AutomationOneTimeTrigger.runAt | scheduled time}.
+	AutomationTriggerKindOneTime AutomationTriggerKind = "oneTime"
 )
 
 // Discriminant for an {@link AutomationDisableCondition}.
@@ -554,17 +617,29 @@ const (
 	AutomationDisableConditionKindAfterDate AutomationDisableConditionKind = "afterDate"
 )
 
+// Discriminant for an {@link AutomationTarget}.
+type AutomationTargetKind string
+
+const (
+	// Each run creates a session.
+	AutomationTargetKindNewSession AutomationTargetKind = "newSession"
+	// Each run continues the session of the automation's previous run.
+	AutomationTargetKindPreviousSession AutomationTargetKind = "previousSession"
+	// Each run sends its message to one existing chat.
+	AutomationTargetKindChat AutomationTargetKind = "chat"
+)
+
 // Lifecycle status of one automation run.
 //
 // `completed`, `failed`, and `cancelled` are terminal. A run remains `running`
-// while any linked session awaits input or client-side work; linked session
-// state is authoritative for those interactions.
+// while its work in a linked session awaits input or client-side work; linked
+// session state is authoritative for those interactions.
 type AutomationRunStatus string
 
 const (
 	// The durable run record exists but execution has not started.
 	AutomationRunStatusPending AutomationRunStatus = "pending"
-	// One or more linked sessions are executing or awaiting interaction.
+	// The run's work in linked sessions is executing or awaiting interaction.
 	AutomationRunStatusRunning AutomationRunStatus = "running"
 	// Execution finished successfully.
 	AutomationRunStatusCompleted AutomationRunStatus = "completed"
@@ -584,6 +659,63 @@ const (
 	AutomationRunOriginKindTrigger AutomationRunOriginKind = "trigger"
 )
 
+// Discriminant for {@link SearchTarget}.
+//
+// Stability: 1.0 - Early development.
+type SearchTargetKind string
+
+const (
+	// File paths.
+	SearchTargetKindFileNames SearchTargetKind = "fileNames"
+	// The text content of files.
+	SearchTargetKindFileText SearchTargetKind = "fileText"
+	// The host's sessions.
+	SearchTargetKindSessions SearchTargetKind = "sessions"
+	// The text of chat requests and responses.
+	SearchTargetKindChatMessages SearchTargetKind = "chatMessages"
+)
+
+// Discriminant for {@link SearchResult}.
+//
+// Stability: 1.0 - Early development.
+type SearchResultKind string
+
+const (
+	SearchResultKindFileName    SearchResultKind = "fileName"
+	SearchResultKindFileText    SearchResultKind = "fileText"
+	SearchResultKindSession     SearchResultKind = "session"
+	SearchResultKindChatMessage SearchResultKind = "chatMessage"
+)
+
+// Lifecycle status of a search.
+//
+// Stability: 1.0 - Early development.
+type SearchLifecycleStatus string
+
+const (
+	// The query changed and the host has not replaced the results yet.
+	// {@link SearchState.results} belong to the previous query.
+	SearchLifecycleStatusPending SearchLifecycleStatus = "pending"
+	// The host is searching.
+	SearchLifecycleStatusRunning SearchLifecycleStatus = "running"
+	// The host found every result for the query.
+	SearchLifecycleStatusCompleted SearchLifecycleStatus = "completed"
+	// The search failed.
+	SearchLifecycleStatusFailed SearchLifecycleStatus = "failed"
+)
+
+// Why a search completed.
+//
+// Stability: 1.0 - Early development.
+type SearchCompletionReason string
+
+const (
+	// The host searched every target.
+	SearchCompletionReasonExhausted SearchCompletionReason = "exhausted"
+	// The host stopped at the result limit. More results may exist.
+	SearchCompletionReasonLimitReached SearchCompletionReason = "limitReached"
+)
+
 // ─── Structs ──────────────────────────────────────────────────────────
 
 // Present when the host supports `createTcpConnection`.
@@ -600,26 +732,26 @@ type TcpConnectionsCapability struct {
 // Limits on data that one peer receives on a windowed subscription.
 //
 // All sizes are UTF-16 bytes: two bytes for each UTF-16 code unit of a JSON-RPC
-// message's complete text, as sent. For a `channel/frame` fragment, this
+// message's complete text, as sent. For a `channel/frame` notification, this
 // includes its envelope and escape characters. The same size is used for the
-// window, credit, and `maximumFrameBytes`. There is no negotiated limit on the
+// window, credit, and `maxFrameBytes`. There is no negotiated limit on the
 // size of a complete data message. Outstanding data is always less than
-// `windowBytes + maximumFrameBytes`.
+// `windowBytes + maxFrameBytes`.
 //
 // Stability: 1.0 - Early development.
 type ChannelReceiveLimits struct {
 	// The target amount of outstanding data. This is a soft target.
-	// The sender MUST NOT send a data message or fragment while outstanding data
-	// is equal to or greater than this value. The last message or fragment sent
+	// The sender MUST NOT send a data message or frame while outstanding data
+	// is equal to or greater than this value. The last message or frame sent
 	// before the window is full can go past it, so a message that fits within
-	// `maximumFrameBytes` can be sent whole even when it is larger than the
+	// `maxFrameBytes` can be sent whole even when it is larger than the
 	// remaining credit.
 	WindowBytes int64 `json:"windowBytes"`
 	// The largest JSON-RPC message that the sender can send for a data message.
 	// This is a hard limit, and MUST be at least 1024. For a `channel/frame`
 	// notification, it includes the envelope and escape characters. A larger data
-	// message MUST be split into smaller messages or sent in fragments.
-	MaximumFrameBytes int64 `json:"maximumFrameBytes"`
+	// message MUST be split into smaller messages or sent in frames.
+	MaxFrameBytes int64 `json:"maxFrameBytes"`
 }
 
 // The limits that the server accepted for a windowed subscription.
@@ -754,6 +886,12 @@ type RootState struct {
 	Terminals []TerminalInfo `json:"terminals,omitempty"`
 	// Agent host configuration schema and current values
 	Config *RootConfigState `json:"config,omitempty"`
+	// Model sources on this host, keyed by `id`: the sources agents offer
+	// models from, including ones clients registered. Clients use them to
+	// label and group each agent's {@link AgentInfo.models}.
+	//
+	// Stability: 1.0 - Early development.
+	ModelSources []ModelSource `json:"modelSources,omitempty"`
 	// Additional implementation-defined metadata about the agent host itself.
 	//
 	// Clients MAY look for well-known keys here to provide enhanced UI.
@@ -804,6 +942,13 @@ type AgentInfo struct {
 	// to gate features (multi-chat, fork) instead of switching on the provider
 	// id.
 	Capabilities *AgentCapabilities `json:"capabilities,omitempty"`
+	// Icons for UI display, such as in an agent picker.
+	Icons []Icon `json:"icons,omitempty"`
+	// Additional implementation-defined metadata for this agent.
+	// MUST NOT contain a credential.
+	//
+	// Clients MAY look for well-known keys here to provide enhanced UI.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // Static capabilities an {@link AgentInfo} advertises. Modelled after MCP
@@ -828,6 +973,11 @@ type AgentCapabilities struct {
 	// set and MUST NOT set more than one entry in
 	// {@link CreateSessionParams.workingDirectories}.
 	MultipleWorkingDirectories *MultipleWorkingDirectoriesCapability `json:"multipleWorkingDirectories,omitempty"`
+	// The agent serves models from registered model sources, in the listed
+	// definition formats.
+	//
+	// Stability: 1.0 - Early development.
+	ModelSourceRegistration *ModelSourceRegistrationCapability `json:"modelSourceRegistration,omitempty"`
 }
 
 // Options for the {@link AgentCapabilities.multipleChats} capability.
@@ -881,8 +1031,148 @@ type MultipleWorkingDirectoriesCapability struct {
 	PrimaryReplacement *bool `json:"primaryReplacement,omitempty"`
 }
 
+// Options for the {@link AgentCapabilities.modelSourceRegistration} capability.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceRegistrationCapability struct {
+	// Definition formats the agent reads, most preferred first.
+	Formats []ModelSourceFormatInfo `json:"formats"`
+}
+
+// A definition format an agent reads. An object so it can grow, for example
+// with a JSON Schema for the format's definitions.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceFormatInfo struct {
+	// A {@link ModelSourceRegistration.format} value.
+	Format string `json:"format"`
+}
+
+// How a client, or the host from its own configuration, registered a model
+// source.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceRegistration struct {
+	// The format of `definition`: the `format` of one of the agent's
+	// {@link ModelSourceRegistrationCapability.formats}.
+	//
+	// Agents choose the formats they read. Some may read these common names:
+	//
+	// - `'openaiCompatible'`: an endpoint that implements OpenAI's API.
+	// - `'anthropic'`: an endpoint that implements Anthropic's Messages API.
+	// - `'azureOpenai'`: an Azure OpenAI deployment.
+	// - `'gemini'`: Google's Gemini API.
+	//
+	// Other formats are named with a namespace, such as
+	// `example.com/model-source@1`, so they don't collide.
+	Format string `json:"format"`
+	// How to reach the source, in `format`: endpoint, wire API, models, and so
+	// on. The agent reads it. Every client can read it, so it MUST NOT contain
+	// a credential.
+	//
+	// An agent that reads one of the common format names might expect a shape
+	// like `{ endpoint, wireApi?, apiVersion?, models? }`, where `endpoint` is
+	// the API's base URI and each `models` entry is `{ id, name?,
+	// maxContextWindow?, maxOutputTokens?, supportsVision?, supportsTools? }`,
+	// named as in {@link SessionModelInfo}.
+	Definition map[string]json.RawMessage `json:"definition"`
+}
+
+// A source that an agent provider offers models from, such as a service,
+// subscription, or endpoint. The host lists the sources an agent provides
+// itself, and clients can register more with a definition.
+//
+// Stability: 1.0 - Early development.
+type ModelSource struct {
+	// Host-unique ID, chosen by whoever registers the source. Also the
+	// {@link SessionModelInfo.modelSourceId} of its models.
+	Id string `json:"id"`
+	// Agent provider whose agent serves the source's models.
+	Provider string `json:"provider"`
+	// Human-readable name.
+	DisplayName string `json:"displayName"`
+	// Icons for UI display.
+	Icons []Icon `json:"icons,omitempty"`
+	// How the source was registered. Absent on a source the agent provides
+	// itself.
+	Registration *ModelSourceRegistration `json:"registration,omitempty"`
+	// The source's status.
+	State ModelSourceState `json:"state"`
+	// RFC 9728 metadata for the endpoint a registered source's credential is
+	// for. Present whenever the source takes a credential, in every state, so
+	// any client can deliver or rotate one.
+	//
+	// `credentialResource.resource` is the endpoint URL as the definition
+	// names it, in any scheme the agent supports (for example
+	// `http://localhost:11434/v1`). It's the value a client passes back as
+	// `authenticate({ resource })`.
+	CredentialResource *ProtectedResourceMetadata `json:"credentialResource,omitempty"`
+	// The {@link AuthenticateParams.accountId} sent with the credential the
+	// host most recently accepted.
+	AccountId *string `json:"accountId,omitempty"`
+	// Additional implementation-defined metadata for this model source.
+	// MUST NOT contain a credential.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
+}
+
+// The agent is reading and validating the definition, or listing the
+// source's models again after a credential change.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceStartingState struct {
+	Kind ModelSourceStatus `json:"kind"`
+}
+
+// The source is usable, and its models are in the catalog of the agent named
+// by the model source's `provider`. They stay listed through later `starting`
+// and `authRequired` states.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceReadyState struct {
+	Kind ModelSourceStatus `json:"kind"`
+}
+
+// Why a model source needs a credential before it can be ready. Deliberately
+// carries no credential. The endpoint the credential is for is the
+// model source's {@link ModelSource.credentialResource}.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceAuthRequirement struct {
+	// Why a credential is needed.
+	Reason ModelSourceAuthRequiredReason `json:"reason"`
+	// Human-readable hint the host writes, for example "The endpoint rejected
+	// the API key."
+	Description *string `json:"description,omitempty"`
+}
+
+// The source needs a credential before it can be used. A client answers with
+// `authenticate`, the model source's `credentialResource.resource`, and a
+// {@link ModelSourceAuthenticateTarget}.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceAuthRequiredState struct {
+	// Why a credential is needed.
+	Reason ModelSourceAuthRequiredReason `json:"reason"`
+	// Human-readable hint the host writes, for example "The endpoint rejected
+	// the API key."
+	Description *string           `json:"description,omitempty"`
+	Kind        ModelSourceStatus `json:"kind"`
+}
+
+// The source failed, or the host declined it, for example by policy.
+//
+// Stability: 1.0 - Early development.
+type ModelSourceErrorState struct {
+	Kind ModelSourceStatus `json:"kind"`
+	// Error details the host writes. MUST NOT contain the credential.
+	Error ErrorInfo `json:"error"`
+}
+
 type SessionModelInfo struct {
-	// Model identifier
+	// Model identifier, unique within the agent's {@link AgentInfo.models}.
+	// When several model sources serve the same upstream model, the host gives
+	// each entry its own ID. A host SHOULD keep a model's ID across catalog
+	// updates and MUST NOT reuse an ID for a different source or upstream model.
 	Id string `json:"id"`
 	// Agent provider that owns this model. Matches {@link AgentInfo.provider}.
 	Provider string `json:"provider"`
@@ -915,6 +1205,10 @@ type SessionModelInfo struct {
 	// SHOULD fall back to a generic presentation for values they do not
 	// recognize.
 	Vendor *string `json:"vendor,omitempty"`
+	// The source this model comes from: the {@link ModelSource.id} of an entry
+	// in {@link RootState.modelSources} whose `provider` is this model's
+	// {@link provider}.
+	ModelSourceId *string `json:"modelSourceId,omitempty"`
 }
 
 // A model selection: the chosen model ID together with any model-specific
@@ -1109,6 +1403,17 @@ type SessionState struct {
 	// before subscribing. See {@link Changeset} for the full shape and
 	// {@link /guide/changesets | Changesets} for an overview of the model.
 	Changesets []Changeset `json:"changesets,omitempty"`
+	// Git repositories this session works in. Clients expand the
+	// `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+	// entry's {@link Repository.id}.
+	//
+	// The repository of the first working directory comes first, and clients
+	// use the first entry as the default selection. Absent means the host
+	// doesn't report repositories; empty means the session has none. Updated
+	// with `session/repositoriesChanged`.
+	//
+	// Stability: 1.0 - Early development.
+	Repositories []Repository `json:"repositories,omitempty"`
 	// Outstanding input the session is blocked on, aggregated across every chat
 	// so a client can discover and answer it from the session channel alone,
 	// without subscribing to individual chats.
@@ -1448,11 +1753,11 @@ type ChatState struct {
 	// compatibility.
 	Interactivity *ChatInteractivity `json:"interactivity,omitempty"`
 	// Agent provider ID backing this chat. Absent means the session's
-	// {@link SessionMetadata.provider | `provider`}; hosts set it when it
-	// differs. The chat's agent never changes, but `provider` is reported
-	// relative to its session, so `chat/moved` may set or clear it. Like
-	// `resource`, it is omitted from `session/chatUpdated` changes. Forks and
-	// side chats use the source chat's agent.
+	// {@link SessionMetadata.provider | agent provider}; hosts set it when it
+	// differs. The chat's agent provider never changes, but `provider` is
+	// reported relative to its session, so `chat/moved` may set or clear it.
+	// `session/chatUpdated` does not carry it. Forks and side chats use the
+	// source chat's agent provider.
 	//
 	// Stability: 1.0 - Early development.
 	Provider *string `json:"provider,omitempty"`
@@ -1477,6 +1782,19 @@ type ChatState struct {
 	// This catalogue is intentionally absent from {@link ChatSummary}; clients
 	// obtain it by subscribing to the chat channel.
 	Changesets []Changeset `json:"changesets,omitempty"`
+	// The repositories of the owning session's
+	// {@link SessionState.repositories | `repositories`} that this chat's
+	// effective working directories contain, with the same ids. The repository
+	// of the chat's first effective working directory comes first, and clients
+	// use the first entry as the default selection. Absent means the host
+	// doesn't report repositories; empty means the chat has none. Updated with
+	// `chat/repositoriesChanged`.
+	//
+	// Like {@link ChatState.changesets | changesets}, this is intentionally
+	// absent from {@link ChatSummary}.
+	//
+	// Stability: 1.0 - Early development.
+	Repositories []Repository `json:"repositories,omitempty"`
 	// Work running in the background for this chat, such as shells and
 	// subagents. Only active work is listed: hosts remove an entry once the work
 	// ends. An entry may have been started by an earlier turn rather than the
@@ -1494,7 +1812,10 @@ type ChatState struct {
 	Canvases []CanvasReference `json:"canvases,omitempty"`
 	// This chat's configuration. See {@link ChatConfigState}.
 	Config *ChatConfigState `json:"config,omitempty"`
-	// Completed turns
+	// Completed turns, oldest first.
+	//
+	// Entries may be {@link DeferredTurn | deferred} only for clients that
+	// declared {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
 	Turns []Turn `json:"turns"`
 	// Cursor for loading older completed turns into this chat state.
 	//
@@ -1502,6 +1823,13 @@ type ChatState struct {
 	// available. Pass this opaque cursor to `fetchTurns`; the host MUST insert
 	// the loaded turns into state and update or clear this cursor before
 	// responding. Absence means the state contains all retained turns.
+	//
+	// Hosts SHOULD NOT set this for clients that declared
+	// {@link ClientCapabilities.deferredTurns | `deferredTurns`}. Instead, they
+	// SHOULD send every retained turn and defer the ones the client doesn't need
+	// yet.
+	//
+	// Stability: 3 - Legacy.
 	TurnsNextCursor *string `json:"turnsNextCursor,omitempty"`
 	// Currently in-progress turn
 	ActiveTurn *ActiveTurn `json:"activeTurn,omitempty"`
@@ -1572,7 +1900,7 @@ type CanvasState struct {
 	//
 	// Source URIs MUST be redacted from diagnostic logs and MUST NOT be reused
 	// from persisted state after a provider or host restart.
-	Url *URI `json:"url,omitempty"`
+	Uri *URI `json:"uri,omitempty"`
 }
 
 // Lightweight catalog entry for a chat, carried in
@@ -1780,7 +2108,7 @@ type SessionConfigState struct {
 type ChatConfigState struct {
 	// Config schema for this chat's `chatMutable` properties. Absent means the
 	// session's schema. Hosts set it, as the chat's own schema, when the chat's
-	// {@link ChatState.provider | `provider`} differs from the session's; when
+	// {@link ChatState.provider | agent provider} differs from the session's; when
 	// present, clients use it instead of the session's schema.
 	//
 	// Stability: 1.0 - Early development.
@@ -1791,8 +2119,8 @@ type ChatConfigState struct {
 	Values map[string]json.RawMessage `json:"values"`
 }
 
-// A completed request/response cycle.
-type Turn struct {
+// A completed request/response cycle, including its full response.
+type MaterializedTurn struct {
 	// Turn identifier
 	Id string `json:"id"`
 	// ISO 8601 timestamp when this turn started.
@@ -1801,11 +2129,40 @@ type Turn struct {
 	Duration *int64 `json:"duration,omitempty"`
 	// The message that initiated the turn
 	Message Message `json:"message"`
+	// Token usage info
+	Usage *UsageInfo `json:"usage,omitempty"`
+	// How the turn ended
+	State TurnState `json:"state"`
 	// All response content in stream order: text, tool calls, reasoning, and content refs.
 	//
 	// Consumers should derive display text by concatenating markdown parts,
 	// and find tool calls by filtering for `ToolCall` parts.
 	ResponseParts []ResponsePart `json:"responseParts"`
+}
+
+// A completed turn whose response the host has not sent yet.
+//
+// The turn keeps its position in {@link ChatState.turns}, so clients can show
+// the initiating message and outcome without downloading the response.
+// Request the response with {@link FetchDeferredTurnsParams | `fetchDeferredTurns`};
+// the host replaces the entry in place with a {@link MaterializedTurn} via
+// {@link ChatTurnsMaterializedAction | `chat/turnsMaterialized`}.
+//
+// Hosts MUST NOT send a `DeferredTurn` to a client that did not declare
+// {@link ClientCapabilities.deferredTurns | `deferredTurns`}, in a snapshot,
+// action, or command result. Those clients receive the corresponding
+// {@link MaterializedTurn}.
+//
+// Stability: 1.0 - Early development.
+type DeferredTurn struct {
+	// Turn identifier
+	Id string `json:"id"`
+	// ISO 8601 timestamp when this turn started.
+	StartedAt *string `json:"startedAt,omitempty"`
+	// Turn duration in milliseconds.
+	Duration *int64 `json:"duration,omitempty"`
+	// The message that initiated the turn
+	Message Message `json:"message"`
 	// Token usage info
 	Usage *UsageInfo `json:"usage,omitempty"`
 	// How the turn ended
@@ -3831,7 +4188,7 @@ type AhpMcpUiHostCapabilities struct {
 	// Producer proxies the MCP `resources/*` methods to the upstream server.
 	ServerResources *json.RawMessage `json:"serverResources,omitempty"`
 	// Producer accepts `notifications/message` log entries from the App via `mcpNotification`.
-	Logging map[string]json.RawMessage `json:"logging,omitempty"`
+	Logging *map[string]json.RawMessage `json:"logging,omitempty"`
 	// Producer serves `sampling/createMessage` via `mcpMethodCall`.
 	Sampling *json.RawMessage `json:"sampling,omitempty"`
 	// Extra contains unrecognized wire members retained for full-object edits.
@@ -4248,6 +4605,12 @@ type UsageInfo struct {
 type ErrorInfo struct {
 	// Error type identifier
 	ErrorType string `json:"errorType"`
+	// The {@link AhpErrorCodes} value for this error, when one applies. For
+	// example, a turn whose registered model source can't serve it ends with
+	// `ModelSourceUnavailable`.
+	//
+	// Stability: 1.0 - Early development.
+	ErrorCode *AhpErrorCode `json:"errorCode,omitempty"`
 	// Human-readable error message
 	Message string `json:"message"`
 	// Stack trace
@@ -4262,12 +4625,12 @@ type ErrorInfo struct {
 
 func (v *ErrorInfo) UnmarshalJSON(data []byte) error {
 	type wire ErrorInfo
-	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "errorType", "message", "stack", "_meta")
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "errorType", "errorCode", "message", "stack", "_meta")
 }
 
 func (v ErrorInfo) MarshalJSON() ([]byte, error) {
 	type wire ErrorInfo
-	return marshalWithExtra(wire(v), v.Extra, "errorType", "message", "stack", "_meta")
+	return marshalWithExtra(wire(v), v.Extra, "errorType", "errorCode", "message", "stack", "_meta")
 }
 
 // A point-in-time snapshot of a subscribed resource's state, returned by
@@ -4296,6 +4659,25 @@ type Snapshot struct {
 type EmptyState struct {
 }
 
+// A Git repository that a session or chat works in.
+//
+// Listed in {@link SessionState.repositories} and
+// {@link ChatState.repositories}. Clients expand the `{repositoryId}`
+// variable of a {@link Changeset.uriTemplate} with {@link Repository.id}.
+//
+// Stability: 1.0 - Early development.
+type Repository struct {
+	// Opaque host-issued identifier. The host persists it with the session, so
+	// it stays the same across host and client restarts, and when the
+	// repository moves into a worktree. The host never reuses it for another
+	// repository of the same session. MUST NOT contain `/`.
+	Id string `json:"id"`
+	// Current repository root: the worktree root when the session works in a
+	// worktree. Lets clients match {@link Repository.id} to repository data
+	// they already have. Clients MUST NOT use it as an identity.
+	Root URI `json:"root"`
+}
+
 // Catalogue entry describing one changeset the server can produce for a
 // session or chat.
 //
@@ -4319,6 +4701,10 @@ type Changeset struct {
 	// | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
 	// | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
 	// | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+	// | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+	//
+	// Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare
+	// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
 	//
 	// Future protocol versions MAY add new well-known variables.
 	UriTemplate string `json:"uriTemplate"`
@@ -4338,6 +4724,12 @@ type Changeset struct {
 	// - `'compare-turns'`: a diff between two turns. Typically paired with
 	//   `{originalTurnId}` and `{modifiedTurnId}` variables in
 	//   {@link uriTemplate}.
+	//
+	// When the advertising session or chat lists `repositories` and the client
+	// declared
+	// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+	// the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+	// `{repositoryId}` variable, rather than once per repository.
 	//
 	// Implementations MAY provide additional values; clients SHOULD fall back
 	// to a reasonable default when an unknown value is encountered.
@@ -4365,7 +4757,7 @@ type ChangesetCapabilities struct {
 	// {@link ChangesetFilesReviewChangedAction | `changeset/filesReviewChanged`} to
 	// set each file's {@link ChangesetFile.reviewed} flag. Clients that omit
 	// handling MUST treat the changeset as non-reviewable.
-	Review map[string]json.RawMessage `json:"review,omitempty"`
+	Review *map[string]json.RawMessage `json:"review,omitempty"`
 }
 
 // Full state for a single changeset, returned when a client subscribes to
@@ -4375,6 +4767,16 @@ type ChangesetCapabilities struct {
 // not redundantly carry it (or the catalogue's `id`, `label`, etc.).
 // Aggregate counts (`additions`, `deletions`, `files`) are likewise
 // omitted: clients trivially compute them from `files[].edit.diff`.
+//
+// When the URI was expanded with a {@link Repository.id}, the state covers
+// that repository only: `files` and `operations` are about it alone, so an
+// operation such as a commit acts on it alone. If the id isn't in the
+// advertising session's or chat's current `repositories`, the host sets
+// `status` to {@link ChangesetStatus.Error | Error}, with `error.errorType`
+// `'repositoryNotFound'` and `error.errorCode`
+// {@link AhpErrorCodes.RepositoryNotFound | RepositoryNotFound}, and keeps
+// the subscription open; the client picks another repository from the
+// current list.
 type ChangesetState struct {
 	// Computation lifecycle.
 	Status ChangesetStatus `json:"status"`
@@ -4419,9 +4821,12 @@ type ChangesetFile struct {
 	// echo in {@link ChangesetOperationTarget.nonce}.
 	// Hosts SHOULD update a published nonce whenever contents of the file change.
 	Nonce *string `json:"nonce,omitempty"`
-	// Whether the host reports an ongoing edit to this file.
-	// This is advisory; false or absent does not guarantee that modifying the file is safe.
-	IsEditing *bool `json:"isEditing,omitempty"`
+	// Host-reported activity on this file, as a bitset of
+	// {@link ChangesetFileStatus} flags. Absent or `0` means no activity is
+	// reported. This is advisory; the absence of
+	// {@link ChangesetFileStatus.Editing} does not guarantee that modifying the
+	// file is safe.
+	Status *ChangesetFileStatus `json:"status,omitempty"`
 }
 
 // A server-declared invokable verb the client can run against a
@@ -4628,7 +5033,8 @@ type ResourceChange struct {
 	Type ResourceChangeType `json:"type"`
 }
 
-// Provenance recorded on a session created for an automation run.
+// Provenance recorded on a session created for an automation run. Runs that
+// later continue the session don't change it.
 //
 // The links let clients navigate from an ordinary session to the task-level
 // run and its durable definition. The session channel remains authoritative
@@ -4751,6 +5157,36 @@ func (v AutomationEventTrigger) MarshalJSON() ([]byte, error) {
 	return marshalWithExtra(wire(v), v.Extra, "id", "kind", "type", "title", "description", "events", "config")
 }
 
+// Starts one run at a fixed time evaluated by the host.
+//
+// The trigger fires at most once for a given {@link runAt}. Updating
+// {@link runAt} moves the occurrence to the new time; the previous time no
+// longer fires.
+type AutomationOneTimeTrigger struct {
+	// Identifier unique and stable within this automation definition. Recorded in
+	// {@link AutomationTriggeredRunOrigin.triggerId} when this trigger creates a
+	// run.
+	Id   string                `json:"id"`
+	Kind AutomationTriggerKind `json:"kind"`
+	// Scheduled run timestamp in ISO 8601 format.
+	RunAt string `json:"runAt"`
+	// Policy when {@link runAt} passes while automatic execution is unavailable.
+	// Omission is equivalent to {@link AutomationMisfirePolicy.RunOnce}.
+	MisfirePolicy *AutomationMisfirePolicy `json:"misfirePolicy,omitempty"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *AutomationOneTimeTrigger) UnmarshalJSON(data []byte) error {
+	type wire AutomationOneTimeTrigger
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "id", "kind", "runAt", "misfirePolicy")
+}
+
+func (v AutomationOneTimeTrigger) MarshalJSON() ([]byte, error) {
+	type wire AutomationOneTimeTrigger
+	return marshalWithExtra(wire(v), v.Extra, "id", "kind", "runAt", "misfirePolicy")
+}
+
 // Describes one host-defined trigger event.
 type AutomationTriggerEventDefinition struct {
 	// Stable event id.
@@ -4792,10 +5228,11 @@ type AutomationTriggerDefinition struct {
 	ConfigSchema *ConfigSchema `json:"configSchema,omitempty"`
 }
 
-// Template from which the host creates a fresh session for each automation run.
-//
-// The host revalidates every selection when the run starts. Definitions never
-// carry credentials, confirmation decisions, or durable permission grants.
+// Template from which the host creates a session for an automation run.
+// {@link AutomationDefinition.target} decides whether a run creates one. In a
+// session a run continues, only {@link AutomationSessionTemplate.model |
+// `model`} and {@link AutomationSessionTemplate.agent | `agent`} apply, to the
+// run's message.
 type AutomationSessionTemplate struct {
 	// Provider id matching {@link AgentInfo.provider}. Omit to use the host's default provider.
 	Provider *string `json:"provider,omitempty"`
@@ -4813,7 +5250,7 @@ type AutomationSessionTemplate struct {
 	// {@link CreateSessionParams.config}, normally obtained from
 	// {@link ResolveSessionConfigResult.values}.
 	Config map[string]json.RawMessage `json:"config,omitempty"`
-	// Client plugins to make available in every run session, in the same
+	// Client plugins to make available in every session a run creates, in the same
 	// published shape as
 	// {@link SessionActiveClient.customizations | `activeClients[].customizations`}.
 	// Entries are keyed by `id`.
@@ -4853,17 +5290,18 @@ func (v AutomationSessionTemplate) MarshalJSON() ([]byte, error) {
 
 // Durable, client-editable definition of an automation.
 //
-// A definition combines the initial automation message, the session template
-// used for each run, and zero or more automatic triggers. Run history,
+// A definition combines the message each run sends, the session template, the
+// run target, and zero or more automatic triggers. Run history,
 // timestamps, and currently allowed operations live on
 // {@link AutomationEntry} rather than in the definition.
 type AutomationDefinition struct {
 	// Human-readable automation name.
 	Title string `json:"title"`
-	// Initial message sent to every newly created run session. Its
+	// Message each run sends (see {@link AutomationDefinition.target}). Its
 	// {@link Message.origin} kind MUST be {@link MessageKind.Automation}.
 	Message Message `json:"message"`
-	// Template used to create fresh sessions for each run.
+	// Template for the sessions runs create. Its model and agent also apply to
+	// a run's turn in a continued session.
 	Session AutomationSessionTemplate `json:"session"`
 	// Whether automatic triggers may create runs. Manual runs remain available
 	// whenever {@link AutomationOperation.Run} is advertised.
@@ -4887,6 +5325,9 @@ type AutomationDefinition struct {
 	// Opaque implementation-defined metadata. Clients MUST preserve unknown
 	// entries when updating the definition.
 	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
+	// Where each run sends {@link AutomationDefinition.message}. Absence means
+	// {@link AutomationTargetKind.NewSession}.
+	Target *AutomationTarget `json:"target,omitempty"`
 }
 
 // Partial replacement of editable {@link AutomationDefinition} fields.
@@ -4918,6 +5359,8 @@ type AutomationDefinitionPatch struct {
 	DisableConditions *[]AutomationDisableCondition `json:"disableConditions,omitempty"`
 	// Complete replacement {@link AutomationDefinition._meta}.
 	Meta *map[string]json.RawMessage `json:"_meta,omitempty"`
+	// Replacement {@link AutomationDefinition.target}.
+	Target *AutomationTarget `json:"target,omitempty"`
 }
 
 // Stops scheduling after a fixed number of scheduled runs.
@@ -4958,6 +5401,125 @@ func (v AutomationAfterDateCondition) MarshalJSON() ([]byte, error) {
 	return marshalWithExtra(wire(v), v.Extra, "kind", "date")
 }
 
+// Each run creates a session from {@link AutomationDefinition.session}.
+type AutomationNewSessionTarget struct {
+	Kind AutomationTargetKind `json:"kind"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *AutomationNewSessionTarget) UnmarshalJSON(data []byte) error {
+	type wire AutomationNewSessionTarget
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "kind")
+}
+
+func (v AutomationNewSessionTarget) MarshalJSON() ([]byte, error) {
+	type wire AutomationNewSessionTarget
+	return marshalWithExtra(wire(v), v.Extra, "kind")
+}
+
+// Each run continues the session of the automation's previous run, so a
+// recurring automation keeps one conversation.
+//
+// The previous run's session is the
+// {@link AutomationRunState.primarySession | primary session} of the most
+// recently created earlier run of this automation that has one, even if that
+// run was pruned from {@link AutomationEntry.runs}. The host decides whether
+// that session is still usable. A session that was removed or archived, that
+// has no {@link SessionState.defaultChat | default chat}, or that the
+// automation may no longer drive, is never usable. The host MAY also treat a
+// session as unusable when it can't honor the current template, for example
+// after its agent provider, working directories, or configuration changed.
+// When there is no usable session, the run creates one from
+// {@link AutomationDefinition.session}, as with
+// {@link AutomationNewSessionTarget}, and later runs continue that session.
+// The host resolves targets and starts turns in run creation order, so
+// overlapping runs share one session instead of each creating one.
+//
+// When a run reuses a session, the host:
+//
+//   - links the session to the run with
+//     {@link AutomationRunSessionSetAction | `automationRun/sessionSet`} and
+//     makes it the run's primary session before delivering the message;
+//   - adds {@link AutomationDefinition.message} to the session's default chat
+//     as a {@link PendingMessageKind.Queued | queued} pending message, so it
+//     never steers an active turn and starts a turn once the chat is idle;
+//   - does not reapply {@link AutomationDefinition.session}, so the session
+//     keeps its agent provider, configuration, and working directories. The
+//     template's `model` and `agent` still apply to the queued message, as for
+//     every run. The host MAY update the session's copies of the automation's
+//     customizations to match {@link AutomationEntry.customizations}.
+//
+// The run stays `pending` while its message waits and becomes `running` when
+// a turn starts from it. It ends with the outcome of that turn. If its
+// queued message is withdrawn without a turn starting from it, the run is
+// `cancelled`. Cancelling the run removes its queued message or cancels its
+// turn, and never affects other turns in the session. If the session becomes
+// unusable before a turn starts from the message, the host removes the queued
+// message, if its chat still exists, and the run fails.
+//
+// {@link SessionMetadata.origin} keeps naming the run that created the
+// session.
+type AutomationPreviousSessionTarget struct {
+	Kind AutomationTargetKind `json:"kind"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *AutomationPreviousSessionTarget) UnmarshalJSON(data []byte) error {
+	type wire AutomationPreviousSessionTarget
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "kind")
+}
+
+func (v AutomationPreviousSessionTarget) MarshalJSON() ([]byte, error) {
+	type wire AutomationPreviousSessionTarget
+	return marshalWithExtra(wire(v), v.Extra, "kind")
+}
+
+// Each run sends its message to one existing chat, such as the conversation
+// in which a user asked for a recurring check.
+//
+// The host MUST reject a create or update request whose chat doesn't exist or
+// that the automation may not drive. When it accepts one, it sets
+// {@link AutomationChatTarget.session | `session`} to the session that
+// currently owns the chat, replacing any submitted value.
+//
+// Each run delivers its message the way an
+// {@link AutomationPreviousSessionTarget} run does when it reuses a session,
+// with the same run lifecycle: the host links the session to the run, makes it
+// the run's primary session, and adds {@link AutomationDefinition.message} to
+// the chat as a {@link PendingMessageKind.Queued | queued} pending message.
+// The run never creates a session, and the host applies only the template's
+// `model` and `agent`, to the queued message. It does not change the
+// session's agent provider, configuration, working directories, or
+// customizations.
+//
+// If the chat no longer exists, or the automation may no longer drive it, the
+// run fails. When that happens after the message was queued, the host first
+// removes the queued message, if the chat still exists.
+type AutomationChatTarget struct {
+	Kind AutomationTargetKind `json:"kind"`
+	// Session that currently owns {@link AutomationChatTarget.chat}. The host
+	// maintains it: when the chat moves to another session, the host updates
+	// the definition and publishes it with
+	// {@link AutomationSetAction | `automation/set`}.
+	Session URI `json:"session"`
+	// Chat that receives each run's message.
+	Chat URI `json:"chat"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *AutomationChatTarget) UnmarshalJSON(data []byte) error {
+	type wire AutomationChatTarget
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "kind", "session", "chat")
+}
+
+func (v AutomationChatTarget) MarshalJSON() ([]byte, error) {
+	type wire AutomationChatTarget
+	return marshalWithExtra(wire(v), v.Extra, "kind", "session", "chat")
+}
+
 // Authoritative state of one automation in {@link AutomationState.entries}.
 //
 // The host owns trigger evaluation, run claims, run retention, and operation
@@ -4968,7 +5530,7 @@ type AutomationEntry struct {
 	Resource URI `json:"resource"`
 	// Current durable definition.
 	Definition AutomationDefinition `json:"definition"`
-	// Earliest schedule occurrence awaiting evaluation, as an ISO 8601 timestamp. It may be in the past while catch-up is pending.
+	// Earliest schedule or one-time occurrence awaiting evaluation, as an ISO 8601 timestamp. It may be in the past while catch-up is pending.
 	NextRunAt *string `json:"nextRunAt,omitempty"`
 	// Host-owned count of scheduled runs consumed against the current
 	// {@link AutomationAfterRunsCondition} allowance. Authoritative usage for the
@@ -5000,7 +5562,7 @@ type AutomationEntry struct {
 	// connected. `clientId` is absent because the copy no longer depends on a
 	// client.
 	//
-	// Every run session receives these plugins in
+	// Every session a run creates receives these plugins in
 	// {@link SessionState.customizations}, with the enablement from the
 	// matching template entry.
 	Customizations []PluginCustomization `json:"customizations,omitempty"`
@@ -5034,11 +5596,12 @@ type AutomationManualRunOrigin struct {
 // Origin recorded for a run created by one of the automation's triggers.
 type AutomationTriggeredRunOrigin struct {
 	Kind AutomationRunOriginKind `json:"kind"`
-	// Matches the stable {@link AutomationScheduleTrigger.id} or
-	// {@link AutomationEventTrigger.id} in the definition.
+	// Matches the stable {@link AutomationScheduleTrigger.id},
+	// {@link AutomationEventTrigger.id}, or {@link AutomationOneTimeTrigger.id}
+	// in the definition.
 	TriggerId string `json:"triggerId"`
 	// Intended schedule occurrence as an ISO 8601 timestamp. Present for
-	// schedule triggers and normally absent for event triggers.
+	// schedule and one-time triggers and normally absent for event triggers.
 	ScheduledFor *string `json:"scheduledFor,omitempty"`
 	// `true` when this is a catch-up run created by
 	// {@link AutomationMisfirePolicy.RunOnce}.
@@ -5048,14 +5611,16 @@ type AutomationTriggeredRunOrigin struct {
 	Event map[string]json.RawMessage `json:"event,omitempty"`
 }
 
-// A durable run exists but has not begun external execution.
+// A durable run exists but has not begun external execution. A run that
+// continues a session also stays pending while that session's chat runs
+// another turn (see {@link AutomationPreviousSessionTarget}).
 type AutomationPendingRunLifecycle struct {
 	Status AutomationRunStatus `json:"status"`
 	// Run creation timestamp in ISO 8601 format.
 	CreatedAt string `json:"createdAt"`
 }
 
-// The run is executing linked sessions or awaiting interaction on them.
+// The run's work in linked sessions is executing or awaiting interaction.
 //
 // Linked {@link SessionState.status} and {@link SessionState.inputNeeded}
 // remain authoritative for whether user attention or client-side work is
@@ -5077,7 +5642,7 @@ type AutomationCompletedRunLifecycle struct {
 	StartedAt string `json:"startedAt"`
 	// Completion timestamp in ISO 8601 format.
 	CompletedAt string `json:"completedAt"`
-	// Optional aggregate model usage across all linked sessions.
+	// Optional aggregate model usage of the run's work in its linked sessions.
 	Usage *UsageInfo `json:"usage,omitempty"`
 }
 
@@ -5149,12 +5714,319 @@ type AutomationRunState struct {
 	Lifecycle AutomationRunLifecycle `json:"lifecycle"`
 	// Ordered, unique session URIs belonging to this run, each matching
 	// {@link SessionState.resource}. Entries may represent retries, parallel
-	// workers, or delegated attempts.
+	// workers, delegated attempts, or a session continued from an earlier run.
 	Sessions []URI `json:"sessions"`
 	// Member of {@link AutomationRunState.sessions} that the host recommends opening first.
 	PrimarySession *URI `json:"primarySession,omitempty"`
 	// Opaque host-defined run metadata.
 	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
+}
+
+// Present when the host supports `createSearch`.
+//
+// Stability: 1.0 - Early development.
+type SearchCapability struct {
+	// The target kinds the host can search. A client MUST NOT send a
+	// {@link SearchTarget} whose kind is not listed here.
+	Targets []SearchTargetKind `json:"targets"`
+}
+
+// What a search looks for and where.
+//
+// The client sends a query in `createSearch` and replaces it with
+// {@link SearchQueryChangedAction | `search/queryChanged`}.
+//
+// Stability: 1.0 - Early development.
+type SearchQuery struct {
+	// The text to search for. Its meaning depends on the target: see
+	// {@link SearchTarget}. An empty `text` matches nothing; the host completes
+	// the search with no results.
+	Text string `json:"text"`
+	// Match case. Defaults to `false`.
+	MatchCase *bool `json:"matchCase,omitempty"`
+	// Match only whole words. Defaults to `false`.
+	WholeWord *bool `json:"wholeWord,omitempty"`
+	// Treat `text` as a regular expression. Defaults to `false`.
+	IsRegex *bool `json:"isRegex,omitempty"`
+	// A hint that precise matching isn't expected, for example because the
+	// search powers a quick-find picker. The host MAY then match loosely, rank
+	// results by how well they match, and ignore {@link isRegex} and
+	// {@link wholeWord}. Defaults to `false`.
+	Fuzzy *bool `json:"fuzzy,omitempty"`
+	// Where to search. MUST contain at least one target.
+	Targets []SearchTarget `json:"targets"`
+	// The maximum number of results. The host MAY apply a lower limit, and
+	// completes the search with {@link SearchCompletionReason.LimitReached}
+	// when it reaches the limit that applies.
+	MaxResults *int64 `json:"maxResults,omitempty"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *SearchQuery) UnmarshalJSON(data []byte) error {
+	type wire SearchQuery
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "text", "matchCase", "wholeWord", "isRegex", "fuzzy", "targets", "maxResults")
+}
+
+func (v SearchQuery) MarshalJSON() ([]byte, error) {
+	type wire SearchQuery
+	return marshalWithExtra(wire(v), v.Extra, "text", "matchCase", "wholeWord", "isRegex", "fuzzy", "targets", "maxResults")
+}
+
+// Searches file paths under {@link FileSearchTargetBase.roots}.
+//
+// The host decides how to match {@link SearchQuery.text} against file paths,
+// for example with fuzzy matching, and which query options apply. Results
+// are {@link FileNameSearchResult}s.
+//
+// Stability: 1.0 - Early development.
+type FileNamesSearchTarget struct {
+	// The folders to search. MUST contain at least one URI.
+	Roots []URI `json:"roots"`
+	// Glob patterns relative to a root. When present, only matching files are searched.
+	Includes []string `json:"includes,omitempty"`
+	// Glob patterns relative to a root. Matching files are not searched.
+	Excludes []string `json:"excludes,omitempty"`
+	// Also search files that the host's ignore rules, such as `.gitignore`
+	// files, would otherwise skip. Defaults to `false`. `excludes` still apply.
+	IncludeIgnored *bool            `json:"includeIgnored,omitempty"`
+	Kind           SearchTargetKind `json:"kind"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *FileNamesSearchTarget) UnmarshalJSON(data []byte) error {
+	type wire FileNamesSearchTarget
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "roots", "includes", "excludes", "includeIgnored", "kind")
+}
+
+func (v FileNamesSearchTarget) MarshalJSON() ([]byte, error) {
+	type wire FileNamesSearchTarget
+	return marshalWithExtra(wire(v), v.Extra, "roots", "includes", "excludes", "includeIgnored", "kind")
+}
+
+// Searches the text content of files under {@link FileSearchTargetBase.roots}.
+// Results are {@link FileTextSearchResult}s.
+//
+// Stability: 1.0 - Early development.
+type FileTextSearchTarget struct {
+	// The folders to search. MUST contain at least one URI.
+	Roots []URI `json:"roots"`
+	// Glob patterns relative to a root. When present, only matching files are searched.
+	Includes []string `json:"includes,omitempty"`
+	// Glob patterns relative to a root. Matching files are not searched.
+	Excludes []string `json:"excludes,omitempty"`
+	// Also search files that the host's ignore rules, such as `.gitignore`
+	// files, would otherwise skip. Defaults to `false`. `excludes` still apply.
+	IncludeIgnored *bool            `json:"includeIgnored,omitempty"`
+	Kind           SearchTargetKind `json:"kind"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *FileTextSearchTarget) UnmarshalJSON(data []byte) error {
+	type wire FileTextSearchTarget
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "roots", "includes", "excludes", "includeIgnored", "kind")
+}
+
+func (v FileTextSearchTarget) MarshalJSON() ([]byte, error) {
+	type wire FileTextSearchTarget
+	return marshalWithExtra(wire(v), v.Extra, "roots", "includes", "excludes", "includeIgnored", "kind")
+}
+
+// Searches the host's sessions, the same sessions that `listSessions`
+// returns. The host decides which session content it matches, for example
+// titles or requests. Results are {@link SessionSearchResult}s.
+//
+// Stability: 1.0 - Early development.
+type SessionsSearchTarget struct {
+	Kind SearchTargetKind `json:"kind"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *SessionsSearchTarget) UnmarshalJSON(data []byte) error {
+	type wire SessionsSearchTarget
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "kind")
+}
+
+func (v SessionsSearchTarget) MarshalJSON() ([]byte, error) {
+	type wire SessionsSearchTarget
+	return marshalWithExtra(wire(v), v.Extra, "kind")
+}
+
+// Searches the visible text of chat requests and responses, including the
+// responses of deferred turns. Results are
+// {@link ChatMessageSearchResult}s.
+//
+// Stability: 1.0 - Early development.
+type ChatMessagesSearchTarget struct {
+	Kind SearchTargetKind `json:"kind"`
+	// The chats to search. MUST contain at least one chat URI.
+	Chats []URI `json:"chats"`
+	// Extra contains unrecognized wire members retained for full-object edits.
+	Extra map[string]json.RawMessage `json:"-"`
+}
+
+func (v *ChatMessagesSearchTarget) UnmarshalJSON(data []byte) error {
+	type wire ChatMessagesSearchTarget
+	return unmarshalWithExtra(data, (*wire)(v), &v.Extra, "kind", "chats")
+}
+
+func (v ChatMessagesSearchTarget) MarshalJSON() ([]byte, error) {
+	type wire ChatMessagesSearchTarget
+	return marshalWithExtra(wire(v), v.Extra, "kind", "chats")
+}
+
+// A matched span within {@link SearchMatch.text}: the half-open interval
+// `[rangeStart, rangeEnd)` of character offsets, measured in UTF-16 code
+// units, as in {@link CompletionItem.rangeStart}.
+//
+// Stability: 1.0 - Early development.
+type SearchHighlight struct {
+	// The start of the span.
+	RangeStart int64 `json:"rangeStart"`
+	// The end of the span, exclusive. MUST be greater than {@link rangeStart}
+	// and at most the length of {@link SearchMatch.text}.
+	RangeEnd int64 `json:"rangeEnd"`
+}
+
+// The matched text of a result, with the matched spans highlighted. The host
+// chooses how much text around the match to include.
+//
+// Stability: 1.0 - Early development.
+type SearchMatch struct {
+	// The text to display.
+	Text string `json:"text"`
+	// The matched spans, in order. Spans MUST NOT overlap.
+	Highlights []SearchHighlight `json:"highlights"`
+}
+
+// A file whose path matches. {@link SearchResultBase.resource} is the file;
+// the match text is its path, usually relative to the root that contains it.
+//
+// Stability: 1.0 - Early development.
+type FileNameSearchResult struct {
+	// The resource that contains the match.
+	Resource URI `json:"resource"`
+	// The text to display, with the matched spans highlighted.
+	Match SearchMatch `json:"match"`
+	// How well the result matches; higher is better. Scores have no fixed
+	// range, and are comparable across all results of one search. Clients
+	// SHOULD show results in descending score order. A host that does not rank
+	// results omits the score.
+	Score *float64         `json:"score,omitempty"`
+	Kind  SearchResultKind `json:"kind"`
+}
+
+// A match in the text of a file. {@link SearchResultBase.resource} is the
+// file; the match text is the text around the match, usually its line.
+//
+// Stability: 1.0 - Early development.
+type FileTextSearchResult struct {
+	// The resource that contains the match.
+	Resource URI `json:"resource"`
+	// The text to display, with the matched spans highlighted.
+	Match SearchMatch `json:"match"`
+	// How well the result matches; higher is better. Scores have no fixed
+	// range, and are comparable across all results of one search. Clients
+	// SHOULD show results in descending score order. A host that does not rank
+	// results omits the score.
+	Score *float64         `json:"score,omitempty"`
+	Kind  SearchResultKind `json:"kind"`
+	// The location of the match in the file.
+	Range TextRange `json:"range"`
+}
+
+// A session whose content matches. {@link SearchResultBase.resource} is the
+// session URI.
+//
+// Stability: 1.0 - Early development.
+type SessionSearchResult struct {
+	// The resource that contains the match.
+	Resource URI `json:"resource"`
+	// The text to display, with the matched spans highlighted.
+	Match SearchMatch `json:"match"`
+	// How well the result matches; higher is better. Scores have no fixed
+	// range, and are comparable across all results of one search. Clients
+	// SHOULD show results in descending score order. A host that does not rank
+	// results omits the score.
+	Score *float64         `json:"score,omitempty"`
+	Kind  SearchResultKind `json:"kind"`
+	// The session's title.
+	Title string `json:"title"`
+}
+
+// A match in a chat request or response. {@link SearchResultBase.resource}
+// is the chat URI.
+//
+// Stability: 1.0 - Early development.
+type ChatMessageSearchResult struct {
+	// The resource that contains the match.
+	Resource URI `json:"resource"`
+	// The text to display, with the matched spans highlighted.
+	Match SearchMatch `json:"match"`
+	// How well the result matches; higher is better. Scores have no fixed
+	// range, and are comparable across all results of one search. Clients
+	// SHOULD show results in descending score order. A host that does not rank
+	// results omits the score.
+	Score *float64         `json:"score,omitempty"`
+	Kind  SearchResultKind `json:"kind"`
+	// The chat's title.
+	Title string `json:"title"`
+	// The ID of the turn that contains the match.
+	TurnId string `json:"turnId"`
+}
+
+// The query changed and the host has not replaced the results yet. Clients
+// MAY show the previous query's results differently, for example dimmed.
+//
+// Stability: 1.0 - Early development.
+type SearchPendingLifecycleState struct {
+	Status SearchLifecycleStatus `json:"status"`
+}
+
+// The host is searching and may add more results.
+//
+// Stability: 1.0 - Early development.
+type SearchRunningLifecycleState struct {
+	Status SearchLifecycleStatus `json:"status"`
+}
+
+// The host found every result for the query. A host that watches the
+// searched files, sessions, or chats MAY still change the results later.
+//
+// Stability: 1.0 - Early development.
+type SearchCompletedLifecycleState struct {
+	Status SearchLifecycleStatus `json:"status"`
+	// Why the search completed.
+	Reason SearchCompletionReason `json:"reason"`
+}
+
+// The search failed. Results found before the failure remain in
+// {@link SearchState.results}.
+//
+// Stability: 1.0 - Early development.
+type SearchFailedLifecycleState struct {
+	Status SearchLifecycleStatus `json:"status"`
+	// Why the search failed, for example an invalid regular expression.
+	Error ErrorInfo `json:"error"`
+}
+
+// Full state for one search, returned when a client subscribes to its
+// `ahp-search:` URI.
+//
+// Stability: 1.0 - Early development.
+type SearchState struct {
+	// The current query.
+	Query SearchQuery `json:"query"`
+	// Results in the order the host found them. Sort by
+	// {@link SearchResultBase.score} to rank them. While {@link lifecycle} is
+	// {@link SearchLifecycleStatus.Pending | pending}, these are results for the
+	// previous query.
+	Results []SearchResult `json:"results"`
+	// Where the search is in its lifecycle.
+	Lifecycle SearchLifecycleState `json:"lifecycle"`
 }
 
 // ─── Customization Enablement Union ───────────────────────────────────────
@@ -6341,6 +7213,80 @@ func (u McpServerState) MarshalJSON() ([]byte, error) {
 	return json.Marshal(u.Value)
 }
 
+// ModelSourceState is the discriminated lifecycle status of a registered model source.
+type ModelSourceState struct {
+	Value isModelSourceState
+}
+
+// isModelSourceState is the marker interface implemented by every
+// concrete variant of ModelSourceState.
+type isModelSourceState interface{ isModelSourceState() }
+
+func (*ModelSourceStartingState) isModelSourceState()     {}
+func (*ModelSourceReadyState) isModelSourceState()        {}
+func (*ModelSourceAuthRequiredState) isModelSourceState() {}
+func (*ModelSourceErrorState) isModelSourceState()        {}
+
+// ModelSourceStateUnknown carries an unrecognized ModelSourceState variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type ModelSourceStateUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*ModelSourceStateUnknown) isModelSourceState() {}
+
+// UnmarshalJSON decodes the variant indicated by the "kind" discriminator.
+func (u *ModelSourceState) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "kind")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "starting":
+		var value ModelSourceStartingState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "ready":
+		var value ModelSourceReadyState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "authRequired":
+		var value ModelSourceAuthRequiredState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "error":
+		var value ModelSourceErrorState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &ModelSourceStateUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u ModelSourceState) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*ModelSourceStateUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal(u.Value)
+}
+
 // ToolCallContributor identifies the contributor (client or MCP server) of a tool call.
 type ToolCallContributor struct {
 	Value isToolCallContributor
@@ -6722,6 +7668,7 @@ type isAutomationTrigger interface{ isAutomationTrigger() }
 
 func (*AutomationScheduleTrigger) isAutomationTrigger() {}
 func (*AutomationEventTrigger) isAutomationTrigger()    {}
+func (*AutomationOneTimeTrigger) isAutomationTrigger()  {}
 
 // UnmarshalJSON decodes the variant indicated by the "kind" discriminator.
 func (u *AutomationTrigger) UnmarshalJSON(data []byte) error {
@@ -6741,6 +7688,12 @@ func (u *AutomationTrigger) UnmarshalJSON(data []byte) error {
 		u.Value = &value
 	case "event":
 		var value AutomationEventTrigger
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "oneTime":
+		var value AutomationOneTimeTrigger
 		if err := json.Unmarshal(data, &value); err != nil {
 			return err
 		}
@@ -6772,6 +7725,8 @@ func (u AutomationTrigger) MarshalJSON() ([]byte, error) {
 		object["kind"] = json.RawMessage("\"schedule\"")
 	case *AutomationEventTrigger:
 		object["kind"] = json.RawMessage("\"event\"")
+	case *AutomationOneTimeTrigger:
+		object["kind"] = json.RawMessage("\"oneTime\"")
 	}
 	return json.Marshal(object)
 }
@@ -6837,6 +7792,92 @@ func (u AutomationDisableCondition) MarshalJSON() ([]byte, error) {
 		object["kind"] = json.RawMessage("\"afterRuns\"")
 	case *AutomationAfterDateCondition:
 		object["kind"] = json.RawMessage("\"afterDate\"")
+	}
+	return json.Marshal(object)
+}
+
+// AutomationTarget is where an automation's runs send their message.
+type AutomationTarget struct {
+	Value isAutomationTarget
+}
+
+// isAutomationTarget is the marker interface implemented by every
+// concrete variant of AutomationTarget.
+type isAutomationTarget interface{ isAutomationTarget() }
+
+func (*AutomationNewSessionTarget) isAutomationTarget()      {}
+func (*AutomationPreviousSessionTarget) isAutomationTarget() {}
+func (*AutomationChatTarget) isAutomationTarget()            {}
+
+// AutomationTargetUnknown carries an unrecognized AutomationTarget variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type AutomationTargetUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*AutomationTargetUnknown) isAutomationTarget() {}
+
+// UnmarshalJSON decodes the variant indicated by the "kind" discriminator.
+func (u *AutomationTarget) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "kind")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "newSession":
+		var value AutomationNewSessionTarget
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "previousSession":
+		var value AutomationPreviousSessionTarget
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "chat":
+		var value AutomationChatTarget
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &AutomationTargetUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u AutomationTarget) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*AutomationTargetUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	data, err := json.Marshal(u.Value)
+	if err != nil {
+		return nil, err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return data, nil
+	}
+	switch u.Value.(type) {
+	case *AutomationNewSessionTarget:
+		object["kind"] = json.RawMessage("\"newSession\"")
+	case *AutomationPreviousSessionTarget:
+		object["kind"] = json.RawMessage("\"previousSession\"")
+	case *AutomationChatTarget:
+		object["kind"] = json.RawMessage("\"chat\"")
 	}
 	return json.Marshal(object)
 }
@@ -6998,6 +8039,328 @@ func (u AutomationRunLifecycle) MarshalJSON() ([]byte, error) {
 	return json.Marshal(object)
 }
 
+// SearchTarget is one place to search.
+type SearchTarget struct {
+	Value isSearchTarget
+}
+
+// isSearchTarget is the marker interface implemented by every
+// concrete variant of SearchTarget.
+type isSearchTarget interface{ isSearchTarget() }
+
+func (*FileNamesSearchTarget) isSearchTarget()    {}
+func (*FileTextSearchTarget) isSearchTarget()     {}
+func (*SessionsSearchTarget) isSearchTarget()     {}
+func (*ChatMessagesSearchTarget) isSearchTarget() {}
+
+// SearchTargetUnknown carries an unrecognized SearchTarget variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type SearchTargetUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*SearchTargetUnknown) isSearchTarget() {}
+
+// UnmarshalJSON decodes the variant indicated by the "kind" discriminator.
+func (u *SearchTarget) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "kind")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "fileNames":
+		var value FileNamesSearchTarget
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "fileText":
+		var value FileTextSearchTarget
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "sessions":
+		var value SessionsSearchTarget
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "chatMessages":
+		var value ChatMessagesSearchTarget
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &SearchTargetUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u SearchTarget) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*SearchTargetUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal(u.Value)
+}
+
+// SearchResult is one search match.
+type SearchResult struct {
+	Value isSearchResult
+}
+
+// isSearchResult is the marker interface implemented by every
+// concrete variant of SearchResult.
+type isSearchResult interface{ isSearchResult() }
+
+func (*FileNameSearchResult) isSearchResult()    {}
+func (*FileTextSearchResult) isSearchResult()    {}
+func (*SessionSearchResult) isSearchResult()     {}
+func (*ChatMessageSearchResult) isSearchResult() {}
+
+// SearchResultUnknown carries an unrecognized SearchResult variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type SearchResultUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*SearchResultUnknown) isSearchResult() {}
+
+// UnmarshalJSON decodes the variant indicated by the "kind" discriminator.
+func (u *SearchResult) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "kind")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "fileName":
+		var value FileNameSearchResult
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "fileText":
+		var value FileTextSearchResult
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "session":
+		var value SessionSearchResult
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "chatMessage":
+		var value ChatMessageSearchResult
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &SearchResultUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u SearchResult) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*SearchResultUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal(u.Value)
+}
+
+// SearchLifecycleState is the lifecycle of a search.
+type SearchLifecycleState struct {
+	Value isSearchLifecycleState
+}
+
+// isSearchLifecycleState is the marker interface implemented by every
+// concrete variant of SearchLifecycleState.
+type isSearchLifecycleState interface{ isSearchLifecycleState() }
+
+func (*SearchPendingLifecycleState) isSearchLifecycleState()   {}
+func (*SearchRunningLifecycleState) isSearchLifecycleState()   {}
+func (*SearchCompletedLifecycleState) isSearchLifecycleState() {}
+func (*SearchFailedLifecycleState) isSearchLifecycleState()    {}
+
+// SearchLifecycleStateUnknown carries an unrecognized SearchLifecycleState variant — typically a discriminator value introduced by a newer protocol version. The original JSON object is preserved verbatim so that re-encoding round-trips faithfully.
+type SearchLifecycleStateUnknown struct {
+	Raw json.RawMessage
+}
+
+func (*SearchLifecycleStateUnknown) isSearchLifecycleState() {}
+
+// UnmarshalJSON decodes the variant indicated by the "status" discriminator.
+func (u *SearchLifecycleState) UnmarshalJSON(data []byte) error {
+	disc, _, err := readDiscriminator(data, "status")
+	if err != nil {
+		return err
+	}
+	switch disc {
+	case "pending":
+		var value SearchPendingLifecycleState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "running":
+		var value SearchRunningLifecycleState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "completed":
+		var value SearchCompletedLifecycleState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "failed":
+		var value SearchFailedLifecycleState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	default:
+		raw := make(json.RawMessage, len(data))
+		copy(raw, data)
+		u.Value = &SearchLifecycleStateUnknown{Raw: raw}
+	}
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u SearchLifecycleState) MarshalJSON() ([]byte, error) {
+	if unk, ok := u.Value.(*SearchLifecycleStateUnknown); ok {
+		if len(unk.Raw) == 0 {
+			return []byte("null"), nil
+		}
+		return unk.Raw, nil
+	}
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	data, err := json.Marshal(u.Value)
+	if err != nil {
+		return nil, err
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(data, &object); err != nil {
+		return nil, err
+	}
+	if object == nil {
+		return data, nil
+	}
+	switch u.Value.(type) {
+	case *SearchPendingLifecycleState:
+		object["status"] = json.RawMessage("\"pending\"")
+	case *SearchRunningLifecycleState:
+		object["status"] = json.RawMessage("\"running\"")
+	case *SearchCompletedLifecycleState:
+		object["status"] = json.RawMessage("\"completed\"")
+	case *SearchFailedLifecycleState:
+		object["status"] = json.RawMessage("\"failed\"")
+	}
+	return json.Marshal(object)
+}
+
+// MarshalJSON encodes the deferred turn with its `"isDeferred": true` marker.
+func (v DeferredTurn) MarshalJSON() ([]byte, error) {
+	type wire DeferredTurn
+	return json.Marshal(struct {
+		wire
+		IsDeferred bool `json:"isDeferred"`
+	}{wire(v), true})
+}
+
+// Turn is a completed turn in ChatState.Turns: either a *MaterializedTurn
+// with its full response or a *DeferredTurn, discriminated by the boolean
+// "isDeferred" field.
+type Turn struct {
+	Value isTurn
+}
+
+// isTurn is the marker interface implemented by every concrete variant of
+// Turn.
+type isTurn interface{ isTurn() }
+
+func (*MaterializedTurn) isTurn() {}
+func (*DeferredTurn) isTurn()     {}
+
+// UnmarshalJSON decodes a *DeferredTurn when "isDeferred" is true and a
+// *MaterializedTurn otherwise.
+func (u *Turn) UnmarshalJSON(data []byte) error {
+	var probe struct {
+		IsDeferred json.RawMessage `json:"isDeferred"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return err
+	}
+	if string(probe.IsDeferred) == "true" {
+		var value DeferredTurn
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+		return nil
+	}
+	var value MaterializedTurn
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	u.Value = &value
+	return nil
+}
+
+// MarshalJSON encodes the active variant back to JSON.
+func (u Turn) MarshalJSON() ([]byte, error) {
+	if u.Value == nil {
+		return []byte("null"), nil
+	}
+	return json.Marshal(u.Value)
+}
+
+// Materialized returns the materialized variant, if active.
+func (u Turn) Materialized() (*MaterializedTurn, bool) {
+	v, ok := u.Value.(*MaterializedTurn)
+	return v, ok
+}
+
+// Deferred returns the deferred variant, if active.
+func (u Turn) Deferred() (*DeferredTurn, bool) {
+	v, ok := u.Value.(*DeferredTurn)
+	return v, ok
+}
+
+// TurnId returns the id of the active variant, or "" when Value is nil.
+func (u Turn) TurnId() string {
+	switch v := u.Value.(type) {
+	case *MaterializedTurn:
+		return v.Id
+	case *DeferredTurn:
+		return v.Id
+	}
+	return ""
+}
+
 // ChatOrigin describes how a chat came into existence.
 type ChatOrigin struct {
 	Value isChatOrigin
@@ -7110,6 +8473,7 @@ type SnapshotState struct {
 	Annotations   *AnnotationsState   `json:"-"`
 	Automations   *AutomationState    `json:"-"`
 	AutomationRun *AutomationRunState `json:"-"`
+	Search        *SearchState        `json:"-"`
 }
 
 // MarshalJSON encodes whichever variant is currently populated.
@@ -7127,6 +8491,8 @@ func (s SnapshotState) MarshalJSON() ([]byte, error) {
 		return json.Marshal(s.Chat)
 	case s.Canvas != nil:
 		return json.Marshal(s.Canvas)
+	case s.Search != nil:
+		return json.Marshal(s.Search)
 	case s.Terminal != nil:
 		return json.Marshal(s.Terminal)
 	case s.Changeset != nil:
@@ -7251,6 +8617,15 @@ func SnapshotStateFromResource(resource URI, data []byte) (SnapshotState, error)
 			return SnapshotState{}, fmt.Errorf("expected AutomationRunState object")
 		}
 		return SnapshotState{AutomationRun: value}, nil
+	case "ahp-search":
+		var value *SearchState
+		if err := json.Unmarshal(data, &value); err != nil {
+			return SnapshotState{}, err
+		}
+		if value == nil {
+			return SnapshotState{}, fmt.Errorf("expected SearchState object")
+		}
+		return SnapshotState{Search: value}, nil
 	case "ahp-tcp":
 		var value *EmptyState
 		if err := json.Unmarshal(data, &value); err != nil {

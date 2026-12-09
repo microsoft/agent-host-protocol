@@ -1,0 +1,28 @@
+{
+  "name": "client-capabilities-repository-changesets-presence",
+  "group": "A",
+  "description": "The empty-object repositoryChangesets client capability keeps its presence through decode and re-encode.",
+  "type": "InitializeParams",
+  "input": {
+    "channel": "ahp-root://",
+    "protocolVersions": [
+      "1.2.0"
+    ],
+    "clientId": "repository-changesets-client",
+    "capabilities": {
+      "repositoryChangesets": {}
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "channel": "ahp-root://",
+      "protocolVersions": [
+        "1.2.0"
+      ],
+      "clientId": "repository-changesets-client",
+      "capabilities": {
+        "repositoryChangesets": {}
+      }
+    }
+  ]
+}

@@ -47,6 +47,10 @@ public static class AhpErrorCodes
     public const int Conflict = -32011;
     /// <summary>The host could not open the requested TCP connection.</summary>
     public const int TcpConnectionOpenFailed = -32012;
+    /// <summary>A request or turn needs a registered model source that can't serve it, for example because the source needs a credential or was removed. A turn carries it in its error part's `ErrorInfo.errorCode`. @see {@link /guide/model-sources#unavailable-sources | Model Sources guide}</summary>
+    public const int ModelSourceUnavailable = -32013;
+    /// <summary>A changeset URI was expanded with a `Repository.id` that the owning session or chat doesn't list in its `repositories`, for example because the repository was removed. A changeset carries it in its `ChangesetState.error.errorCode`. @see {@link /guide/changesets#repository-scoped-changesets | Changesets guide}</summary>
+    public const int RepositoryNotFound = -32014;
 }
 
 /// <summary>Detail payload of an AuthRequired (-32007) error.</summary>

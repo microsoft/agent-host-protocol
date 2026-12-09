@@ -114,6 +114,7 @@ function mapType(tsType: string, propName?: string, containerName?: string): str
 
   // Type aliases
   if (tsType === 'URI') return 'String';
+  if (tsType === 'AhpErrorCode') return 'Int';
   if (tsType === 'StringOrMarkdown') return 'StringOrMarkdown';
   if (tsType === 'ToolInput') return 'ToolInput';
   // ChildCustomizationType is a TS-only subset alias of CustomizationType.
@@ -129,6 +130,7 @@ function mapType(tsType: string, propName?: string, containerName?: string): str
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | AutomationState | AutomationRunState'
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState'
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | EmptyState'
+    || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | SearchState | EmptyState'
     || tsType === 'RootState | SessionState | ChatState'
     || tsType === 'RootState | SessionState | ChatState | TerminalState'
     || tsType === 'RootState | SessionState | ChatState | TerminalState | ChangesetState'
@@ -735,11 +737,15 @@ const STATE_ENUMS = [
   'TerminalClaimKind', 'TerminalLifecycleStatus',
   'BackgroundWorkKind',
   'McpServerStatus', 'McpAuthRequiredReason',
-  'ChangesetStatus', 'ChangesetOperationStatus', 'ChangesetOperationScope', 'ResourceChangeType',
+  'ModelSourceStatus', 'ModelSourceRetentionPolicy', 'ModelSourceAuthRequiredReason',
+  'ChangesetStatus', 'ChangesetFileStatus', 'ChangesetOperationStatus', 'ChangesetOperationScope', 'ResourceChangeType',
   'SessionOriginKind',
   'AutomationOperation', 'AutomationMisfirePolicy', 'AutomationTriggerKind',
   'AutomationDisableConditionKind',
+  'AutomationTargetKind',
   'AutomationRunStatus', 'AutomationRunOriginKind',
+  'SearchTargetKind', 'SearchResultKind',
+  'SearchLifecycleStatus', 'SearchCompletionReason',
 ];
 
 const STATE_STRUCTS = [
@@ -750,12 +756,15 @@ const STATE_STRUCTS = [
   'AgentCapabilities',
   'MultipleChatsCapability',
   'MultipleWorkingDirectoriesCapability',
+  'ModelSourceRegistrationCapability', 'ModelSourceFormatInfo', 'ModelSource', 'ModelSourceRegistration', 'ModelSourceStartingState',
+  'ModelSourceReadyState', 'ModelSourceAuthRequirement', 'ModelSourceAuthRequiredState',
+  'ModelSourceErrorState',
   'SessionModelInfo', 'ModelSelection', 'AgentSelection', 'ConfigPropertySchema', 'ConfigSchema',
   'PendingMessage', 'ChatState', 'ChatSummary', 'SideChatSelection', 'SessionState', 'SessionActiveClient',
   'BackgroundShellWork', 'BackgroundSubagentWork',
   'SessionChatInputRequest', 'SessionToolConfirmationRequest', 'SessionToolClientExecutionRequest',
   'SessionToolAuthenticationRequest',
-  'SessionSummary', 'SessionChatSummary', 'ChangesSummary', 'ProjectInfo', 'SessionConfigState', 'ChatConfigState', 'Turn', 'ActiveTurn', 'Message',
+  'SessionSummary', 'SessionChatSummary', 'ChangesSummary', 'ProjectInfo', 'SessionConfigState', 'ChatConfigState', 'ActiveTurn', 'Message',
   'MessageOrigin',
   'ChatInputOption',
   'ChatInputTextAnswerValue', 'ChatInputNumberAnswerValue',
@@ -799,22 +808,30 @@ const STATE_STRUCTS = [
   'TerminalUnclassifiedPart', 'TerminalCommandPart',
   'UsageInfo', 'ErrorInfo', 'Snapshot', 'EmptyState',
   'CanvasReference', 'CanvasState',
-  'Changeset', 'ChangesetCapabilities', 'ChangesetState', 'ChangesetFile', 'ChangesetOperation',
+  'Repository', 'Changeset', 'ChangesetCapabilities', 'ChangesetState', 'ChangesetFile', 'ChangesetOperation',
   'AnnotationsSummary', 'AnnotationsState', 'AnnotationOrigin', 'Annotation', 'AnnotationEntry',
   'TelemetryCapabilities',
   'ResourceWatchState', 'ResourceChange',
   'AutomationSessionOrigin', 'AutomationSchedule',
-  'AutomationScheduleTrigger', 'AutomationEventTrigger',
+  'AutomationScheduleTrigger', 'AutomationEventTrigger', 'AutomationOneTimeTrigger',
   'AutomationTriggerEventDefinition', 'AutomationTriggerDefinition',
   'AutomationSessionTemplate', 'AutomationDefinition',
   'AutomationDefinitionPatch',
   'AutomationAfterRunsCondition', 'AutomationAfterDateCondition',
+  'AutomationNewSessionTarget', 'AutomationPreviousSessionTarget',
+  'AutomationChatTarget',
   'AutomationEntry', 'AutomationState',
   'AutomationManualRunOrigin', 'AutomationTriggeredRunOrigin',
   'AutomationPendingRunLifecycle', 'AutomationRunningRunLifecycle',
   'AutomationCompletedRunLifecycle',
   'AutomationFailedRunLifecycle', 'AutomationCancelledRunLifecycle',
   'AutomationRunSummary', 'AutomationRunState',
+  'SearchCapability', 'SearchQuery',
+  'FileNamesSearchTarget', 'FileTextSearchTarget', 'SessionsSearchTarget', 'ChatMessagesSearchTarget',
+  'SearchHighlight', 'SearchMatch',
+  'FileNameSearchResult', 'FileTextSearchResult', 'SessionSearchResult', 'ChatMessageSearchResult',
+  'SearchPendingLifecycleState', 'SearchRunningLifecycleState', 'SearchCompletedLifecycleState', 'SearchFailedLifecycleState',
+  'SearchState',
 ];
 
 const RESPONSE_PART_UNION: UnionConfig = {
@@ -997,6 +1014,17 @@ const MCP_SERVER_STATUS_UNION: UnionConfig = {
   ],
 };
 
+const MODEL_SOURCE_STATUS_UNION: UnionConfig = {
+  name: 'ModelSourceState',
+  discriminantField: 'kind',
+  variants: [
+    { caseName: 'starting', structName: 'ModelSourceStartingState', discriminantValue: 'starting' },
+    { caseName: 'ready', structName: 'ModelSourceReadyState', discriminantValue: 'ready' },
+    { caseName: 'authRequired', structName: 'ModelSourceAuthRequiredState', discriminantValue: 'authRequired' },
+    { caseName: 'error', structName: 'ModelSourceErrorState', discriminantValue: 'error' },
+  ],
+};
+
 const TOOL_CALL_CONTRIBUTOR_UNION: UnionConfig = {
   name: 'ToolCallContributor',
   discriminantField: 'kind',
@@ -1047,6 +1075,46 @@ const BACKGROUND_WORK_UNION: UnionConfig = {
     { caseName: 'shell', structName: 'BackgroundShellWork', discriminantValue: 'shell' },
     { caseName: 'subagent', structName: 'BackgroundSubagentWork', discriminantValue: 'subagent' },
   ],
+};
+
+const SEARCH_TARGET_UNION: UnionConfig = {
+  name: 'SearchTarget',
+  discriminantField: 'kind',
+  // Open union: future protocol versions may add new search target kinds.
+  allowUnknown: true,
+  variants: [
+    { caseName: 'fileNames', structName: 'FileNamesSearchTarget', discriminantValue: 'fileNames' },
+    { caseName: 'fileText', structName: 'FileTextSearchTarget', discriminantValue: 'fileText' },
+    { caseName: 'sessions', structName: 'SessionsSearchTarget', discriminantValue: 'sessions' },
+    { caseName: 'chatMessages', structName: 'ChatMessagesSearchTarget', discriminantValue: 'chatMessages' },
+  ],
+};
+
+const SEARCH_RESULT_UNION: UnionConfig = {
+  name: 'SearchResult',
+  discriminantField: 'kind',
+  // Open union: future protocol versions may add new search result kinds.
+  allowUnknown: true,
+  variants: [
+    { caseName: 'fileName', structName: 'FileNameSearchResult', discriminantValue: 'fileName' },
+    { caseName: 'fileText', structName: 'FileTextSearchResult', discriminantValue: 'fileText' },
+    { caseName: 'session', structName: 'SessionSearchResult', discriminantValue: 'session' },
+    { caseName: 'chatMessage', structName: 'ChatMessageSearchResult', discriminantValue: 'chatMessage' },
+  ],
+};
+
+const SEARCH_LIFECYCLE_UNION: UnionConfig = {
+  name: 'SearchLifecycleState',
+  discriminantField: 'status',
+  // Open union: future protocol versions may add new search statuses.
+  allowUnknown: true,
+  variants: [
+    { caseName: 'pending', structName: 'SearchPendingLifecycleState', discriminantValue: 'pending' },
+    { caseName: 'running', structName: 'SearchRunningLifecycleState', discriminantValue: 'running' },
+    { caseName: 'completed', structName: 'SearchCompletedLifecycleState', discriminantValue: 'completed' },
+    { caseName: 'failed', structName: 'SearchFailedLifecycleState', discriminantValue: 'failed' },
+  ],
+  injectDiscriminantOnEncode: true,
 };
 
 function generateToolResultContentUnion(): string {
@@ -1182,6 +1250,7 @@ public enum SnapshotState: Codable, Sendable, Equatable {
     case annotations(AnnotationsState)
     case automations(AutomationState)
     case automationRun(AutomationRunState)
+    case search(SearchState)
     /// A state that this version does not recognize, kept as raw JSON so it
     /// re-encodes unchanged.
     case unknown(AnyCodable)
@@ -1212,6 +1281,7 @@ ${branches}
         case .annotations(let state): try state.encode(to: encoder)
         case .automations(let state): try state.encode(to: encoder)
         case .automationRun(let state): try state.encode(to: encoder)
+        case .search(let state): try state.encode(to: encoder)
         case .unknown(let raw): try raw.encode(to: encoder)
         }
     }
@@ -1298,6 +1368,123 @@ public enum ChatOrigin: Codable, Sendable, Equatable {
 }`;
 }
 
+/**
+ * Swift memberwise-init order for `MaterializedTurn`. It inherits most fields
+ * from `TurnBase`, which would otherwise move `responseParts` after `state`.
+ */
+const MATERIALIZED_TURN_FIELD_ORDER = ['id', 'startedAt', 'duration', 'message', 'responseParts', 'usage', 'state'];
+
+/** `isDeferred` is the `Turn` discriminant, not a stored property. */
+function turnVariantProps(project: Project, name: 'MaterializedTurn' | 'DeferredTurn'): SwiftProp[] {
+  const iface = findInterface(project, name);
+  if (!iface) throw new Error(`Interface ${name} not found`);
+  return extractProps(iface, project).filter(p => p.wireName !== 'isDeferred');
+}
+
+/**
+ * Emit `MaterializedTurn`, `DeferredTurn`, and the `Turn` union. `Turn` is
+ * discriminated by the boolean `isDeferred`: `true` selects `DeferredTurn`;
+ * absent, `false`, or any other value selects `MaterializedTurn`.
+ */
+function generateTurnSwift(project: Project): string {
+  const materializedProps = turnVariantProps(project, 'MaterializedTurn');
+  const materializedNames = materializedProps.map(p => p.wireName);
+  if (materializedNames.length !== MATERIALIZED_TURN_FIELD_ORDER.length || !MATERIALIZED_TURN_FIELD_ORDER.every(n => materializedNames.includes(n))) {
+    throw new Error(`MaterializedTurn fields changed (${materializedNames.join(', ')}); update MATERIALIZED_TURN_FIELD_ORDER in generate-swift.ts`);
+  }
+  materializedProps.sort((a, b) => MATERIALIZED_TURN_FIELD_ORDER.indexOf(a.wireName) - MATERIALIZED_TURN_FIELD_ORDER.indexOf(b.wireName));
+  const materialized = generateSwiftStruct('MaterializedTurn', materializedProps);
+
+  const deferredIface = findInterface(project, 'DeferredTurn')!;
+  const deferredProps = turnVariantProps(project, 'DeferredTurn');
+  const decodeType = (p: SwiftProp) => p.type.replace(/\?$/, '');
+  const deferred = [
+    ...getDocumentation(deferredIface).split('\n').map(line => emitSwiftDocLine(line)),
+    'public struct DeferredTurn: Codable, Sendable, Equatable {',
+    ...deferredProps.flatMap(p => [
+      ...(p.doc ? p.doc.split('\n').map(line => emitSwiftDocLine(line, '    ')) : []),
+      `    public var ${p.name}: ${p.type}`,
+    ]),
+    '    /// Discriminant: always `true` for a turn without `responseParts`.',
+    '    public var isDeferred: Bool { true }',
+    '',
+    '    private enum CodingKeys: String, CodingKey {',
+    '        case isDeferred',
+    ...deferredProps.map(p => `        case ${p.name}`),
+    '    }',
+    '',
+    '    public init(',
+    deferredProps.map(p => `        ${p.name}: ${p.type}${p.optional ? ' = nil' : ''}`).join(',\n'),
+    '    ) {',
+    ...deferredProps.map(p => `        self.${p.name} = ${p.name}`),
+    '    }',
+    '',
+    '    public init(from decoder: Decoder) throws {',
+    '        let container = try decoder.container(keyedBy: CodingKeys.self)',
+    '        guard try container.decode(Bool.self, forKey: .isDeferred) else {',
+    '            throw DecodingError.dataCorruptedError(forKey: .isDeferred, in: container, debugDescription: "Expected DeferredTurn isDeferred true")',
+    '        }',
+    ...deferredProps.map(p => `        self.${p.name} = try container.${p.optional ? 'decodeIfPresent' : 'decode'}(${decodeType(p)}.self, forKey: .${p.name})`),
+    '    }',
+    '',
+    '    public func encode(to encoder: Encoder) throws {',
+    '        var container = encoder.container(keyedBy: CodingKeys.self)',
+    '        try container.encode(true, forKey: .isDeferred)',
+    ...deferredProps.map(p => `        try container.${p.optional ? 'encodeIfPresent' : 'encode'}(${p.name}, forKey: .${p.name})`),
+    '    }',
+    '}',
+  ].join('\n');
+
+  const union = [
+    '/// A completed request/response cycle: either a ``MaterializedTurn`` with',
+    '/// its full response or a ``DeferredTurn``, discriminated by `isDeferred`.',
+    'public enum Turn: Codable, Sendable, Equatable {',
+    '    /// A turn with its full response (`isDeferred` absent or `false`).',
+    '    case materialized(MaterializedTurn)',
+    '    /// A turn whose response has not been sent yet (`isDeferred: true`).',
+    '    case deferred(DeferredTurn)',
+    '',
+    '    private enum DiscriminantKey: String, CodingKey {',
+    '        case discriminant = "isDeferred"',
+    '    }',
+    '',
+    '    public init(from decoder: Decoder) throws {',
+    '        let container = try decoder.container(keyedBy: DiscriminantKey.self)',
+    '        if (try? container.decodeIfPresent(Bool.self, forKey: .discriminant)) == true {',
+    '            self = .deferred(try DeferredTurn(from: decoder))',
+    '        } else {',
+    '            self = .materialized(try MaterializedTurn(from: decoder))',
+    '        }',
+    '    }',
+    '',
+    '    public func encode(to encoder: Encoder) throws {',
+    '        switch self {',
+    '        case .materialized(let value): try value.encode(to: encoder)',
+    '        case .deferred(let value): try value.encode(to: encoder)',
+    '        }',
+    '    }',
+    '',
+    '    /// `true` when this entry is a ``DeferredTurn``.',
+    '    public var isDeferred: Bool {',
+    '        if case .deferred = self { return true }',
+    '        return false',
+    '    }',
+    ...deferredProps.flatMap(p => [
+      '',
+      ...(p.doc ? p.doc.split('\n').map(line => emitSwiftDocLine(line, '    ')) : []),
+      `    public var ${p.name}: ${p.type} {`,
+      '        switch self {',
+      `        case .materialized(let value): return value.${p.name}`,
+      `        case .deferred(let value): return value.${p.name}`,
+      '        }',
+      '    }',
+    ]),
+    '}',
+  ].join('\n');
+
+  return [materialized, deferred, union].join('\n\n');
+}
+
 const SESSION_ORIGIN_UNION: UnionConfig = {
   name: 'SessionOrigin',
   discriminantField: 'kind',
@@ -1313,6 +1500,7 @@ const AUTOMATION_TRIGGER_UNION: UnionConfig = {
   variants: [
     { caseName: 'schedule', structName: 'AutomationScheduleTrigger', discriminantValue: 'schedule' },
     { caseName: 'event', structName: 'AutomationEventTrigger', discriminantValue: 'event' },
+    { caseName: 'oneTime', structName: 'AutomationOneTimeTrigger', discriminantValue: 'oneTime' },
   ],
   injectDiscriminantOnEncode: true,
 };
@@ -1323,6 +1511,17 @@ const AUTOMATION_DISABLE_CONDITION_UNION: UnionConfig = {
   variants: [
     { caseName: 'afterRuns', structName: 'AutomationAfterRunsCondition', discriminantValue: 'afterRuns' },
     { caseName: 'afterDate', structName: 'AutomationAfterDateCondition', discriminantValue: 'afterDate' },
+  ],
+  injectDiscriminantOnEncode: true,
+};
+
+const AUTOMATION_TARGET_UNION: UnionConfig = {
+  name: 'AutomationTarget',
+  discriminantField: 'kind',
+  variants: [
+    { caseName: 'newSession', structName: 'AutomationNewSessionTarget', discriminantValue: 'newSession' },
+    { caseName: 'previousSession', structName: 'AutomationPreviousSessionTarget', discriminantValue: 'previousSession' },
+    { caseName: 'chat', structName: 'AutomationChatTarget', discriminantValue: 'chat' },
   ],
   injectDiscriminantOnEncode: true,
 };
@@ -1391,6 +1590,8 @@ function generateStateFile(project: Project): string {
   lines.push('// MARK: - Discriminated Unions\n');
   lines.push(generateChatOriginSwift());
   lines.push('');
+  lines.push(generateTurnSwift(project));
+  lines.push('');
   lines.push(generateDiscriminatedUnion(project, RESPONSE_PART_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, TOOL_CALL_STATE_UNION));
@@ -1417,6 +1618,8 @@ function generateStateFile(project: Project): string {
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, MCP_SERVER_STATUS_UNION));
   lines.push('');
+  lines.push(generateDiscriminatedUnion(project, MODEL_SOURCE_STATUS_UNION));
+  lines.push('');
   lines.push(generateDiscriminatedUnion(project, TOOL_CALL_CONTRIBUTOR_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, TOOL_CALL_RISK_ASSESSMENT_UNION));
@@ -1432,9 +1635,17 @@ function generateStateFile(project: Project): string {
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, AUTOMATION_DISABLE_CONDITION_UNION));
   lines.push('');
+  lines.push(generateDiscriminatedUnion(project, AUTOMATION_TARGET_UNION));
+  lines.push('');
   lines.push(generateDiscriminatedUnion(project, AUTOMATION_RUN_ORIGIN_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, AUTOMATION_RUN_LIFECYCLE_UNION));
+  lines.push('');
+  lines.push(generateDiscriminatedUnion(project, SEARCH_TARGET_UNION));
+  lines.push('');
+  lines.push(generateDiscriminatedUnion(project, SEARCH_RESULT_UNION));
+  lines.push('');
+  lines.push(generateDiscriminatedUnion(project, SEARCH_LIFECYCLE_UNION));
   lines.push('');
   lines.push(generateToolResultContentUnion());
   lines.push('');
@@ -1478,6 +1689,7 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'chat/backgroundWorkRemoved', caseName: 'chatBackgroundWorkRemoved', tsInterface: 'ChatBackgroundWorkRemovedAction' },
   { type: 'chat/movableChanged', caseName: 'chatMovableChanged', tsInterface: 'ChatMovableChangedAction' },
   { type: 'chat/changesetsChanged', caseName: 'chatChangesetsChanged', tsInterface: 'ChatChangesetsChangedAction' },
+  { type: 'chat/repositoriesChanged', caseName: 'chatRepositoriesChanged', tsInterface: 'ChatRepositoriesChangedAction' },
   { type: 'chat/canvasesChanged', caseName: 'chatCanvasesChanged', tsInterface: 'ChatCanvasesChangedAction' },
   { type: 'canvas/stateChanged', caseName: 'canvasStateChanged', tsInterface: 'CanvasStateChangedAction' },
   { type: 'session/titleChanged', caseName: 'sessionTitleChanged', tsInterface: 'SessionTitleChangedAction' },
@@ -1487,6 +1699,7 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'session/isArchivedChanged', caseName: 'sessionIsArchivedChanged', tsInterface: 'SessionIsArchivedChangedAction' },
   { type: 'session/activityChanged', caseName: 'sessionActivityChanged', tsInterface: 'SessionActivityChangedAction' },
   { type: 'session/changesetsChanged', caseName: 'sessionChangesetsChanged', tsInterface: 'SessionChangesetsChangedAction' },
+  { type: 'session/repositoriesChanged', caseName: 'sessionRepositoriesChanged', tsInterface: 'SessionRepositoriesChangedAction' },
   { type: 'session/serverToolsChanged', caseName: 'sessionServerToolsChanged', tsInterface: 'SessionServerToolsChangedAction' },
   { type: 'session/activeClientSet', caseName: 'sessionActiveClientSet', tsInterface: 'SessionActiveClientSetAction' },
   { type: 'session/activeClientRemoved', caseName: 'sessionActiveClientRemoved', tsInterface: 'SessionActiveClientRemovedAction' },
@@ -1518,6 +1731,7 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'session/mcpServerBackgroundRequested', caseName: 'sessionMcpServerBackgroundRequested', tsInterface: 'SessionMcpServerBackgroundRequestedAction' },
   { type: 'chat/truncated', caseName: 'chatTruncated', tsInterface: 'ChatTruncatedAction' },
   { type: 'chat/turnsLoaded', caseName: 'chatTurnsLoaded', tsInterface: 'ChatTurnsLoadedAction' },
+  { type: 'chat/turnsMaterialized', caseName: 'chatTurnsMaterialized', tsInterface: 'ChatTurnsMaterializedAction' },
   { type: 'session/configChanged', caseName: 'sessionConfigChanged', tsInterface: 'SessionConfigChangedAction' },
   { type: 'session/metaChanged', caseName: 'sessionMetaChanged', tsInterface: 'SessionMetaChangedAction' },
   { type: 'changeset/statusChanged', caseName: 'changesetStatusChanged', tsInterface: 'ChangesetStatusChangedAction' },
@@ -1535,6 +1749,9 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'annotations/entryRemoved', caseName: 'annotationsEntryRemoved', tsInterface: 'AnnotationsEntryRemovedAction' },
   { type: 'root/terminalsChanged', caseName: 'rootTerminalsChanged', tsInterface: 'RootTerminalsChangedAction' },
   { type: 'root/configChanged', caseName: 'rootConfigChanged', tsInterface: 'RootConfigChangedAction' },
+  { type: 'root/modelSourceSet', caseName: 'rootModelSourceSet', tsInterface: 'RootModelSourceSetAction' },
+  { type: 'root/modelSourceRemoved', caseName: 'rootModelSourceRemoved', tsInterface: 'RootModelSourceRemovedAction' },
+  { type: 'root/modelSourceRegisterRequested', caseName: 'rootModelSourceRegisterRequested', tsInterface: 'RootModelSourceRegisterRequestedAction' },
   { type: 'terminal/data', caseName: 'terminalData', tsInterface: 'TerminalDataAction' },
   { type: 'terminal/input', caseName: 'terminalInput', tsInterface: 'TerminalInputAction' },
   { type: 'terminal/resized', caseName: 'terminalResized', tsInterface: 'TerminalResizedAction' },
@@ -1547,6 +1764,9 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'terminal/commandExecuted', caseName: 'terminalCommandExecuted', tsInterface: 'TerminalCommandExecutedAction' },
   { type: 'terminal/commandFinished', caseName: 'terminalCommandFinished', tsInterface: 'TerminalCommandFinishedAction' },
   { type: 'resourceWatch/changed', caseName: 'resourceWatchChanged', tsInterface: 'ResourceWatchChangedAction' },
+  { type: 'search/queryChanged', caseName: 'searchQueryChanged', tsInterface: 'SearchQueryChangedAction' },
+  { type: 'search/resultsChanged', caseName: 'searchResultsChanged', tsInterface: 'SearchResultsChangedAction' },
+  { type: 'search/lifecycleChanged', caseName: 'searchLifecycleChanged', tsInterface: 'SearchLifecycleChangedAction' },
   { type: 'automation/createRequested', caseName: 'automationCreateRequested', tsInterface: 'AutomationCreateRequestedAction' },
   { type: 'automation/updateRequested', caseName: 'automationUpdateRequested', tsInterface: 'AutomationUpdateRequestedAction' },
   { type: 'automation/set', caseName: 'automationSet', tsInterface: 'AutomationSetAction' },
@@ -1749,16 +1969,23 @@ public func isClientDispatchable(_ action: StateAction) -> Bool {
 
 // ─── Commands File Generator ─────────────────────────────────────────────────
 
-const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind'];
+const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity'];
 
 const COMMAND_STRUCTS = [
-  'CreateTcpConnectionParams',
+  'CreateTcpConnectionParams', 'CreateTcpConnectionResult',
   'InitializeParams', 'HostEnvironment', 'InitializeResult', 'PingParams', 'ClientCapabilities', 'AutomationCapabilities',
   'AutomationCreateCapability',
+  'AutomationValidateCapability',
   'AutomationScheduleCapabilities',
   'AutomationRunCancellationCapability',
   'AutomationCustomizationsCapability',
+  'AutomationTargetsCapabilities',
+  'AutomationPreviousSessionTargetCapability',
+  'AutomationChatTargetCapability',
+  'AutomationOneTimeCapability',
   'MultipleChatProvidersCapability',
+  'DeferredTurnsCapability',
+  'RepositoryChangesetsCapability',
   'Implementation',
   'ReconnectParams', 'ReconnectReplayResult', 'ReconnectSnapshotResult',
   'ChannelDeliveryResumeParams', 'ChannelDeliveryResumeOptions',
@@ -1766,6 +1993,7 @@ const COMMAND_STRUCTS = [
   'SubscribeParams', 'SubscribeView', 'SubscriptionDeliveryOptions', 'SubscribeResult',
   'CreateSessionParams', 'DisposeSessionParams',
   'CreateChatParams', 'DisposeChatParams',
+  'FetchDeferredTurnsParams', 'FetchDeferredTurnsResult',
   'ChatMoveToSessionDestination', 'ChatMoveToNewSessionDestination', 'MoveChatParams', 'MoveChatResult',
   'ListSessionsParams', 'ListSessionsResult',
   'ResourceReadParams', 'ResourceReadResult',
@@ -1778,9 +2006,10 @@ const COMMAND_STRUCTS = [
   'ResourceMkdirParams', 'ResourceMkdirResult',
   'ResourceRequestParams', 'ResourceRequestResult',
   'CreateResourceWatchParams', 'CreateResourceWatchResult',
+  'CreateSearchParams', 'CreateSearchResult',
   'FetchTurnsParams', 'FetchTurnsResult',
   'UnsubscribeParams', 'DispatchActionParams',
-  'McpServerAuthenticateTarget',
+  'McpServerAuthenticateTarget', 'ModelSourceAuthenticateTarget',
   'AuthenticateParams', 'AuthenticateResult',
   'CreateTerminalParams', 'DisposeTerminalParams',
   'ResolveSessionConfigParams', 'ResolveSessionConfigResult',
@@ -1793,6 +2022,8 @@ const COMMAND_STRUCTS = [
   'ListAutomationTriggerDefinitionsParams', 'ListAutomationTriggerDefinitionsResult',
   'RunAutomationParams', 'RunAutomationResult',
   'FetchAutomationRunsParams', 'FetchAutomationRunsResult',
+  'AutomationProblem',
+  'ValidateAutomationParams', 'ValidateAutomationResult',
 ];
 
 const AUTHENTICATE_TARGET_UNION: UnionConfig = {
@@ -1800,6 +2031,7 @@ const AUTHENTICATE_TARGET_UNION: UnionConfig = {
   discriminantField: 'kind',
   variants: [
     { caseName: 'mcpServer', structName: 'McpServerAuthenticateTarget', discriminantValue: 'mcpServer' },
+    { caseName: 'modelSource', structName: 'ModelSourceAuthenticateTarget', discriminantValue: 'modelSource' },
   ],
   injectDiscriminantOnEncode: true,
 };
@@ -2206,6 +2438,10 @@ function generateErrorsFile(project: Project): string {
   lines.push('    public static let permissionDenied = -32009');
   lines.push('    /// The target resource already exists and the operation does not allow overwriting');
   lines.push('    public static let alreadyExists = -32010');
+  lines.push("    /// A request or turn needs a registered model source that can't serve it");
+  lines.push('    public static let modelSourceUnavailable = -32013');
+  lines.push("    /// A changeset URI names a repository that the owning session or chat doesn't list");
+  lines.push('    public static let repositoryNotFound = -32014');
   lines.push('}');
   lines.push('');
 
@@ -2356,6 +2592,10 @@ public enum AHPCommands {
 
     public static func fetchTurns(id: Int, params: FetchTurnsParams) -> JsonRpcRequest<FetchTurnsParams> {
         JsonRpcRequest(id: id, method: "fetchTurns", params: params)
+    }
+
+    public static func fetchDeferredTurns(id: Int, params: FetchDeferredTurnsParams) -> JsonRpcRequest<FetchDeferredTurnsParams> {
+        JsonRpcRequest(id: id, method: "fetchDeferredTurns", params: params)
     }
 
     public static func authenticate(id: Int, params: AuthenticateParams) -> JsonRpcRequest<AuthenticateParams> {
@@ -2582,6 +2822,10 @@ function checkExhaustiveness(project: Project): void {
     'ActionEnvelope',               // generateStructFromInterface() call in generateActionsFile()
     'ActionOrigin',                 // generateStructFromInterface() call in generateActionsFile()
     'ResponsePart',                 // RESPONSE_PART_UNION discriminated union
+    'TurnBase',                     // base interface, flattened into MaterializedTurn / DeferredTurn via `extends`
+    'MaterializedTurn',             // generateTurnSwift()
+    'DeferredTurn',                 // generateTurnSwift()
+    'Turn',                         // generateTurnSwift() boolean-discriminated union
     'ToolResultContent',            // TOOL_RESULT_CONTENT_UNION discriminated union
     'SessionToolCallApprovedAction', // merged into SessionToolCallConfirmedAction
     'SessionToolCallDeniedAction',   // merged into SessionToolCallConfirmedAction
@@ -2606,11 +2850,17 @@ function checkExhaustiveness(project: Project): void {
     'ChildCustomizationType',       // TS subset alias of CustomizationType; consumers reuse the CustomizationType Swift enum
     'CustomizationLoadState',       // CUSTOMIZATION_LOAD_STATE_UNION discriminated union
     'McpServerState',              // MCP_SERVER_STATUS_UNION discriminated union
+    'ModelSourceState',            // MODEL_SOURCE_STATUS_UNION discriminated union
     'ToolCallContributor',          // TOOL_CALL_CONTRIBUTOR_UNION discriminated union
     'ToolCallRiskAssessment',       // TOOL_CALL_RISK_ASSESSMENT_UNION discriminated union
     'TerminalLifecycleState',       // TERMINAL_LIFECYCLE_STATE_UNION discriminated union
     'SessionInputRequest',          // SESSION_INPUT_REQUEST_UNION discriminated union
     'BackgroundWork',               // BACKGROUND_WORK_UNION discriminated union
+    'SearchTarget',                 // SEARCH_TARGET_UNION discriminated union
+    'SearchResult',                 // SEARCH_RESULT_UNION discriminated union
+    'SearchLifecycleState',              // SEARCH_LIFECYCLE_UNION discriminated union
+    'FileSearchTargetBase',         // base interface, flattened into the file search target structs via `extends`
+    'SearchResultBase',             // base interface, flattened into the search result structs via `extends`
     'ToolCallConfirmationState',    // TOOL_CALL_CONFIRMATION_STATE_UNION discriminated union
     'AuthRequiredErrorData',        // emitted by generateErrorsFile()
     'PermissionDeniedErrorData',    // emitted by generateErrorsFile()
@@ -2624,6 +2874,7 @@ function checkExhaustiveness(project: Project): void {
     'SessionOrigin',                // SESSION_ORIGIN_UNION discriminated union
     'AutomationTrigger',            // AUTOMATION_TRIGGER_UNION discriminated union
     'AutomationDisableCondition', // AUTOMATION_DISABLE_CONDITION_UNION discriminated union
+    'AutomationTarget',           // AUTOMATION_TARGET_UNION discriminated union
     'AutomationRunOrigin',          // AUTOMATION_RUN_ORIGIN_UNION discriminated union
     'AutomationRunLifecycle',       // AUTOMATION_RUN_LIFECYCLE_UNION discriminated union
     'ForkChatSource',               // generateFixedChatSourceBranchSwift()

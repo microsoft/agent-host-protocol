@@ -1,9 +1,15 @@
 //! Host-aware reducer façade for multi-host consumers.
 //!
 //! Wraps the existing pure reducers:
+//! [`apply_action_to_annotations`](crate::reducers::apply_action_to_annotations),
 //! [`apply_action_to_automation`](crate::reducers::apply_action_to_automation),
 //! [`apply_action_to_automation_run`](crate::reducers::apply_action_to_automation_run),
+//! [`apply_action_to_canvas`](crate::reducers::apply_action_to_canvas),
+//! [`apply_action_to_changeset`](crate::reducers::apply_action_to_changeset),
+//! [`apply_action_to_chat`](crate::reducers::apply_action_to_chat),
+//! [`apply_action_to_resource_watch`](crate::reducers::apply_action_to_resource_watch),
 //! [`apply_action_to_root`](crate::reducers::apply_action_to_root),
+//! [`apply_action_to_search`](crate::reducers::apply_action_to_search),
 //! [`apply_action_to_session`](crate::reducers::apply_action_to_session),
 //! and [`apply_action_to_terminal`](crate::reducers::apply_action_to_terminal).
 //! It applies them the way a single-host consumer would, but keys state by
@@ -16,11 +22,15 @@
 //! [`tokio::sync::broadcast`]-backed and **drop envelopes on slow
 //! consumers** once their buffer fills:
 //!
-//! - [`crate::hosts::MultiHostClient::events`] — the cross-host fan-in.
+//! - [`crate::hosts::MultiHostClient::events`] — the cross-host fan-in
+//!   (detect local lag via
+//!   [`crate::hosts::HostSubscriptionStream::recv_loss_aware`] and runtime
+//!   upstream lag via [`crate::hosts::HostEvent::EventsLagged`]).
 //! - [`crate::Client::subscribe`] /
 //!   [`crate::Client::attach_subscription`] — the per-channel
-//!   [`crate::SessionSubscription`] (lag is reported via
-//!   [`crate::SubscriptionEvent`] but envelopes are still dropped).
+//!   [`crate::SessionSubscription`] (detect local lag via
+//!   [`crate::SessionSubscription::recv_loss_aware`], or
+//!   [`crate::ClientEventStream::recv_loss_aware`] on [`crate::Client::events`]).
 //!
 //! Neither survives a reconnect's replayed envelopes the way the Swift
 //! SDK's per-channel `events(host:uri:)` does. A dropped envelope (or
@@ -40,14 +50,16 @@ use ahp_types::actions::ActionEnvelope;
 use ahp_types::common::ROOT_RESOURCE_URI;
 use ahp_types::state::{
     AnnotationsState, AutomationEntry, AutomationRunState, AutomationState, CanvasState,
-    ChangesetState, ChatState, ResourceWatchState, RootState, SessionState, SnapshotState,
-    TerminalState,
+    ChangesetState, ChatState, ResourceWatchState, RootState, SearchState, SessionState,
+    SnapshotState, TerminalState,
 };
 
 use crate::hosts::{HostId, HostSubscriptionEvent};
 use crate::reducers::{
-    apply_action_to_automation, apply_action_to_automation_run, apply_action_to_canvas,
-    apply_action_to_chat, apply_action_to_root, apply_action_to_session, apply_action_to_terminal,
+    apply_action_to_annotations, apply_action_to_automation, apply_action_to_automation_run,
+    apply_action_to_canvas, apply_action_to_changeset, apply_action_to_chat,
+    apply_action_to_resource_watch, apply_action_to_root, apply_action_to_search,
+    apply_action_to_session, apply_action_to_terminal,
 };
 use crate::SubscriptionEvent;
 
@@ -102,6 +114,7 @@ pub struct MultiHostStateMirror {
     automation_catalogs: HashMap<HostId, AutomationState>,
     automations: HashMap<HostedResourceKey, AutomationEntry>,
     automation_runs: HashMap<HostedResourceKey, AutomationRunState>,
+    searches: HashMap<HostedResourceKey, SearchState>,
 }
 
 impl MultiHostStateMirror {
@@ -165,6 +178,11 @@ impl MultiHostStateMirror {
         &self.automation_runs
     }
 
+    /// Borrow search states keyed by `(host_id, uri)`.
+    pub fn searches(&self) -> &HashMap<HostedResourceKey, SearchState> {
+        &self.searches
+    }
+
     /// Convenience: apply a [`HostSubscriptionEvent`] produced by
     /// [`crate::hosts::MultiHostClient::events`]. Action envelopes are
     /// routed through the reducer; non-action events (session-summary
@@ -193,6 +211,7 @@ impl MultiHostStateMirror {
                     active_sessions: None,
                     terminals: None,
                     config: None,
+                    model_sources: None,
                     meta: None,
                 });
             apply_action_to_root(root, &envelope.action);
@@ -225,17 +244,30 @@ impl MultiHostStateMirror {
             apply_action_to_terminal(terminal, &envelope.action);
             return;
         }
+        if let Some(changeset) = self.changesets.get_mut(&key) {
+            apply_action_to_changeset(changeset, &envelope.action);
+            return;
+        }
+        if let Some(annotations) = self.annotations.get_mut(&key) {
+            apply_action_to_annotations(annotations, &envelope.action);
+            return;
+        }
+        if let Some(watch) = self.resource_watches.get_mut(&key) {
+            apply_action_to_resource_watch(watch, &envelope.action);
+            return;
+        }
+        if let Some(search) = self.searches.get_mut(&key) {
+            apply_action_to_search(search, &envelope.action);
+            return;
+        }
         if let Some(run) = self.automation_runs.get_mut(&key) {
             apply_action_to_automation_run(run, &envelope.action);
         }
-        // Changesets are seeded by `apply_snapshot` only — there's no
-        // changeset reducer in the SDK today (matching the Swift
-        // mirror's behavior). Fall through silently.
     }
 
     /// Seed the mirror from a [`Snapshot`](ahp_types::state::Snapshot)
     /// scoped to `host` — root, session, terminal, changeset,
-    /// resource-watch, annotations, automation, or automation-run as the
+    /// resource-watch, annotations, automation, automation-run, or search as the
     /// snapshot's `state` discriminator dictates.
     pub fn apply_snapshot(&mut self, host: &HostId, snapshot: &ahp_types::state::Snapshot) {
         let key = HostedResourceKey::new(host.clone(), snapshot.resource.clone());
@@ -275,12 +307,15 @@ impl MultiHostStateMirror {
             SnapshotState::AutomationRun(state) => {
                 self.automation_runs.insert(key, state.as_ref().clone());
             }
+            SnapshotState::Search(state) => {
+                self.searches.insert(key, state.as_ref().clone());
+            }
         }
     }
 
     /// Drop every slot keyed under `host` — root state, sessions,
     /// terminals, changesets, resource watches, annotations, automations,
-    /// and automation runs.
+    /// automation runs, and searches.
     pub fn reset_host(&mut self, host: &HostId) {
         self.root_states.remove(host);
         self.sessions.retain(|key, _| &key.host_id != host);
@@ -293,6 +328,7 @@ impl MultiHostStateMirror {
         self.automation_catalogs.remove(host);
         self.automations.retain(|key, _| &key.host_id != host);
         self.automation_runs.retain(|key, _| &key.host_id != host);
+        self.searches.retain(|key, _| &key.host_id != host);
     }
 
     /// Drop every host's state.
@@ -308,6 +344,7 @@ impl MultiHostStateMirror {
         self.automation_catalogs.clear();
         self.automations.clear();
         self.automation_runs.clear();
+        self.searches.clear();
     }
 
     fn replace_automations(&mut self, host: &HostId, automations: Vec<AutomationEntry>) {

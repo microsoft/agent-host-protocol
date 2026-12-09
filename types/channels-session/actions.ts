@@ -15,7 +15,7 @@ import type {
   McpServerState,
 } from './state.js';
 import type { URI } from '../common/state.js';
-import type { Changeset } from '../channels-changeset/state.js';
+import type { Changeset, Repository } from '../channels-changeset/state.js';
 import type { ChatSummary } from '../channels-chat/state.js';
 
 // ─── Session Actions ─────────────────────────────────────────────────────────
@@ -95,8 +95,11 @@ export interface SessionChatUpdatedAction {
   /**
    * Mutable summary fields that changed; omitted fields are unchanged.
    *
-   * Identity fields (`resource`, `provider`) never change and MUST be omitted by
-   * senders; receivers SHOULD ignore them if present.
+   * `resource` is an identity field and never changes. `provider` is reported
+   * relative to the owning session and changes only when the chat moves to
+   * another session, which republishes the whole summary through
+   * `session/chatAdded`. Senders MUST omit both fields here; receivers SHOULD
+   * ignore them if present.
    */
   changes: Partial<ChatSummary>;
 }
@@ -211,6 +214,22 @@ export interface SessionChangesetsChangedAction {
   type: ActionType.SessionChangesetsChanged;
   /** New catalogue, or `undefined` to clear it */
   changesets: Changeset[] | undefined;
+}
+
+/**
+ * The {@link Repository | repositories} this session works in changed.
+ * Replaces {@link SessionState.repositories | `state.repositories`} entirely
+ * (full-replacement semantics), so the host can also reorder the list. Set
+ * to `undefined` when the host stops reporting repositories.
+ *
+ * @category Session Actions
+ * @version 1
+ * @stability 1.0
+ */
+export interface SessionRepositoriesChangedAction {
+  type: ActionType.SessionRepositoriesChanged;
+  /** New repository list, or `undefined` to clear it. */
+  repositories: Repository[] | undefined;
 }
 
 /**

@@ -1151,6 +1151,113 @@ public sealed class ClientTests
         Assert.Equal(1, transport.CloseCount);
         Assert.NotNull(client.Error);
     }
+
+    [Fact]
+    public async Task PostShutdown_Streams_AreClosedAndNotRegistered()
+    {
+        var (clientSide, _) = MemTransport.CreatePair();
+        var client = AhpClient.Connect(clientSide);
+
+        await client.ShutdownAsync(TestContext.Current.CancellationToken);
+
+        using var sub = client.AttachSubscription("ahp-session:/s1");
+        using var events = client.CreateEventStream();
+        using var states = client.CreateStateChangeStream();
+
+        Assert.Equal(0, client.SubscriptionCount);
+        Assert.Equal(0, client.EventListenerCount);
+        Assert.Equal(0, client.StateListenerCount);
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        Assert.False(await sub.Events.WaitToReadAsync(cts.Token));
+        Assert.False(await events.Events.WaitToReadAsync(cts.Token));
+        Assert.False(await states.States.WaitToReadAsync(cts.Token));
+    }
+
+    [Fact]
+    public async Task WriterExit_DrainsQueuedOutboundSends()
+    {
+        var transport = new BlockingFailSendTransport();
+        var client = AhpClient.Connect(transport);
+
+        var firstSend = client.NotifyAsync<object?>("ping", null, TestContext.Current.CancellationToken);
+        await transport.FirstSendStarted.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+
+        // Queue a second notification behind the blocked first send.
+        var secondSend = client.NotifyAsync<object?>("ping", null, TestContext.Current.CancellationToken);
+
+        // Fail the first send; the writer exits and must drain the queued second send.
+        transport.FailFirstSend();
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await Assert.ThrowsAsync<System.IO.IOException>(async () => await firstSend.WaitAsync(cts.Token));
+        await Assert.ThrowsAsync<AhpClientClosedException>(async () => await secondSend.WaitAsync(cts.Token));
+
+        await client.DisposeAsync();
+        await client.DisposeAsync(); // DisposeAsync must be idempotent.
+    }
+
+    [Fact]
+    public async Task ServerRequest_RpcException_PreservesErrorData()
+    {
+        var (clientSide, serverSide) = MemTransport.CreatePair();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await using var client = AhpClient.Connect(clientSide);
+        using var doc = System.Text.Json.JsonDocument.Parse("{\"detail\":\"locked\"}");
+        var errorData = doc.RootElement.Clone();
+        client.SetServerRequestHandler((_, _) =>
+            throw new AhpRpcException(-32001, "resource locked", errorData));
+
+        var req = new JsonRpcMessage
+        {
+            Request = new JsonRpcRequest { Id = 42, Method = "resourceRead", Params = null },
+        };
+        await serverSide.SendAsync(Ser.EncodeMessage(req), cts.Token);
+
+        var replyFrame = await serverSide.ReceiveAsync(cts.Token);
+        var reply = Ser.DecodeMessage(replyFrame);
+        Assert.NotNull(reply.ErrorResponse);
+        Assert.Equal(42UL, reply.ErrorResponse!.Id);
+        Assert.Equal(-32001, reply.ErrorResponse.Error.Code);
+        Assert.NotNull(reply.ErrorResponse.Error.Data);
+        Assert.Equal("locked", reply.ErrorResponse.Error.Data!.Value.GetProperty("detail").GetString());
+    }
+}
+
+internal sealed class BlockingFailSendTransport : ITransport
+{
+    private readonly TaskCompletionSource _firstSendStarted =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _releaseFirstSend =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly TaskCompletionSource _closed =
+        new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public Task FirstSendStarted => _firstSendStarted.Task;
+
+    public void FailFirstSend() => _releaseFirstSend.TrySetResult();
+
+    public async ValueTask SendAsync(TransportMessage message, CancellationToken cancellationToken = default)
+    {
+        _firstSendStarted.TrySetResult();
+        await _releaseFirstSend.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        throw new System.IO.IOException("simulated send failure");
+    }
+
+    public async ValueTask<TransportMessage> ReceiveAsync(CancellationToken cancellationToken = default)
+    {
+        await _closed.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        throw new TransportClosedException();
+    }
+
+    public ValueTask CloseAsync(CancellationToken cancellationToken = default)
+    {
+        _closed.TrySetResult();
+        return ValueTask.CompletedTask;
+    }
+
+    public ValueTask DisposeAsync() => CloseAsync();
 }
 
 // ── Ping-counting transport (real ITransport + IKeepAliveTransport) ─────────────

@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Go serialization of empty-object capability opt-ins by generating pointer-to-map fields so `{}` is preserved on the wire instead of being dropped by `omitempty`.",
+  "targets": ["go"]
+}

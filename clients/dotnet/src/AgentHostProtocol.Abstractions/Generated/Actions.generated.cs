@@ -85,6 +85,8 @@ public readonly struct ActionType : IEquatable<ActionType>
 
     public static readonly ActionType ChatChangesetsChanged = new ActionType("chat/changesetsChanged");
 
+    public static readonly ActionType ChatRepositoriesChanged = new ActionType("chat/repositoriesChanged");
+
     public static readonly ActionType ChatCanvasesChanged = new ActionType("chat/canvasesChanged");
 
     public static readonly ActionType CanvasStateChanged = new ActionType("canvas/stateChanged");
@@ -157,6 +159,8 @@ public readonly struct ActionType : IEquatable<ActionType>
 
     public static readonly ActionType ChatTurnsLoaded = new ActionType("chat/turnsLoaded");
 
+    public static readonly ActionType ChatTurnsMaterialized = new ActionType("chat/turnsMaterialized");
+
     public static readonly ActionType SessionIsReadChanged = new ActionType("session/isReadChanged");
 
     public static readonly ActionType SessionIsArchivedChanged = new ActionType("session/isArchivedChanged");
@@ -164,6 +168,8 @@ public readonly struct ActionType : IEquatable<ActionType>
     public static readonly ActionType SessionActivityChanged = new ActionType("session/activityChanged");
 
     public static readonly ActionType SessionChangesetsChanged = new ActionType("session/changesetsChanged");
+
+    public static readonly ActionType SessionRepositoriesChanged = new ActionType("session/repositoriesChanged");
 
     public static readonly ActionType SessionConfigChanged = new ActionType("session/configChanged");
 
@@ -199,6 +205,12 @@ public readonly struct ActionType : IEquatable<ActionType>
 
     public static readonly ActionType RootConfigChanged = new ActionType("root/configChanged");
 
+    public static readonly ActionType RootModelSourceRegisterRequested = new ActionType("root/modelSourceRegisterRequested");
+
+    public static readonly ActionType RootModelSourceSet = new ActionType("root/modelSourceSet");
+
+    public static readonly ActionType RootModelSourceRemoved = new ActionType("root/modelSourceRemoved");
+
     public static readonly ActionType TerminalData = new ActionType("terminal/data");
 
     public static readonly ActionType TerminalInput = new ActionType("terminal/input");
@@ -222,6 +234,12 @@ public readonly struct ActionType : IEquatable<ActionType>
     public static readonly ActionType TerminalCommandFinished = new ActionType("terminal/commandFinished");
 
     public static readonly ActionType ResourceWatchChanged = new ActionType("resourceWatch/changed");
+
+    public static readonly ActionType SearchQueryChanged = new ActionType("search/queryChanged");
+
+    public static readonly ActionType SearchResultsChanged = new ActionType("search/resultsChanged");
+
+    public static readonly ActionType SearchLifecycleChanged = new ActionType("search/lifecycleChanged");
 
     public static readonly ActionType AutomationCreateRequested = new ActionType("automation/createRequested");
 
@@ -338,6 +356,71 @@ public sealed record RootConfigChangedAction
     /// <summary>When `true`, replaces all config values instead of merging</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? Replace { get; init; }
+}
+
+/// <summary>Adds a model source, or replaces the one with the same `id`. Only the host
+/// dispatches it, to publish a registration, a source an agent provides
+/// itself, or a change in a source's status.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record RootModelSourceSetAction
+{
+    public ActionType Type { get; init; } = ActionType.RootModelSourceSet;
+
+    /// <summary>The model source to add or replace, matched by `id`.</summary>
+    public required ModelSource ModelSource { get; init; }
+}
+
+/// <summary>Removes the model source with the given `modelSourceId`, for every client.
+/// A no-op when none matches.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record RootModelSourceRemovedAction
+{
+    public ActionType Type { get; init; } = ActionType.RootModelSourceRemoved;
+
+    /// <summary>The model source's `id`.</summary>
+    public required string ModelSourceId { get; init; }
+}
+
+/// <summary>Asks the host to register a model source, or to update the one with the
+/// same `modelSourceId`. The reducer leaves state unchanged. The host counts
+/// the dispatching client as a contributing client, validates the
+/// registration, and publishes the result with
+/// {@link RootModelSourceSetAction | `root/modelSourceSet`}. It keeps the
+/// source's status and credential when the registration is unchanged.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record RootModelSourceRegisterRequestedAction
+{
+    public ActionType Type { get; init; } = ActionType.RootModelSourceRegisterRequested;
+
+    /// <summary>The model source's `id`, chosen by the client.</summary>
+    public required string ModelSourceId { get; init; }
+
+    /// <summary>Agent provider whose agent serves the source's models.</summary>
+    public required string Provider { get; init; }
+
+    /// <summary>Human-readable name.</summary>
+    public required string DisplayName { get; init; }
+
+    /// <summary>Icons for UI display.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Icon>? Icons { get; init; }
+
+    /// <summary>The source's format and definition.</summary>
+    public required ModelSourceRegistration Registration { get; init; }
+
+    /// <summary>What happens to the source when the last contributing client leaves.
+    /// Absent means `contributingClient`. The host keeps it privately.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ModelSourceRetentionPolicy? Retention { get; init; }
+
+    /// <summary>Additional implementation-defined metadata for this model source.
+    /// MUST NOT contain a credential.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
 }
 
 /// <summary>Session backend initialized successfully.</summary>
@@ -729,6 +812,21 @@ public sealed record SessionChangesetsChangedAction
     /// <summary>New catalogue, or `undefined` to clear it</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; init; }
+}
+
+/// <summary>The {@link Repository | repositories} this session works in changed.
+/// Replaces {@link SessionState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SessionRepositoriesChangedAction
+{
+    public ActionType Type { get; init; } = ActionType.SessionRepositoriesChanged;
+
+    /// <summary>New repository list, or `undefined` to clear it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; init; }
 }
 
 /// <summary>Server tools for this session have changed.
@@ -1183,8 +1281,11 @@ public sealed record SessionChatUpdatedAction
 
     /// <summary>Mutable summary fields that changed; omitted fields are unchanged.
     ///
-    /// Identity fields (`resource`, `provider`) never change and MUST be omitted by
-    /// senders; receivers SHOULD ignore them if present.</summary>
+    /// `resource` is an identity field and never changes. `provider` is reported
+    /// relative to the owning session and changes only when the chat moves to
+    /// another session, which republishes the whole summary through
+    /// `session/chatAdded`. Senders MUST omit both fields here; receivers SHOULD
+    /// ignore them if present.</summary>
     public required PartialChatSummary Changes { get; init; }
 }
 
@@ -1757,7 +1858,8 @@ public sealed record ChatErrorAction
 /// The turn MUST be the latest turn, its state MUST be `error`, and its final
 /// response part MUST be a resumable error. The reducer reopens the same turn
 /// with its existing message, response parts, and usage intact. The host then
-/// resumes the provider's execution for that turn.</summary>
+/// resumes the provider's execution for that turn. A deferred turn cannot be
+/// resumed until it is materialized.</summary>
 public sealed record ChatTurnResumeAction
 {
     public ActionType Type { get; init; } = ActionType.ChatTurnResume;
@@ -1832,6 +1934,25 @@ public sealed record ChatChangesetsChangedAction
     /// <summary>New catalogue, or `undefined` to clear it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; init; }
+}
+
+/// <summary>The {@link Repository | repositories} this chat's effective working
+/// directories contain changed. Replaces
+/// {@link ChatState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Every entry MUST also be in the owning session's
+/// {@link SessionState.repositories | `repositories`}, with the same id.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatRepositoriesChangedAction
+{
+    public ActionType Type { get; init; } = ActionType.ChatRepositoriesChanged;
+
+    /// <summary>New repository list, or `undefined` to clear it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; init; }
 }
 
 /// <summary>The live canvas channels exposed by this chat changed.
@@ -1976,7 +2097,14 @@ public sealed record ChatTruncatedAction
 /// any operation that references a turn older than the currently loaded window.
 /// `turns` is ordered oldest-first and is prepended to the current `turns`
 /// window. `turnsNextCursor` replaces the state's cursor; omit it when all
-/// retained turns are now loaded.</summary>
+/// retained turns are now loaded. Entries may be {@link DeferredTurn | deferred}
+/// only for clients that declared
+/// {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+///
+/// This belongs to the legacy tail-window paging scheme, which deferred turns
+/// replace. See {@link FetchTurnsParams | `fetchTurns`}.
+///
+/// Stability: 3 - Legacy.</summary>
 public sealed record ChatTurnsLoadedAction
 {
     public ActionType Type { get; init; } = ActionType.ChatTurnsLoaded;
@@ -1987,6 +2115,23 @@ public sealed record ChatTurnsLoadedAction
     /// <summary>Opaque cursor for loading the next older page, if one remains.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TurnsNextCursor { get; init; }
+}
+
+/// <summary>Replaces {@link DeferredTurn | deferred turns} in place with their full
+/// {@link MaterializedTurn | turns}.
+///
+/// Hosts dispatch this before responding to `fetchDeferredTurns`, and before
+/// applying any operation that needs a deferred turn's response, such as
+/// `chat/turnResume`. Each entry replaces the deferred turn with the same `id`.
+/// Entries whose `id` does not name a deferred turn in state are ignored.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record ChatTurnsMaterializedAction
+{
+    public ActionType Type { get; init; } = ActionType.ChatTurnsMaterialized;
+
+    /// <summary>Full turns to replace their deferred entries.</summary>
+    public required List<MaterializedTurn> Turns { get; init; }
 }
 
 /// <summary>A pending message was set (upsert semantics: creates or replaces).
@@ -2103,7 +2248,9 @@ public sealed record ChatIsArchivedChangedAction
 /// {@link ChatConfigState | `ChatState.config`} values, or replaces them when
 /// `replace` is `true`; keys missing after a replace take their property's
 /// `default`. Only properties with `chatMutable: true` in
-/// the effective schema may be set.</summary>
+/// the effective schema may be set.
+///
+/// Stability: 1.0 - Early development.</summary>
 public sealed record ChatConfigChangedAction
 {
     public ActionType Type { get; init; } = ActionType.ChatConfigChanged;
@@ -2120,11 +2267,13 @@ public sealed record ChatConfigChangedAction
 ///
 /// Dispatched by the host on the moved chat's channel after a cross-session
 /// `moveChat`. `provider` and `schema` are the chat's
-/// {@link ChatState.provider | `provider`} and
+/// {@link ChatState.provider | agent provider} and
 /// {@link ChatConfigState.schema | `config.schema`} relative to the new
 /// session; absent clears them. `ChatState` has no session field, so the
 /// reducer does not store `session`; it tells subscribers which session now
-/// owns the chat.</summary>
+/// owns the chat.
+///
+/// Stability: 1.0 - Early development.</summary>
 public sealed record ChatMovedAction
 {
     public ActionType Type { get; init; } = ActionType.ChatMoved;
@@ -2132,7 +2281,7 @@ public sealed record ChatMovedAction
     /// <summary>The new owning session URI.</summary>
     public required string Session { get; init; }
 
-    /// <summary>The chat's provider in the new session; absent clears it.</summary>
+    /// <summary>The chat's agent provider ID in the new session; absent clears it.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Provider { get; init; }
 
@@ -2514,6 +2663,76 @@ public sealed record ResourceWatchChangedAction
     public JsonElement Changes { get; init; }
 }
 
+/// <summary>Replaces the search's query and restarts the search.
+///
+/// Keeps {@link SearchState.results} and sets {@link SearchState.lifecycle} to
+/// {@link SearchLifecycleStatus.Pending | pending}. The old results stay
+/// visible until the host replaces them, so the client does not flash an empty
+/// list.
+///
+/// After the host applies this action, it stops the previous search and drops
+/// any of its results that it has not dispatched yet. The host MUST then
+/// dispatch {@link SearchResultsChangedAction | `search/resultsChanged`} with
+/// `replace: true` before any other search action. The replacement can keep
+/// old results that still match the new query, and can be empty. If the new
+/// query is not valid,
+/// for example because it contains an invalid regular expression, the host
+/// replaces the results with an empty list and then changes the lifecycle to
+/// {@link SearchLifecycleStatus.Failed | failed}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchQueryChangedAction
+{
+    public ActionType Type { get; init; } = ActionType.SearchQueryChanged;
+
+    /// <summary>The new query.</summary>
+    public required SearchQuery Query { get; init; }
+}
+
+/// <summary>Adds results to {@link SearchState.results}, or replaces them.
+///
+/// By default, the reducer appends `results`. Set `replace` to `true` to
+/// replace every result instead; if {@link SearchState.lifecycle} is
+/// {@link SearchLifecycleStatus.Pending | pending}, a replacement also changes
+/// it to {@link SearchLifecycleStatus.Running | running}.
+///
+/// The host MUST dispatch a replacement first after a
+/// {@link SearchQueryChangedAction | `search/queryChanged`}. It MAY also
+/// replace the results at other times, for example to re-rank them, to remove
+/// duplicates, or to update a completed search when a watched file changes.
+/// The host MUST NOT dispatch an empty `results` list unless `replace` is
+/// `true`.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchResultsChangedAction
+{
+    public ActionType Type { get; init; } = ActionType.SearchResultsChanged;
+
+    /// <summary>The results to append, in the order the host found them, or the replacement results.</summary>
+    public required List<SearchResult> Results { get; init; }
+
+    /// <summary>When `true`, replaces every result instead of appending.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Replace { get; init; }
+}
+
+/// <summary>Replaces {@link SearchState.lifecycle}.
+///
+/// The host dispatches this to complete or fail a search, or to move a
+/// completed search back to {@link SearchLifecycleStatus.Running | running} when it
+/// searches again, for example after a watched file changes. The host MUST NOT
+/// change the lifecycle to {@link SearchLifecycleStatus.Pending | pending}; only
+/// {@link SearchQueryChangedAction | `search/queryChanged`} does that.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SearchLifecycleChangedAction
+{
+    public ActionType Type { get; init; } = ActionType.SearchLifecycleChanged;
+
+    /// <summary>The new lifecycle.</summary>
+    public required SearchLifecycleState Lifecycle { get; init; }
+}
+
 /// <summary>Upsert an {@link Annotation} in the annotations channel — adds a new
 /// annotation, or replaces an existing one identified by
 /// {@link Annotation.id}.
@@ -2851,6 +3070,9 @@ internal sealed class StateActionConverter : UnionConverter<StateAction>
         ["root/agentsChanged"] = typeof(RootAgentsChangedAction),
         ["root/activeSessionsChanged"] = typeof(RootActiveSessionsChangedAction),
         ["root/configChanged"] = typeof(RootConfigChangedAction),
+        ["root/modelSourceSet"] = typeof(RootModelSourceSetAction),
+        ["root/modelSourceRemoved"] = typeof(RootModelSourceRemovedAction),
+        ["root/modelSourceRegisterRequested"] = typeof(RootModelSourceRegisterRequestedAction),
         ["session/ready"] = typeof(SessionReadyAction),
         ["session/creationFailed"] = typeof(SessionCreationFailedAction),
         ["session/turnStarted"] = typeof(SessionTurnStartedAction),
@@ -2872,6 +3094,7 @@ internal sealed class StateActionConverter : UnionConverter<StateAction>
         ["session/isArchivedChanged"] = typeof(SessionIsArchivedChangedAction),
         ["session/activityChanged"] = typeof(SessionActivityChangedAction),
         ["session/changesetsChanged"] = typeof(SessionChangesetsChangedAction),
+        ["session/repositoriesChanged"] = typeof(SessionRepositoriesChangedAction),
         ["session/serverToolsChanged"] = typeof(SessionServerToolsChangedAction),
         ["session/activeClientSet"] = typeof(SessionActiveClientSetAction),
         ["session/activeClientRemoved"] = typeof(SessionActiveClientRemovedAction),
@@ -2921,6 +3144,7 @@ internal sealed class StateActionConverter : UnionConverter<StateAction>
         ["chat/backgroundWorkRemoved"] = typeof(ChatBackgroundWorkRemovedAction),
         ["chat/movableChanged"] = typeof(ChatMovableChangedAction),
         ["chat/changesetsChanged"] = typeof(ChatChangesetsChangedAction),
+        ["chat/repositoriesChanged"] = typeof(ChatRepositoriesChangedAction),
         ["chat/canvasesChanged"] = typeof(ChatCanvasesChangedAction),
         ["canvas/stateChanged"] = typeof(CanvasStateChangedAction),
         ["chat/workingDirectorySet"] = typeof(ChatWorkingDirectorySetAction),
@@ -2929,6 +3153,7 @@ internal sealed class StateActionConverter : UnionConverter<StateAction>
         ["chat/reasoning"] = typeof(ChatReasoningAction),
         ["chat/truncated"] = typeof(ChatTruncatedAction),
         ["chat/turnsLoaded"] = typeof(ChatTurnsLoadedAction),
+        ["chat/turnsMaterialized"] = typeof(ChatTurnsMaterializedAction),
         ["chat/pendingMessageSet"] = typeof(ChatPendingMessageSetAction),
         ["chat/pendingMessageRemoved"] = typeof(ChatPendingMessageRemovedAction),
         ["chat/queuedMessagesReordered"] = typeof(ChatQueuedMessagesReorderedAction),
@@ -2961,6 +3186,9 @@ internal sealed class StateActionConverter : UnionConverter<StateAction>
         ["terminal/commandExecuted"] = typeof(TerminalCommandExecutedAction),
         ["terminal/commandFinished"] = typeof(TerminalCommandFinishedAction),
         ["resourceWatch/changed"] = typeof(ResourceWatchChangedAction),
+        ["search/queryChanged"] = typeof(SearchQueryChangedAction),
+        ["search/resultsChanged"] = typeof(SearchResultsChangedAction),
+        ["search/lifecycleChanged"] = typeof(SearchLifecycleChangedAction),
         ["annotations/set"] = typeof(AnnotationsSetAction),
         ["annotations/removed"] = typeof(AnnotationsRemovedAction),
         ["annotations/entrySet"] = typeof(AnnotationsEntrySetAction),

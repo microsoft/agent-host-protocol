@@ -49,6 +49,7 @@ const (
 	ActionTypeChatBackgroundWorkRemoved           ActionType = "chat/backgroundWorkRemoved"
 	ActionTypeChatMovableChanged                  ActionType = "chat/movableChanged"
 	ActionTypeChatChangesetsChanged               ActionType = "chat/changesetsChanged"
+	ActionTypeChatRepositoriesChanged             ActionType = "chat/repositoriesChanged"
 	ActionTypeChatCanvasesChanged                 ActionType = "chat/canvasesChanged"
 	ActionTypeCanvasStateChanged                  ActionType = "canvas/stateChanged"
 	ActionTypeChatWorkingDirectorySet             ActionType = "chat/workingDirectorySet"
@@ -85,10 +86,12 @@ const (
 	ActionTypeSessionMcpServerBackgroundRequested ActionType = "session/mcpServerBackgroundRequested"
 	ActionTypeChatTruncated                       ActionType = "chat/truncated"
 	ActionTypeChatTurnsLoaded                     ActionType = "chat/turnsLoaded"
+	ActionTypeChatTurnsMaterialized               ActionType = "chat/turnsMaterialized"
 	ActionTypeSessionIsReadChanged                ActionType = "session/isReadChanged"
 	ActionTypeSessionIsArchivedChanged            ActionType = "session/isArchivedChanged"
 	ActionTypeSessionActivityChanged              ActionType = "session/activityChanged"
 	ActionTypeSessionChangesetsChanged            ActionType = "session/changesetsChanged"
+	ActionTypeSessionRepositoriesChanged          ActionType = "session/repositoriesChanged"
 	ActionTypeSessionConfigChanged                ActionType = "session/configChanged"
 	ActionTypeSessionMetaChanged                  ActionType = "session/metaChanged"
 	ActionTypeChangesetStatusChanged              ActionType = "changeset/statusChanged"
@@ -106,6 +109,9 @@ const (
 	ActionTypeAnnotationsEntryRemoved             ActionType = "annotations/entryRemoved"
 	ActionTypeRootTerminalsChanged                ActionType = "root/terminalsChanged"
 	ActionTypeRootConfigChanged                   ActionType = "root/configChanged"
+	ActionTypeRootModelSourceRegisterRequested    ActionType = "root/modelSourceRegisterRequested"
+	ActionTypeRootModelSourceSet                  ActionType = "root/modelSourceSet"
+	ActionTypeRootModelSourceRemoved              ActionType = "root/modelSourceRemoved"
 	ActionTypeTerminalData                        ActionType = "terminal/data"
 	ActionTypeTerminalInput                       ActionType = "terminal/input"
 	ActionTypeTerminalResized                     ActionType = "terminal/resized"
@@ -118,6 +124,9 @@ const (
 	ActionTypeTerminalCommandExecuted             ActionType = "terminal/commandExecuted"
 	ActionTypeTerminalCommandFinished             ActionType = "terminal/commandFinished"
 	ActionTypeResourceWatchChanged                ActionType = "resourceWatch/changed"
+	ActionTypeSearchQueryChanged                  ActionType = "search/queryChanged"
+	ActionTypeSearchResultsChanged                ActionType = "search/resultsChanged"
+	ActionTypeSearchLifecycleChanged              ActionType = "search/lifecycleChanged"
 	ActionTypeAutomationCreateRequested           ActionType = "automation/createRequested"
 	ActionTypeAutomationUpdateRequested           ActionType = "automation/updateRequested"
 	ActionTypeAutomationSet                       ActionType = "automation/set"
@@ -176,6 +185,55 @@ type RootConfigChangedAction struct {
 	Replace *bool `json:"replace,omitempty"`
 }
 
+// Adds a model source, or replaces the one with the same `id`. Only the host
+// dispatches it, to publish a registration, a source an agent provides
+// itself, or a change in a source's status.
+//
+// Stability: 1.0 - Early development.
+type RootModelSourceSetAction struct {
+	Type ActionType `json:"type"`
+	// The model source to add or replace, matched by `id`.
+	ModelSource ModelSource `json:"modelSource"`
+}
+
+// Removes the model source with the given `modelSourceId`, for every client.
+// A no-op when none matches.
+//
+// Stability: 1.0 - Early development.
+type RootModelSourceRemovedAction struct {
+	Type ActionType `json:"type"`
+	// The model source's `id`.
+	ModelSourceId string `json:"modelSourceId"`
+}
+
+// Asks the host to register a model source, or to update the one with the
+// same `modelSourceId`. The reducer leaves state unchanged. The host counts
+// the dispatching client as a contributing client, validates the
+// registration, and publishes the result with
+// {@link RootModelSourceSetAction | `root/modelSourceSet`}. It keeps the
+// source's status and credential when the registration is unchanged.
+//
+// Stability: 1.0 - Early development.
+type RootModelSourceRegisterRequestedAction struct {
+	Type ActionType `json:"type"`
+	// The model source's `id`, chosen by the client.
+	ModelSourceId string `json:"modelSourceId"`
+	// Agent provider whose agent serves the source's models.
+	Provider string `json:"provider"`
+	// Human-readable name.
+	DisplayName string `json:"displayName"`
+	// Icons for UI display.
+	Icons []Icon `json:"icons,omitempty"`
+	// The source's format and definition.
+	Registration ModelSourceRegistration `json:"registration"`
+	// What happens to the source when the last contributing client leaves.
+	// Absent means `contributingClient`. The host keeps it privately.
+	Retention *ModelSourceRetentionPolicy `json:"retention,omitempty"`
+	// Additional implementation-defined metadata for this model source.
+	// MUST NOT contain a credential.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
+}
+
 // Session backend initialized successfully.
 type SessionReadyAction struct {
 	Type ActionType `json:"type"`
@@ -225,8 +283,11 @@ type SessionChatUpdatedAction struct {
 	Chat URI `json:"chat"`
 	// Mutable summary fields that changed; omitted fields are unchanged.
 	//
-	// Identity fields (`resource`, `provider`) never change and MUST be omitted by
-	// senders; receivers SHOULD ignore them if present.
+	// `resource` is an identity field and never changes. `provider` is reported
+	// relative to the owning session and changes only when the chat moves to
+	// another session, which republishes the whole summary through
+	// `session/chatAdded`. Senders MUST omit both fields here; receivers SHOULD
+	// ignore them if present.
 	Changes PartialChatSummary `json:"changes"`
 }
 
@@ -648,7 +709,8 @@ type ChatErrorAction struct {
 // The turn MUST be the latest turn, its state MUST be `error`, and its final
 // response part MUST be a resumable error. The reducer reopens the same turn
 // with its existing message, response parts, and usage intact. The host then
-// resumes the provider's execution for that turn.
+// resumes the provider's execution for that turn. A deferred turn cannot be
+// resumed until it is materialized.
 type ChatTurnResumeAction struct {
 	Type ActionType `json:"type"`
 	// Identifier of the errored turn.
@@ -709,6 +771,22 @@ type ChatChangesetsChangedAction struct {
 	Type ActionType `json:"type"`
 	// New catalogue, or `undefined` to clear it.
 	Changesets []Changeset `json:"changesets,omitempty"`
+}
+
+// The {@link Repository | repositories} this chat's effective working
+// directories contain changed. Replaces
+// {@link ChatState.repositories | `state.repositories`} entirely
+// (full-replacement semantics), so the host can also reorder the list. Set
+// to `undefined` when the host stops reporting repositories.
+//
+// Every entry MUST also be in the owning session's
+// {@link SessionState.repositories | `repositories`}, with the same id.
+//
+// Stability: 1.0 - Early development.
+type ChatRepositoriesChangedAction struct {
+	Type ActionType `json:"type"`
+	// New repository list, or `undefined` to clear it.
+	Repositories []Repository `json:"repositories,omitempty"`
 }
 
 // The live canvas channels exposed by this chat changed.
@@ -883,6 +961,8 @@ type ChatIsArchivedChangedAction struct {
 // `replace` is `true`; keys missing after a replace take their property's
 // `default`. Only properties with `chatMutable: true` in
 // the effective schema may be set.
+//
+// Stability: 1.0 - Early development.
 type ChatConfigChangedAction struct {
 	Type ActionType `json:"type"`
 	// Config values to set on the chat
@@ -895,16 +975,18 @@ type ChatConfigChangedAction struct {
 //
 // Dispatched by the host on the moved chat's channel after a cross-session
 // `moveChat`. `provider` and `schema` are the chat's
-// {@link ChatState.provider | `provider`} and
+// {@link ChatState.provider | agent provider} and
 // {@link ChatConfigState.schema | `config.schema`} relative to the new
 // session; absent clears them. `ChatState` has no session field, so the
 // reducer does not store `session`; it tells subscribers which session now
 // owns the chat.
+//
+// Stability: 1.0 - Early development.
 type ChatMovedAction struct {
 	Type ActionType `json:"type"`
 	// The new owning session URI.
 	Session URI `json:"session"`
-	// The chat's provider in the new session; absent clears it.
+	// The chat's agent provider ID in the new session; absent clears it.
 	Provider *string `json:"provider,omitempty"`
 	// The chat's config schema in the new session; absent clears it.
 	Schema *SessionConfigSchema `json:"schema,omitempty"`
@@ -970,13 +1052,35 @@ type ChatTruncatedAction struct {
 // any operation that references a turn older than the currently loaded window.
 // `turns` is ordered oldest-first and is prepended to the current `turns`
 // window. `turnsNextCursor` replaces the state's cursor; omit it when all
-// retained turns are now loaded.
+// retained turns are now loaded. Entries may be {@link DeferredTurn | deferred}
+// only for clients that declared
+// {@link ClientCapabilities.deferredTurns | `deferredTurns`}.
+//
+// This belongs to the legacy tail-window paging scheme, which deferred turns
+// replace. See {@link FetchTurnsParams | `fetchTurns`}.
+//
+// Stability: 3 - Legacy.
 type ChatTurnsLoadedAction struct {
 	Type ActionType `json:"type"`
 	// Older completed turns loaded into the state, ordered oldest-first.
 	Turns []Turn `json:"turns"`
 	// Opaque cursor for loading the next older page, if one remains.
 	TurnsNextCursor *string `json:"turnsNextCursor,omitempty"`
+}
+
+// Replaces {@link DeferredTurn | deferred turns} in place with their full
+// {@link MaterializedTurn | turns}.
+//
+// Hosts dispatch this before responding to `fetchDeferredTurns`, and before
+// applying any operation that needs a deferred turn's response, such as
+// `chat/turnResume`. Each entry replaces the deferred turn with the same `id`.
+// Entries whose `id` does not name a deferred turn in state are ignored.
+//
+// Stability: 1.0 - Early development.
+type ChatTurnsMaterializedAction struct {
+	Type ActionType `json:"type"`
+	// Full turns to replace their deferred entries.
+	Turns []MaterializedTurn `json:"turns"`
 }
 
 // The read state of the session changed.
@@ -1023,6 +1127,18 @@ type SessionChangesetsChangedAction struct {
 	Type ActionType `json:"type"`
 	// New catalogue, or `undefined` to clear it
 	Changesets []Changeset `json:"changesets,omitempty"`
+}
+
+// The {@link Repository | repositories} this session works in changed.
+// Replaces {@link SessionState.repositories | `state.repositories`} entirely
+// (full-replacement semantics), so the host can also reorder the list. Set
+// to `undefined` when the host stops reporting repositories.
+//
+// Stability: 1.0 - Early development.
+type SessionRepositoriesChangedAction struct {
+	Type ActionType `json:"type"`
+	// New repository list, or `undefined` to clear it.
+	Repositories []Repository `json:"repositories,omitempty"`
 }
 
 // Server tools for this session have changed.
@@ -1722,6 +1838,68 @@ type ResourceWatchChangedAction struct {
 	Changes json.RawMessage `json:"changes"`
 }
 
+// Replaces the search's query and restarts the search.
+//
+// Keeps {@link SearchState.results} and sets {@link SearchState.lifecycle} to
+// {@link SearchLifecycleStatus.Pending | pending}. The old results stay
+// visible until the host replaces them, so the client does not flash an empty
+// list.
+//
+// After the host applies this action, it stops the previous search and drops
+// any of its results that it has not dispatched yet. The host MUST then
+// dispatch {@link SearchResultsChangedAction | `search/resultsChanged`} with
+// `replace: true` before any other search action. The replacement can keep
+// old results that still match the new query, and can be empty. If the new
+// query is not valid,
+// for example because it contains an invalid regular expression, the host
+// replaces the results with an empty list and then changes the lifecycle to
+// {@link SearchLifecycleStatus.Failed | failed}.
+//
+// Stability: 1.0 - Early development.
+type SearchQueryChangedAction struct {
+	Type ActionType `json:"type"`
+	// The new query.
+	Query SearchQuery `json:"query"`
+}
+
+// Adds results to {@link SearchState.results}, or replaces them.
+//
+// By default, the reducer appends `results`. Set `replace` to `true` to
+// replace every result instead; if {@link SearchState.lifecycle} is
+// {@link SearchLifecycleStatus.Pending | pending}, a replacement also changes
+// it to {@link SearchLifecycleStatus.Running | running}.
+//
+// The host MUST dispatch a replacement first after a
+// {@link SearchQueryChangedAction | `search/queryChanged`}. It MAY also
+// replace the results at other times, for example to re-rank them, to remove
+// duplicates, or to update a completed search when a watched file changes.
+// The host MUST NOT dispatch an empty `results` list unless `replace` is
+// `true`.
+//
+// Stability: 1.0 - Early development.
+type SearchResultsChangedAction struct {
+	Type ActionType `json:"type"`
+	// The results to append, in the order the host found them, or the replacement results.
+	Results []SearchResult `json:"results"`
+	// When `true`, replaces every result instead of appending.
+	Replace *bool `json:"replace,omitempty"`
+}
+
+// Replaces {@link SearchState.lifecycle}.
+//
+// The host dispatches this to complete or fail a search, or to move a
+// completed search back to {@link SearchLifecycleStatus.Running | running} when it
+// searches again, for example after a watched file changes. The host MUST NOT
+// change the lifecycle to {@link SearchLifecycleStatus.Pending | pending}; only
+// {@link SearchQueryChangedAction | `search/queryChanged`} does that.
+//
+// Stability: 1.0 - Early development.
+type SearchLifecycleChangedAction struct {
+	Type ActionType `json:"type"`
+	// The new lifecycle.
+	Lifecycle SearchLifecycleState `json:"lifecycle"`
+}
+
 // Ask the host to create a durable automation at a client-chosen resource.
 //
 // Clients may dispatch this action only when the host advertises its `create`
@@ -1854,6 +2032,9 @@ type isStateAction interface{ isStateAction() }
 func (*RootAgentsChangedAction) isStateAction()                   {}
 func (*RootActiveSessionsChangedAction) isStateAction()           {}
 func (*RootConfigChangedAction) isStateAction()                   {}
+func (*RootModelSourceSetAction) isStateAction()                  {}
+func (*RootModelSourceRemovedAction) isStateAction()              {}
+func (*RootModelSourceRegisterRequestedAction) isStateAction()    {}
 func (*SessionReadyAction) isStateAction()                        {}
 func (*SessionCreationFailedAction) isStateAction()               {}
 func (*SessionChatAddedAction) isStateAction()                    {}
@@ -1882,6 +2063,7 @@ func (*ChatBackgroundWorkSetAction) isStateAction()               {}
 func (*ChatBackgroundWorkRemovedAction) isStateAction()           {}
 func (*ChatMovableChangedAction) isStateAction()                  {}
 func (*ChatChangesetsChangedAction) isStateAction()               {}
+func (*ChatRepositoriesChangedAction) isStateAction()             {}
 func (*ChatCanvasesChangedAction) isStateAction()                 {}
 func (*CanvasStateChangedAction) isStateAction()                  {}
 func (*SessionTitleChangedAction) isStateAction()                 {}
@@ -1900,10 +2082,12 @@ func (*ChatInputAnswerChangedAction) isStateAction()              {}
 func (*ChatInputCompletedAction) isStateAction()                  {}
 func (*ChatTruncatedAction) isStateAction()                       {}
 func (*ChatTurnsLoadedAction) isStateAction()                     {}
+func (*ChatTurnsMaterializedAction) isStateAction()               {}
 func (*SessionIsReadChangedAction) isStateAction()                {}
 func (*SessionIsArchivedChangedAction) isStateAction()            {}
 func (*SessionActivityChangedAction) isStateAction()              {}
 func (*SessionChangesetsChangedAction) isStateAction()            {}
+func (*SessionRepositoriesChangedAction) isStateAction()          {}
 func (*SessionServerToolsChangedAction) isStateAction()           {}
 func (*SessionActiveClientSetAction) isStateAction()              {}
 func (*SessionActiveClientRemovedAction) isStateAction()          {}
@@ -1950,6 +2134,9 @@ func (*TerminalCommandDetectionAvailableAction) isStateAction()   {}
 func (*TerminalCommandExecutedAction) isStateAction()             {}
 func (*TerminalCommandFinishedAction) isStateAction()             {}
 func (*ResourceWatchChangedAction) isStateAction()                {}
+func (*SearchQueryChangedAction) isStateAction()                  {}
+func (*SearchResultsChangedAction) isStateAction()                {}
+func (*SearchLifecycleChangedAction) isStateAction()              {}
 func (*AutomationCreateRequestedAction) isStateAction()           {}
 func (*AutomationUpdateRequestedAction) isStateAction()           {}
 func (*AutomationSetAction) isStateAction()                       {}
@@ -1988,6 +2175,24 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 		u.Value = &value
 	case "root/configChanged":
 		var value RootConfigChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "root/modelSourceSet":
+		var value RootModelSourceSetAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "root/modelSourceRemoved":
+		var value RootModelSourceRemovedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "root/modelSourceRegisterRequested":
+		var value RootModelSourceRegisterRequestedAction
 		if err := json.Unmarshal(data, &value); err != nil {
 			return err
 		}
@@ -2160,6 +2365,12 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		u.Value = &value
+	case "chat/repositoriesChanged":
+		var value ChatRepositoriesChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
 	case "chat/canvasesChanged":
 		var value ChatCanvasesChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
@@ -2268,6 +2479,12 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		u.Value = &value
+	case "chat/turnsMaterialized":
+		var value ChatTurnsMaterializedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
 	case "session/isReadChanged":
 		var value SessionIsReadChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
@@ -2288,6 +2505,12 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 		u.Value = &value
 	case "session/changesetsChanged":
 		var value SessionChangesetsChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "session/repositoriesChanged":
+		var value SessionRepositoriesChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
 			return err
 		}
@@ -2564,6 +2787,24 @@ func (u *StateAction) UnmarshalJSON(data []byte) error {
 		u.Value = &value
 	case "resourceWatch/changed":
 		var value ResourceWatchChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "search/queryChanged":
+		var value SearchQueryChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "search/resultsChanged":
+		var value SearchResultsChangedAction
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		u.Value = &value
+	case "search/lifecycleChanged":
+		var value SearchLifecycleChangedAction
 		if err := json.Unmarshal(data, &value); err != nil {
 			return err
 		}
