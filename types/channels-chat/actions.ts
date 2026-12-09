@@ -1038,6 +1038,12 @@ export interface ChatInputCompletedAction {
   response: ChatInputResponseKind;
   /** Optional final answer replacement, keyed by question ID */
   answers?: Record<string, ChatInputAnswer>;
+  /**
+   * Additional provider-specific metadata about this completion, such as how
+   * the response was produced. It describes this action only: the reducer
+   * does not record it in state. Mirrors the MCP `_meta` convention.
+   */
+  _meta?: Record<string, unknown>;
 }
 
 

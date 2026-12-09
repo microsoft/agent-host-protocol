@@ -1011,6 +1011,10 @@ type ChatInputCompletedAction struct {
 	Response ChatInputResponseKind `json:"response"`
 	// Optional final answer replacement, keyed by question ID
 	Answers map[string]ChatInputAnswer `json:"answers,omitempty"`
+	// Additional provider-specific metadata about this completion, such as how
+	// the response was produced. It describes this action only: the reducer
+	// does not record it in state. Mirrors the MCP `_meta` convention.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // Truncates a session's history. If `turnId` is provided, all turns after that

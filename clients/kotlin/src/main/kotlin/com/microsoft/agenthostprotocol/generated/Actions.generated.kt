@@ -1171,7 +1171,14 @@ data class ChatInputCompletedAction(
     /**
      * Optional final answer replacement, keyed by question ID
      */
-    val answers: Map<String, ChatInputAnswer>? = null
+    val answers: Map<String, ChatInputAnswer>? = null,
+    /**
+     * Additional provider-specific metadata about this completion, such as how
+     * the response was produced. It describes this action only: the reducer
+     * does not record it in state. Mirrors the MCP `_meta` convention.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null
 )
 
 @Serializable

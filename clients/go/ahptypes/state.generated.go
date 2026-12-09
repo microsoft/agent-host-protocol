@@ -2393,6 +2393,13 @@ type ChatInputRequest struct {
 	Questions []ChatInputQuestion `json:"questions,omitempty"`
 	// Current draft or submitted answers, keyed by question ID
 	Answers map[string]ChatInputAnswer `json:"answers,omitempty"`
+	// Additional provider-specific metadata for this input request.
+	//
+	// Clients MAY look for well-known keys here to provide enhanced UI, and
+	// MUST remain able to present and answer the request from its standard
+	// fields when `_meta` is absent or unrecognized. Answer changes and
+	// completion leave it untouched. Mirrors the MCP `_meta` convention.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // A zero-based position within a textual document.
