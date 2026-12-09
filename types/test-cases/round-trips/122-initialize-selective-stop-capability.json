@@ -1,0 +1,10 @@
+{
+  "name": "initialize-selective-stop-capability",
+  "group": "A",
+  "description": "InitializeResult preserves the optional empty capability for selective Stop.",
+  "type": "InitializeResult",
+  "input": { "protocolVersion": "1.2.0", "serverSeq": 42, "snapshots": [], "selectiveStop": {} },
+  "acceptableOutputs": [
+    { "protocolVersion": "1.2.0", "serverSeq": 42, "snapshots": [], "selectiveStop": {} }
+  ]
+}

@@ -134,6 +134,9 @@ object AhpCommands {
     fun fetchDeferredTurns(id: Long, params: FetchDeferredTurnsParams): JsonRpcRequest<FetchDeferredTurnsParams> =
         JsonRpcRequest(id = id, method = "fetchDeferredTurns", params = params)
 
+    fun stopTurn(id: Long, params: StopTurnParams): JsonRpcRequest<StopTurnParams> =
+        JsonRpcRequest(id = id, method = "stopTurn", params = params)
+
     fun authenticate(id: Long, params: AuthenticateParams): JsonRpcRequest<AuthenticateParams> =
         JsonRpcRequest(id = id, method = "authenticate", params = params)
 

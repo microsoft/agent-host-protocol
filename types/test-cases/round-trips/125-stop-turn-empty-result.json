@@ -1,0 +1,8 @@
+{
+  "name": "stop-turn-empty-result",
+  "group": "A",
+  "description": "A successful Stop without withdrawn prompts encodes an empty array, not null or omission.",
+  "type": "StopTurnResult",
+  "input": { "removedMessages": [] },
+  "acceptableOutputs": [{ "removedMessages": [] }]
+}

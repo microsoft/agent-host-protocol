@@ -17,10 +17,10 @@ use crate::actions::{ActionEnvelope, StateAction};
 use crate::state::{
     AgentSelection, AutomationDefinition, AutomationSchedule, AutomationSessionTemplate,
     AutomationTrigger, AutomationTriggerDefinition, ChannelFlowControl, ChannelReceiveLimits,
-    ContentRef, Message, MessageAttachment, ModelSelection, ResumedChannelSubscription,
-    SearchCapability, SearchQuery, SessionActiveClient, SessionConfigSchema, SessionSummary,
-    SideChatSelection, Snapshot, SnapshotState, TcpConnectionsCapability, TelemetryCapabilities,
-    TerminalClaim, TextRange, Turn,
+    ContentRef, Message, MessageAttachment, ModelSelection, PendingMessage,
+    ResumedChannelSubscription, SearchCapability, SearchQuery, SessionActiveClient,
+    SessionConfigSchema, SessionSummary, SideChatSelection, Snapshot, SnapshotState,
+    TcpConnectionsCapability, TelemetryCapabilities, TerminalClaim, TextRange, Turn,
 };
 
 // ─── Enums ────────────────────────────────────────────────────────────
@@ -502,6 +502,12 @@ pub struct InitializeResult {
     /// Stability: 1.0 - Early development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub multiple_chat_providers: Option<MultipleChatProvidersCapability>,
+    /// Present when the host supports atomic selective Stop via
+    /// {@link StopTurnParams | `stopTurn`}. Presence is not an authorization grant.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub selective_stop: Option<SelectiveStopCapability>,
 }
 
 /// Optional capabilities a client declares during `initialize`.
@@ -681,6 +687,13 @@ pub struct AutomationOneTimeCapability {}
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MultipleChatProvidersCapability {}
+
+/// Presence capability for {@link InitializeResult.selectiveStop}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectiveStopCapability {}
 
 /// Identifies a protocol implementation — the software (and build) on one end
 /// of the connection, as distinct from the {@link AgentInfo | agent persona} it
@@ -1184,6 +1197,45 @@ pub struct FetchDeferredTurnsParams {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FetchDeferredTurnsResult {}
+
+/// Atomically stops the expected active turn and removes only the authenticated
+/// driver's human prompts that are still safe to withdraw.
+///
+/// Clients MUST send this command only when the host advertises
+/// {@link InitializeResult.selectiveStop}. They MUST retry an uncertain
+/// request only with the same parameters and authenticated principal, not
+/// fall back to legacy cancellation or individual pending-message removals.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StopTurnParams {
+    /// Channel URI this command targets.
+    pub channel: Uri,
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
+    /// ID of the active turn in the client's observed chat state.
+    pub turn_id: String,
+    /// Sequence of the observed chat state in which `turnId` was active: either
+    /// the chat snapshot's `fromSeq` or the last applied chat action's `serverSeq`.
+    /// This fences off later activations of the same turn, such as a resume.
+    pub last_applied_server_seq: i64,
+}
+
+/// Durable command settlement returned only to the authorized requester.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StopTurnResult {
+    /// Full pending messages removed by this Stop, in original shared-list
+    /// order. An empty array means the turn was stopped without withdrawing any
+    /// prompts. These are available to restore as drafts; the host does not
+    /// update the shared chat draft.
+    pub removed_messages: Vec<PendingMessage>,
+}
 
 /// Moves a chat within or into an existing session.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

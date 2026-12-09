@@ -1,13 +1,13 @@
 /**
- * Chat Channel Commands — `createChat`, `moveChat`, `disposeChat`, and
- * `fetchDeferredTurns`.
+ * Chat Channel Commands — `createChat`, `moveChat`, `disposeChat`,
+ * `fetchDeferredTurns`, and `stopTurn`.
  *
  * @module channels-chat/commands
  */
 
 import type { URI } from '../common/state.js';
 import type { BaseParams } from '../common/commands.js';
-import type { Message, SideChatSelection } from './state.js';
+import type { Message, PendingMessage, SideChatSelection } from './state.js';
 
 // ─── createChat ──────────────────────────────────────────────────────────────
 
@@ -307,3 +307,52 @@ export interface FetchDeferredTurnsParams extends BaseParams {
  * Result of the `fetchDeferredTurns` command.
  */
 export interface FetchDeferredTurnsResult {}
+
+/**
+ * Atomically stops the expected active turn and removes only the authenticated
+ * driver's human prompts that are still safe to withdraw.
+ *
+ * Clients MUST send this command only when the host advertises
+ * {@link InitializeResult.selectiveStop}. They MUST retry an uncertain
+ * request only with the same parameters and authenticated principal, not
+ * fall back to legacy cancellation or individual pending-message removals.
+ *
+ * @see {@link /specification/chat-channel#selective-stop | Selective Stop}
+ * @category Commands
+ * @method stopTurn
+ * @direction Client → Server
+ * @messageType Request
+ * @version 1
+ * @stability 1.0
+ */
+export interface StopTurnParams extends BaseParams {
+  /** Chat URI. */
+  channel: URI;
+  /** ID of the active turn in the client's observed chat state. */
+  turnId: string;
+  /**
+   * Sequence of the observed chat state in which `turnId` was active: either
+   * the chat snapshot's `fromSeq` or the last applied chat action's `serverSeq`.
+   * This fences off later activations of the same turn, such as a resume.
+   * @integer
+   * @minimum 1
+   * @maximum 9007199254740991
+   */
+  lastAppliedServerSeq: number;
+}
+
+/**
+ * Durable command settlement returned only to the authorized requester.
+ *
+ * @category Commands
+ * @stability 1.0
+ */
+export interface StopTurnResult {
+  /**
+   * Full pending messages removed by this Stop, in original shared-list
+   * order. An empty array means the turn was stopped without withdrawing any
+   * prompts. These are available to restore as drafts; the host does not
+   * update the shared chat draft.
+   */
+  removedMessages: PendingMessage[];
+}

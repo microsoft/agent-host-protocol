@@ -1,0 +1,44 @@
+{
+  "name": "stop-turn-result",
+  "group": "A",
+  "description": "The result preserves shared-list order and draft-restorable message content.",
+  "type": "StopTurnResult",
+  "input": {
+    "removedMessages": [
+      {
+        "id": "queued-1",
+        "kind": "queued",
+        "message": {
+          "text": "Summarize this file.",
+          "origin": { "kind": "user" },
+          "attachments": [{ "type": "resource", "uri": "file:///example/notes.txt", "label": "notes.txt" }],
+          "model": { "id": "example-model" }
+        }
+      },
+      {
+        "id": "steering-1",
+        "kind": "steering",
+        "message": { "text": "Use a short summary.", "origin": { "kind": "user" } }
+      }
+    ]
+  },
+  "acceptableOutputs": [{
+    "removedMessages": [
+      {
+        "id": "queued-1",
+        "kind": "queued",
+        "message": {
+          "text": "Summarize this file.",
+          "origin": { "kind": "user" },
+          "attachments": [{ "type": "resource", "uri": "file:///example/notes.txt", "label": "notes.txt" }],
+          "model": { "id": "example-model" }
+        }
+      },
+      {
+        "id": "steering-1",
+        "kind": "steering",
+        "message": { "text": "Use a short summary.", "origin": { "kind": "user" } }
+      }
+    ]
+  }]
+}

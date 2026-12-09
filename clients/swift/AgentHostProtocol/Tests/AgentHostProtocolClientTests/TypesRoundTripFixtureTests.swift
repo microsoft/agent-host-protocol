@@ -194,6 +194,10 @@ final class TypesRoundTripFixtureTests: XCTestCase {
             return try reencode(dec.decode(CreateChatParams.self, from: inputData))
         case "FetchDeferredTurnsParams":
             return try reencode(dec.decode(FetchDeferredTurnsParams.self, from: inputData))
+        case "StopTurnParams":
+            return try reencode(dec.decode(StopTurnParams.self, from: inputData))
+        case "StopTurnResult":
+            return try reencode(dec.decode(StopTurnResult.self, from: inputData))
         case "ValidateAutomationParams":
             return try reencode(dec.decode(ValidateAutomationParams.self, from: inputData))
         case "ValidateAutomationResult":

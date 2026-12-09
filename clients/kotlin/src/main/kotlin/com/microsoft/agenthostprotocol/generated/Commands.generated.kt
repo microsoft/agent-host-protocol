@@ -573,7 +573,14 @@ data class InitializeResult(
      *
      * Stability: 1.0 - Early development.
      */
-    val multipleChatProviders: MultipleChatProvidersCapability? = null
+    val multipleChatProviders: MultipleChatProvidersCapability? = null,
+    /**
+     * Present when the host supports atomic selective Stop via
+     * {@link StopTurnParams | `stopTurn`}. Presence is not an authorization grant.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val selectiveStop: SelectiveStopCapability? = null
 )
 
 @Serializable
@@ -709,6 +716,14 @@ class AutomationOneTimeCapability
  */
 @Serializable
 class MultipleChatProvidersCapability
+
+/**
+ * Presence capability for {@link InitializeResult.selectiveStop}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+class SelectiveStopCapability
 
 @Serializable
 data class Implementation(
@@ -1757,6 +1772,57 @@ data class FetchDeferredTurnsParams(
 
 @Serializable
 class FetchDeferredTurnsResult
+
+/**
+ * Atomically stops the expected active turn and removes only the authenticated
+ * driver's human prompts that are still safe to withdraw.
+ *
+ * Clients MUST send this command only when the host advertises
+ * {@link InitializeResult.selectiveStop}. They MUST retry an uncertain
+ * request only with the same parameters and authenticated principal, not
+ * fall back to legacy cancellation or individual pending-message removals.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class StopTurnParams(
+    /**
+     * Channel URI this command targets.
+     */
+    val channel: String,
+    /**
+     * Optional JSON-serializable metadata associated with this request.
+     * Receivers MUST ignore keys they do not understand.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null,
+    /**
+     * ID of the active turn in the client's observed chat state.
+     */
+    val turnId: String,
+    /**
+     * Sequence of the observed chat state in which `turnId` was active: either
+     * the chat snapshot's `fromSeq` or the last applied chat action's `serverSeq`.
+     * This fences off later activations of the same turn, such as a resume.
+     */
+    val lastAppliedServerSeq: Long
+)
+
+/**
+ * Durable command settlement returned only to the authorized requester.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class StopTurnResult(
+    /**
+     * Full pending messages removed by this Stop, in original shared-list
+     * order. An empty array means the turn was stopped without withdrawing any
+     * prompts. These are available to restore as drafts; the host does not
+     * update the shared chat draft.
+     */
+    val removedMessages: List<PendingMessage>
+)
 
 @Serializable
 data class UnsubscribeParams(

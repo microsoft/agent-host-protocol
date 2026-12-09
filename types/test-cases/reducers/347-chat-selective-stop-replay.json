@@ -1,0 +1,67 @@
+{
+  "description": "Selective Stop projects pending removals before cancellation and leaves preserved work available in order; a cancellation for the old turn does not end its successor.",
+  "reducer": "chat",
+  "initial": {
+    "resource": "ahp-chat:/example",
+    "title": "Selective Stop",
+    "status": 8,
+    "modifiedAt": "2026-12-08T00:00:00.000Z",
+    "turns": [],
+    "activeTurn": {
+      "id": "turn-1",
+      "startedAt": "2026-12-08T00:00:00.000Z",
+      "message": { "text": "Read this file.", "origin": { "kind": "user" } },
+      "responseParts": [],
+      "usage": null
+    },
+    "queuedMessages": [
+      { "id": "queued-1", "kind": "queued", "message": { "text": "Summarize this file.", "origin": { "kind": "user" } } },
+      { "id": "agent-1", "kind": "queued", "message": { "text": "Worker results are available.", "origin": { "kind": "agent" } } },
+      { "id": "steering-1", "kind": "steering", "message": { "text": "Use a short summary.", "origin": { "kind": "user" } } },
+      { "id": "tool-1", "kind": "queued", "message": { "text": "Index updated.", "origin": { "kind": "tool" } } },
+      { "id": "automation-1", "kind": "queued", "message": { "text": "Run the daily check.", "origin": { "kind": "automation" } } }
+    ],
+    "steeringMessage": { "id": "steering-1", "kind": "steering", "message": { "text": "Use a short summary.", "origin": { "kind": "user" } } }
+  },
+  "actions": [
+    { "type": "chat/pendingMessageRemoved", "kind": "queued", "id": "queued-1" },
+    { "type": "chat/pendingMessageRemoved", "kind": "steering", "id": "steering-1" },
+    { "type": "chat/turnCancelled", "turnId": "turn-1", "duration": 1000 },
+    { "type": "chat/pendingMessageRemoved", "kind": "queued", "id": "agent-1" },
+    {
+      "type": "chat/turnStarted",
+      "turnId": "turn-2",
+      "queuedMessageId": "agent-1",
+      "startedAt": "2026-12-08T00:00:02.000Z",
+      "message": { "text": "Worker results are available.", "origin": { "kind": "agent" } }
+    },
+    { "type": "chat/turnCancelled", "turnId": "turn-1", "duration": 2000 }
+  ],
+  "expected": {
+    "resource": "ahp-chat:/example",
+    "title": "Selective Stop",
+    "status": 8,
+    "modifiedAt": "2026-12-08T00:00:02.000Z",
+    "steeringMessage": null,
+    "turns": [{
+      "id": "turn-1",
+      "startedAt": "2026-12-08T00:00:00.000Z",
+      "duration": 1000,
+      "message": { "text": "Read this file.", "origin": { "kind": "user" } },
+      "responseParts": [],
+      "usage": null,
+      "state": "cancelled"
+    }],
+    "activeTurn": {
+      "id": "turn-2",
+      "startedAt": "2026-12-08T00:00:02.000Z",
+      "message": { "text": "Worker results are available.", "origin": { "kind": "agent" } },
+      "responseParts": [],
+      "usage": null
+    },
+    "queuedMessages": [
+      { "id": "tool-1", "kind": "queued", "message": { "text": "Index updated.", "origin": { "kind": "tool" } } },
+      { "id": "automation-1", "kind": "queued", "message": { "text": "Run the daily check.", "origin": { "kind": "automation" } } }
+    ]
+  }
+}

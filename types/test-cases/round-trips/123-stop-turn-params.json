@@ -1,0 +1,10 @@
+{
+  "name": "stop-turn-params",
+  "group": "A",
+  "description": "A Stop request preserves the chat URI, target turn, and activation fence.",
+  "type": "StopTurnParams",
+  "input": { "channel": "ahp-chat:/example", "turnId": "turn-1", "lastAppliedServerSeq": 4294967297 },
+  "acceptableOutputs": [
+    { "channel": "ahp-chat:/example", "turnId": "turn-1", "lastAppliedServerSeq": 4294967297 }
+  ]
+}
