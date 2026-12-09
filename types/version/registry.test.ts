@@ -5,7 +5,7 @@
  *  - {@link PROTOCOL_VERSION} parses as `MAJOR.MINOR.PATCH`.
  *  - {@link SUPPORTED_PROTOCOL_VERSIONS} is non-empty.
  *  - Every entry parses as `MAJOR.MINOR.PATCH`.
- *  - Released compatibility baselines are independent of the development version.
+ *  - The first entry equals {@link PROTOCOL_VERSION} (most-preferred-first).
  *  - The list is strictly descending by SemVer.
  *  - No duplicate entries.
  */
@@ -52,8 +52,12 @@ test('every SUPPORTED_PROTOCOL_VERSIONS entry is MAJOR.MINOR.PATCH', () => {
   }
 });
 
-test('SUPPORTED_PROTOCOL_VERSIONS contains only released compatibility baselines', () => {
-  assert.deepEqual(SUPPORTED_PROTOCOL_VERSIONS, ['1.0.0', '0.9.0']);
+test('SUPPORTED_PROTOCOL_VERSIONS[0] equals PROTOCOL_VERSION', () => {
+  assert.equal(SUPPORTED_PROTOCOL_VERSIONS[0], PROTOCOL_VERSION);
+});
+
+test('negotiating SUPPORTED_PROTOCOL_VERSIONS selects PROTOCOL_VERSION', () => {
+  assert.equal(negotiateProtocolVersion(SUPPORTED_PROTOCOL_VERSIONS), PROTOCOL_VERSION);
 });
 
 test('SUPPORTED_PROTOCOL_VERSIONS is strictly descending', () => {

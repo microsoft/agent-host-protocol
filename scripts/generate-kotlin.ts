@@ -2780,7 +2780,7 @@ function generateVersionFile(project: Project): string {
     `public const val PROTOCOL_VERSION: String = ${JSON.stringify(current)}\n\n` +
     '/**\n' +
     ' * Every protocol version this library is willing to negotiate, ordered\n' +
-    ' * most-preferred-first, independently of the development [PROTOCOL_VERSION].\n' +
+    ' * most-preferred-first, with [PROTOCOL_VERSION] first.\n' +
     ' *\n' +
     ' * Pass this list (or a derived `List<String>`) as `protocolVersions` on\n' +
     ' * `InitializeParams` so the same client binary can fall back to older\n' +

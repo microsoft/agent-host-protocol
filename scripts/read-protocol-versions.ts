@@ -27,9 +27,10 @@ export interface ProtocolVersions {
 /**
  * Read the protocol version constants from `types/version/registry.ts`.
  * Throws if the registry source file is not present in `project`, or if
- * either constant is missing or has an unexpected shape. Released baselines
- * may differ from the development version. Callers building a partial project must include
- * `types/version/registry.ts` among the source files.
+ * either constant is missing, malformed, or violates the ordering invariant
+ * (`SUPPORTED_PROTOCOL_VERSIONS[0] === PROTOCOL_VERSION`). Callers building
+ * a partial project must include `types/version/registry.ts` among the source
+ * files.
  */
 export function readProtocolVersions(project: Project): ProtocolVersions {
   const sf = project
@@ -61,6 +62,12 @@ export function readProtocolVersions(project: Project): ProtocolVersions {
   if (!supported || supported.length === 0) {
     throw new Error(
       'readProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS missing or empty',
+    );
+  }
+  if (supported[0] !== current) {
+    throw new Error(
+      `readProtocolVersions: SUPPORTED_PROTOCOL_VERSIONS[0] (${supported[0]}) ` +
+        `must equal PROTOCOL_VERSION (${current})`,
     );
   }
   return { current, supported };

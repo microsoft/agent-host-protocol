@@ -7,6 +7,7 @@ import {
 } from '../docs/.vitepress/theme/notebook-story.js'
 import type { Layout } from '../docs/.vitepress/theme/notebook-story.js'
 import { ReconnectResultType } from '../types/common/commands.js'
+import { PROTOCOL_VERSION } from '../types/version/registry.js'
 
 test('four short chapters map onto a cover plus a bounded list of stops', () => {
   assert.equal(chapters.length, 4)
@@ -123,6 +124,6 @@ test('each chapter stop carries opt-in wire details', () => {
     if (stop.chapter > 0 && stop.chapter < finalChapter) assert.ok(stopWire(stop).length >= 1, stop.slug)
   }
   const negotiation = features(stops.find(stop => stop.slug === 'host-offers-less')!)!
-  assert.equal(negotiation.protocolVersion, '1.0.0')
+  assert.equal(negotiation.protocolVersion, PROTOCOL_VERSION)
   assert.equal(negotiation.rows.find(row => row.family === 'automations')!.offered, false)
 })

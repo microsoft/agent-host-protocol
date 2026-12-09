@@ -2910,8 +2910,7 @@ function generateVersionFile(project: Project): string {
     '/// Current protocol version (SemVer `MAJOR.MINOR.PATCH`).\n' +
     `public let PROTOCOL_VERSION: String = ${JSON.stringify(current)}\n\n` +
     '/// Every protocol version this package is willing to negotiate,\n' +
-    '/// ordered most-preferred-first, independently of the development\n' +
-    '/// ``PROTOCOL_VERSION``.\n' +
+    '/// ordered most-preferred-first, with ``PROTOCOL_VERSION`` first.\n' +
     '///\n' +
     '/// Pass this list (or a derived `[String]`) as `protocolVersions` on\n' +
     '/// `InitializeParams` so the same client binary can fall back to older\n' +
