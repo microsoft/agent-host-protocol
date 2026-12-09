@@ -371,6 +371,31 @@ describe('generated JSON schemas', () => {
         }
       });
 
+      it('requires the selective Stop activation fence and a typed removal list', () => {
+        if (file !== 'commands.schema.json') {
+          return;
+        }
+        const defs = schema.$defs as Record<string, JsonNode>;
+        const params = defs.StopTurnParams;
+        const target = { channel: 'ahp-chat:/example', turnId: 'turn-1' };
+        assert.equal(schemaAccepts(schema, params, target), false);
+        for (const lastAppliedServerSeq of [1, 4294967297, Number.MAX_SAFE_INTEGER]) {
+          assert.equal(schemaAccepts(schema, params, { ...target, lastAppliedServerSeq }), true);
+        }
+        for (const lastAppliedServerSeq of [-1, 0, 1.5, Number.MAX_SAFE_INTEGER + 1]) {
+          assert.equal(schemaAccepts(schema, params, { ...target, lastAppliedServerSeq }), false);
+        }
+        const result = defs.StopTurnResult;
+        const { input } = JSON.parse(readFileSync(resolve(
+          root, 'types/test-cases/round-trips/124-stop-turn-result.json',
+        ), 'utf-8'));
+        assert.equal(schemaAccepts(schema, result, input), true);
+        assert.equal(schemaAccepts(schema, result, { removedMessages: [] }), true);
+        for (const value of [{}, { removedMessages: null }, { removedMessages: [{ id: 'no-message' }] }]) {
+          assert.equal(schemaAccepts(schema, result, value), false, JSON.stringify(value));
+        }
+      });
+
       it('preserves automation schedule restrictions', () => {
         if (file !== 'commands.schema.json') {
           return;

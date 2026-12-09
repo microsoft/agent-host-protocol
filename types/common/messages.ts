@@ -61,6 +61,8 @@ import type {
   DisposeChatParams,
   FetchDeferredTurnsParams,
   FetchDeferredTurnsResult,
+  StopTurnParams,
+  StopTurnResult,
 } from '../channels-chat/commands.js';
 import type {
   CreateTerminalParams,
@@ -180,6 +182,7 @@ export interface CommandMap {
   'moveChat': { params: MoveChatParams; result: MoveChatResult };
   'disposeChat': { params: DisposeChatParams; result: null };
   'fetchDeferredTurns': { params: FetchDeferredTurnsParams; result: FetchDeferredTurnsResult };
+  'stopTurn': { params: StopTurnParams; result: StopTurnResult };
   'createTerminal': { params: CreateTerminalParams; result: null };
   'disposeTerminal': { params: DisposeTerminalParams; result: null };
   'createResourceWatch': { params: CreateResourceWatchParams; result: CreateResourceWatchResult };

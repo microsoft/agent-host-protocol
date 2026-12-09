@@ -18,6 +18,7 @@ import type { ActionEnvelope, StateAction } from './actions.js';
 import type { AutomationRunCancelRequestedAction } from '../channels-automation-run/actions.js';
 import type { AutomationCreateRequestedAction } from '../channels-automation/actions.js';
 import type { ValidateAutomationParams } from '../channels-automation/commands.js';
+import type { StopTurnParams } from '../channels-chat/commands.js';
 import type {
   AutomationDefinition,
   AutomationSchedule,
@@ -394,7 +395,22 @@ export interface InitializeResult {
    * @see {@link /specification/chat-channel#chat-providers | Chat Channel: Chat providers}
    */
   multipleChatProviders?: MultipleChatProvidersCapability;
+  /**
+   * Present when the host supports atomic selective Stop via
+   * {@link StopTurnParams | `stopTurn`}. Presence is not an authorization grant.
+   * @stability 1.0
+   * @see {@link /specification/chat-channel#selective-stop | Chat Channel: Selective Stop}
+   */
+  selectiveStop?: SelectiveStopCapability;
 }
+
+/**
+ * Presence capability for {@link InitializeResult.selectiveStop}.
+ *
+ * @category Commands
+ * @stability 1.0
+ */
+export interface SelectiveStopCapability {}
 
 /**
  * Presence capability for {@link InitializeResult.multipleChatProviders}.

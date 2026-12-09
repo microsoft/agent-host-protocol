@@ -170,6 +170,10 @@ public sealed class TypesRoundTripFixtures
                 return Wrap(Ser.Deserialize<CreateChatParams>(inputJson));
             case "FetchDeferredTurnsParams":
                 return Wrap(Ser.Deserialize<FetchDeferredTurnsParams>(inputJson));
+            case "StopTurnParams":
+                return Wrap(Ser.Deserialize<StopTurnParams>(inputJson));
+            case "StopTurnResult":
+                return Wrap(Ser.Deserialize<StopTurnResult>(inputJson));
             case "ValidateAutomationParams":
                 return Wrap(Ser.Deserialize<ValidateAutomationParams>(inputJson));
             case "ValidateAutomationResult":

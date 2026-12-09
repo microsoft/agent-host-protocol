@@ -1,0 +1,15 @@
+{
+  "type": "added",
+  "message": "Add capability-gated Selective Stop so a chat driver can stop the turn they saw, recover their unsent prompts as drafts, and leave queued nonhuman work in order.",
+  "details": [
+    "```ts",
+    "if (initializeResult.selectiveStop && state.activeTurn) {",
+    "  const params = { channel, turnId: state.activeTurn.id, lastAppliedServerSeq };",
+    "  const { removedMessages } = await client.request('stopTurn', params);",
+    "  // Keep the withdrawn messages as drafts, not as queued sends.",
+    "}",
+    "```",
+    "See [Selective Stop](https://microsoft.github.io/agent-host-protocol/specification/chat-channel#selective-stop) for authorization, retries, and older-host behavior.",
+    "Rust consumers constructing `InitializeResult` literals must populate `selective_stop` (`None` for hosts without support). Kotlin consumers using the `InitializeResult` constructor or `copy` from precompiled code need to recompile."
+  ]
+}

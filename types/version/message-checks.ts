@@ -61,6 +61,7 @@ type _ExpectedCommands =
   | 'moveChat'
   | 'disposeChat'
   | 'fetchDeferredTurns'
+  | 'stopTurn'
   | 'createTerminal'
   | 'disposeTerminal'
   | 'createResourceWatch'

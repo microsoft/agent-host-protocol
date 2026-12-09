@@ -137,6 +137,10 @@ public enum AHPCommands {
         JsonRpcRequest(id: id, method: "fetchDeferredTurns", params: params)
     }
 
+    public static func stopTurn(id: Int, params: StopTurnParams) -> JsonRpcRequest<StopTurnParams> {
+        JsonRpcRequest(id: id, method: "stopTurn", params: params)
+    }
+
     public static func authenticate(id: Int, params: AuthenticateParams) -> JsonRpcRequest<AuthenticateParams> {
         JsonRpcRequest(id: id, method: "authenticate", params: params)
     }

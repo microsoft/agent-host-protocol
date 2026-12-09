@@ -86,6 +86,7 @@ func TestRoundTripCorpus(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 
 	var fixtureFiles []string
@@ -118,6 +119,16 @@ func TestRoundTripCorpus(t *testing.T) {
 	}
 
 	t.Logf("round-trip corpus: %d fixtures, %d asserted for real", len(fixtureFiles), ranReal)
+}
+
+func TestStopTurnResultWithoutWithdrawnMessages(t *testing.T) {
+	got, err := json.Marshal(StopTurnResult{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"removedMessages":[]}` {
+		t.Fatalf("empty Stop result = %s, want an empty array", got)
+	}
 }
 
 func TestReconnectResultNilVariant(t *testing.T) {
@@ -328,6 +339,14 @@ func decodeAndReencode(t *testing.T, name, typ, inputJSON string) string {
 		return enc(&v)
 	case "FetchDeferredTurnsParams":
 		var v FetchDeferredTurnsParams
+		dec(&v)
+		return enc(&v)
+	case "StopTurnParams":
+		var v StopTurnParams
+		dec(&v)
+		return enc(&v)
+	case "StopTurnResult":
+		var v StopTurnResult
 		dec(&v)
 		return enc(&v)
 	case "ValidateAutomationParams":

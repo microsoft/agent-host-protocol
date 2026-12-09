@@ -2062,6 +2062,7 @@ const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; goName?: str
   { name: 'AutomationChatTargetCapability' },
   { name: 'AutomationOneTimeCapability' },
   { name: 'MultipleChatProvidersCapability' },
+  { name: 'SelectiveStopCapability' },
   { name: 'Implementation' },
   { name: 'ReconnectParams' },
   { name: 'ChannelDeliveryResumeParams' }, { name: 'ChannelDeliveryResumeOptions' },
@@ -2074,6 +2075,7 @@ const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; goName?: str
   { name: 'ForkChatSource' }, { name: 'SideChatSource' }, { name: 'CreateChatParams' }, { name: 'DisposeChatParams' },
   { name: 'ChatMoveToSessionDestination' }, { name: 'ChatMoveToNewSessionDestination' }, { name: 'MoveChatParams' }, { name: 'MoveChatResult' },
   { name: 'FetchDeferredTurnsParams' }, { name: 'FetchDeferredTurnsResult' },
+  { name: 'StopTurnParams' }, { name: 'StopTurnResult' },
   { name: 'ListSessionsParams' }, { name: 'ListSessionsResult' },
   { name: 'ResourceReadParams' }, { name: 'ResourceReadResult' },
   { name: 'ResourceWriteParams' }, { name: 'ResourceWriteResult' },
@@ -2307,6 +2309,15 @@ function generateCommandsFile(project: Project): string {
     }
   }
 
+  lines.push(`// MarshalJSON keeps an empty Stop result an array, even for a nil slice.
+func (v StopTurnResult) MarshalJSON() ([]byte, error) {
+	type wire StopTurnResult
+	if v.RemovedMessages == nil {
+		v.RemovedMessages = []PendingMessage{}
+	}
+	return json.Marshal(wire(v))
+}`);
+  lines.push('');
   lines.push(generateFixedDiscriminantMethods('ForkChatSource', 'kind', 'fork', 'ChatSourceKind'));
   lines.push('');
   lines.push(generateFixedDiscriminantMethods('SideChatSource', 'kind', 'sideChat', 'ChatSourceKind'));

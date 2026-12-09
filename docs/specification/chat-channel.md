@@ -393,6 +393,87 @@ Once a chat exists and its session is `lifecycle: 'ready'`, the chat accepts tur
 
 All actions dispatched on this channel travel on `ActionEnvelope`s whose `channel` is the chat URI. Action payloads do NOT carry their own chat URI — the channel comes from the envelope.
 
+### Selective Stop
+
+When `InitializeResult.selectiveStop` is present, a client can use `stopTurn`
+to cancel the active turn and take back its own unstarted prompts in one
+operation. The request names the chat, the observed active `turnId`, and the
+chat snapshot's `fromSeq` or last applied chat action's `serverSeq` as
+`lastAppliedServerSeq`. The client MUST take the turn ID and sequence from the
+same applied view, not from an unrelated channel or the connection watermark.
+
+The host MUST authenticate the requester and check access to the chat before
+looking up a prior settlement or testing the active turn. A new Stop also
+requires the caller to be the driver of the matched activation: the principal
+currently authorized by the host to direct that execution. Neither the
+request nor a client-supplied `clientId` or message origin proves that
+authority. The host MUST reject an unauthorized request with
+`PermissionDenied` without disclosing any removed messages.
+
+For a new Stop, the host MUST check chat access, the driver, and the turn
+precondition at a single sequencing point. The named turn must still be
+active, and the supplied sequence must be at least that activation's accepted
+`chat/turnStarted` or `chat/turnResume` sequence and no later than the host's
+committed sequence. A mismatch returns `Conflict` without cancelling a turn,
+changing the pending list, or returning a payload.
+
+The sequence check matters when a resumed turn reuses its original ID. Hosts
+advertising this capability MUST assign positive sequences to turn activations
+and reject a missing or out-of-range `lastAppliedServerSeq` with
+`InvalidParams`. A sequence reset or reuse of a chat URI MUST NOT make an
+old request match a new activation.
+
+At that same point the host MUST select and remove only pending queued or
+steering messages it knows were submitted directly by the authenticated driver
+and can still withdraw before execution or injection. A `user` origin claim
+alone is not enough to establish authorship. Already consumed or irrevocably
+handed-off input is not draft-restorable even if it still appears pending.
+Prompts with unverified provenance, other users' prompts, and nonhuman work
+MUST NOT be removed or returned by Stop. Unselected entries retain their
+original relative order. Submissions accepted after the Stop are not included.
+
+The host MUST commit cancellation of this activation, removal of the selected
+entries, and the private command result as one decision serialized with turn
+starts, resumes, completion, driver changes, pending-list mutations, and
+provider handoff. After the commit it publishes the matching
+`chat/pendingMessageRemoved` actions in shared-list order, then
+`chat/turnCancelled` for the target turn, without intervening actions on that
+chat. Subscribers still receive individual actions; their replay and
+post-commit snapshots converge without any new action type. The host MUST NOT
+let pending work start a successor in between these actions.
+
+Cancellation, including deferred cleanup of provider work, tool calls, and
+input requests, MUST affect only the stopped activation. If the host cannot
+scope a provider's cancellation or cleanup to that activation, it MUST keep
+successor execution and handoff fenced until those effects can no longer
+reach it. Late callbacks from the stopped activation MUST NOT mutate a
+successor or consume its input. Preserved work remains eligible for normal
+consumption after the fence is released. A successful response settles the
+Stop; it does not promise that isolated provider cleanup has finished.
+
+A successful result contains `removedMessages`, the exact withdrawn
+`PendingMessage` entries (including full message content and attachments),
+in pre-Stop shared-list order; the array is empty if none were withdrawn.
+It is not a write to `ChatState.draft`. Only the authorized requester receives
+these payloads in the result; the removal actions carry IDs and kinds only.
+
+The host MUST retain the successful settlement for the lifetime of the chat.
+For the same chat, `turnId`, `lastAppliedServerSeq`, and authenticated
+principal, concurrent or later retries (including after reconnect, with a
+different JSON-RPC ID) return that same result without repeating removal or
+cancellation. The host checks current access to the chat before returning a
+settlement, but does not require the stopped turn to still be active or the
+original driver to be driving a successor. If the first request's outcome is
+uncertain, the client MUST retry only with the original parameters and the
+same authenticated principal, and SHOULD restore the result only once. If it
+cannot confirm the same principal, it MUST leave the outcome unresolved
+rather than retry automatically. It MUST NOT automatically retry against a
+newer view or fall back to legacy cancellation or queue edits.
+
+Without the capability, a client can use the existing `chat/turnCancelled`
+action for ordinary cancellation, but MUST NOT emulate Selective Stop by
+combining it with separate pending-message removals.
+
 ### Error recovery
 
 An error ends the active turn with `TurnState.Error`, providing a simple
@@ -442,6 +523,7 @@ This section lists wire methods that are interpreted in the context of a chat UR
 |---|---|---|
 | `fetchTurns` | request | Legacy: ask the host to load older historical turns into this chat state. Prefer `fetchDeferredTurns`. |
 | `fetchDeferredTurns` | request | Ask the host to replace a range of [deferred turns](#deferred-turns) with their full responses. |
+| `stopTurn` | request | [Selectively stop](#selective-stop) the expected active turn and return its driver's withdrawn prompts. |
 | `completions` | request | Chat-scoped inline completions (e.g. user-message mentions). |
 
 `createChat` is dispatched against the owning session URI (`params.channel = "ahp-session:/<sid>"`).

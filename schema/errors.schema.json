@@ -7199,6 +7199,10 @@
         "multipleChatProviders": {
           "$ref": "#/$defs/MultipleChatProvidersCapability",
           "description": "Present when chats in one session may be backed by different agent\nproviders (see {@link CreateChatParams.provider} and\n{@link ChatState.provider}).\nClients MUST NOT send `CreateChatParams.provider` without it.\n\nStability: 1.0 - Early development."
+        },
+        "selectiveStop": {
+          "$ref": "#/$defs/SelectiveStopCapability",
+          "description": "Present when the host supports atomic selective Stop via\n{@link StopTurnParams | `stopTurn`}. Presence is not an authorization grant.\n\nStability: 1.0 - Early development."
         }
       },
       "required": [
@@ -7206,6 +7210,11 @@
         "serverSeq",
         "snapshots"
       ]
+    },
+    "SelectiveStopCapability": {
+      "type": "object",
+      "description": "Presence capability for {@link InitializeResult.selectiveStop}.\n\nStability: 1.0 - Early development.",
+      "properties": {}
     },
     "MultipleChatProvidersCapability": {
       "type": "object",
@@ -8696,6 +8705,52 @@
       "type": "object",
       "description": "Result of the `fetchDeferredTurns` command.",
       "properties": {}
+    },
+    "StopTurnParams": {
+      "type": "object",
+      "description": "Atomically stops the expected active turn and removes only the authenticated\ndriver's human prompts that are still safe to withdraw.\n\nClients MUST send this command only when the host advertises\n{@link InitializeResult.selectiveStop}. They MUST retry an uncertain\nrequest only with the same parameters and authenticated principal, not\nfall back to legacy cancellation or individual pending-message removals.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "channel": {
+          "$ref": "#/$defs/URI",
+          "description": "Chat URI."
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Optional JSON-serializable metadata associated with this request.\nReceivers MUST ignore keys they do not understand."
+        },
+        "turnId": {
+          "type": "string",
+          "description": "ID of the active turn in the client's observed chat state."
+        },
+        "lastAppliedServerSeq": {
+          "type": "integer",
+          "description": "Sequence of the observed chat state in which `turnId` was active: either\nthe chat snapshot's `fromSeq` or the last applied chat action's `serverSeq`.\nThis fences off later activations of the same turn, such as a resume.",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "channel",
+        "turnId",
+        "lastAppliedServerSeq"
+      ]
+    },
+    "StopTurnResult": {
+      "type": "object",
+      "description": "Durable command settlement returned only to the authorized requester.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "removedMessages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PendingMessage"
+          },
+          "description": "Full pending messages removed by this Stop, in original shared-list\norder. An empty array means the turn was stopped without withdrawing any\nprompts. These are available to restore as drafts; the host does not\nupdate the shared chat draft."
+        }
+      },
+      "required": [
+        "removedMessages"
+      ]
     },
     "CreateTerminalParams": {
       "type": "object",

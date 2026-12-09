@@ -529,6 +529,11 @@ public struct InitializeResult: Codable, Sendable, Equatable {
     ///
     /// Stability: 1.0 - Early development.
     public var multipleChatProviders: MultipleChatProvidersCapability?
+    /// Present when the host supports atomic selective Stop via
+    /// {@link StopTurnParams | `stopTurn`}. Presence is not an authorization grant.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var selectiveStop: SelectiveStopCapability?
 
     enum CodingKeys: String, CodingKey {
         case protocolVersion
@@ -545,6 +550,7 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         case tcpConnections
         case search
         case multipleChatProviders
+        case selectiveStop
     }
 
     public init(
@@ -561,7 +567,8 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         automations: AutomationCapabilities? = nil,
         tcpConnections: TcpConnectionsCapability? = nil,
         search: SearchCapability? = nil,
-        multipleChatProviders: MultipleChatProvidersCapability? = nil
+        multipleChatProviders: MultipleChatProvidersCapability? = nil,
+        selectiveStop: SelectiveStopCapability? = nil
     ) {
         self.protocolVersion = protocolVersion
         self.serverSeq = serverSeq
@@ -577,6 +584,7 @@ public struct InitializeResult: Codable, Sendable, Equatable {
         self.tcpConnections = tcpConnections
         self.search = search
         self.multipleChatProviders = multipleChatProviders
+        self.selectiveStop = selectiveStop
     }
 }
 
@@ -770,6 +778,17 @@ public struct AutomationOneTimeCapability: Codable, Sendable, Equatable {
 ///
 /// Stability: 1.0 - Early development.
 public struct MultipleChatProvidersCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+/// Presence capability for {@link InitializeResult.selectiveStop}.
+///
+/// Stability: 1.0 - Early development.
+public struct SelectiveStopCapability: Codable, Sendable, Equatable {
 
     public init(
 
@@ -1335,6 +1354,65 @@ public struct FetchDeferredTurnsResult: Codable, Sendable, Equatable {
     public init(
 
     ) {
+    }
+}
+
+/// Atomically stops the expected active turn and removes only the authenticated
+/// driver's human prompts that are still safe to withdraw.
+///
+/// Clients MUST send this command only when the host advertises
+/// {@link InitializeResult.selectiveStop}. They MUST retry an uncertain
+/// request only with the same parameters and authenticated principal, not
+/// fall back to legacy cancellation or individual pending-message removals.
+///
+/// Stability: 1.0 - Early development.
+public struct StopTurnParams: Codable, Sendable, Equatable {
+    /// Channel URI this command targets.
+    public var channel: String
+    /// Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.
+    public var meta: [String: AnyCodable]?
+    /// ID of the active turn in the client's observed chat state.
+    public var turnId: String
+    /// Sequence of the observed chat state in which `turnId` was active: either
+    /// the chat snapshot's `fromSeq` or the last applied chat action's `serverSeq`.
+    /// This fences off later activations of the same turn, such as a resume.
+    public var lastAppliedServerSeq: Int
+
+    enum CodingKeys: String, CodingKey {
+        case channel
+        case meta = "_meta"
+        case turnId
+        case lastAppliedServerSeq
+    }
+
+    public init(
+        channel: String,
+        meta: [String: AnyCodable]? = nil,
+        turnId: String,
+        lastAppliedServerSeq: Int
+    ) {
+        self.channel = channel
+        self.meta = meta
+        self.turnId = turnId
+        self.lastAppliedServerSeq = lastAppliedServerSeq
+    }
+}
+
+/// Durable command settlement returned only to the authorized requester.
+///
+/// Stability: 1.0 - Early development.
+public struct StopTurnResult: Codable, Sendable, Equatable {
+    /// Full pending messages removed by this Stop, in original shared-list
+    /// order. An empty array means the turn was stopped without withdrawing any
+    /// prompts. These are available to restore as drafts; the host does not
+    /// update the shared chat draft.
+    public var removedMessages: [PendingMessage]
+
+    public init(
+        removedMessages: [PendingMessage]
+    ) {
+        self.removedMessages = removedMessages
     }
 }
 
@@ -3282,6 +3360,11 @@ extension DisposeChatParams: AHPCommand {
 extension FetchDeferredTurnsParams: AHPCommand {
     public typealias Result = FetchDeferredTurnsResult
     public static let method = "fetchDeferredTurns"
+}
+
+extension StopTurnParams: AHPCommand {
+    public typealias Result = StopTurnResult
+    public static let method = "stopTurn"
 }
 
 extension CreateTerminalParams: AHPCommand {

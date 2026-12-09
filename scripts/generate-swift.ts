@@ -1982,6 +1982,7 @@ const COMMAND_STRUCTS = [
   'AutomationChatTargetCapability',
   'AutomationOneTimeCapability',
   'MultipleChatProvidersCapability',
+  'SelectiveStopCapability',
   'DeferredTurnsCapability',
   'Implementation',
   'ReconnectParams', 'ReconnectReplayResult', 'ReconnectSnapshotResult',
@@ -1991,6 +1992,7 @@ const COMMAND_STRUCTS = [
   'CreateSessionParams', 'DisposeSessionParams',
   'CreateChatParams', 'DisposeChatParams',
   'FetchDeferredTurnsParams', 'FetchDeferredTurnsResult',
+  'StopTurnParams', 'StopTurnResult',
   'ChatMoveToSessionDestination', 'ChatMoveToNewSessionDestination', 'MoveChatParams', 'MoveChatResult',
   'ListSessionsParams', 'ListSessionsResult',
   'ResourceReadParams', 'ResourceReadResult',
@@ -2591,6 +2593,10 @@ public enum AHPCommands {
 
     public static func fetchDeferredTurns(id: Int, params: FetchDeferredTurnsParams) -> JsonRpcRequest<FetchDeferredTurnsParams> {
         JsonRpcRequest(id: id, method: "fetchDeferredTurns", params: params)
+    }
+
+    public static func stopTurn(id: Int, params: StopTurnParams) -> JsonRpcRequest<StopTurnParams> {
+        JsonRpcRequest(id: id, method: "stopTurn", params: params)
     }
 
     public static func authenticate(id: Int, params: AuthenticateParams) -> JsonRpcRequest<AuthenticateParams> {

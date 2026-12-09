@@ -601,6 +601,13 @@ public sealed record InitializeResult
     /// Stability: 1.0 - Early development.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public MultipleChatProvidersCapability? MultipleChatProviders { get; init; }
+
+    /// <summary>Present when the host supports atomic selective Stop via
+    /// {@link StopTurnParams | `stopTurn`}. Presence is not an authorization grant.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SelectiveStopCapability? SelectiveStop { get; init; }
 }
 
 /// <summary>Identifies a protocol implementation — the software (and build) on one end
@@ -812,6 +819,13 @@ public sealed record AutomationOneTimeCapability
 ///
 /// Stability: 1.0 - Early development.</summary>
 public sealed record MultipleChatProvidersCapability
+{
+}
+
+/// <summary>Presence capability for {@link InitializeResult.selectiveStop}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record SelectiveStopCapability
 {
 }
 
@@ -1291,6 +1305,47 @@ public sealed record FetchDeferredTurnsParams
 /// <summary>Result of the `fetchDeferredTurns` command.</summary>
 public sealed record FetchDeferredTurnsResult
 {
+}
+
+/// <summary>Atomically stops the expected active turn and removes only the authenticated
+/// driver's human prompts that are still safe to withdraw.
+///
+/// Clients MUST send this command only when the host advertises
+/// {@link InitializeResult.selectiveStop}. They MUST retry an uncertain
+/// request only with the same parameters and authenticated principal, not
+/// fall back to legacy cancellation or individual pending-message removals.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record StopTurnParams
+{
+    /// <summary>Chat URI.</summary>
+    public required string Channel { get; init; }
+
+    /// <summary>Optional JSON-serializable metadata associated with this request.
+    /// Receivers MUST ignore keys they do not understand.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
+
+    /// <summary>ID of the active turn in the client's observed chat state.</summary>
+    public required string TurnId { get; init; }
+
+    /// <summary>Sequence of the observed chat state in which `turnId` was active: either
+    /// the chat snapshot's `fromSeq` or the last applied chat action's `serverSeq`.
+    /// This fences off later activations of the same turn, such as a resume.</summary>
+    public long LastAppliedServerSeq { get; init; }
+}
+
+/// <summary>Durable command settlement returned only to the authorized requester.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record StopTurnResult
+{
+    /// <summary>Full pending messages removed by this Stop, in original shared-list
+    /// order. An empty array means the turn was stopped without withdrawing any
+    /// prompts. These are available to restore as drafts; the host does not
+    /// update the shared chat draft.</summary>
+    public required List<PendingMessage> RemovedMessages { get; init; }
 }
 
 /// <summary>Moves a chat within or into an existing session.</summary>

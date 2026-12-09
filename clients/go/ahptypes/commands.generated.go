@@ -292,6 +292,11 @@ type InitializeResult struct {
 	//
 	// Stability: 1.0 - Early development.
 	MultipleChatProviders *MultipleChatProvidersCapability `json:"multipleChatProviders,omitempty"`
+	// Present when the host supports atomic selective Stop via
+	// {@link StopTurnParams | `stopTurn`}. Presence is not an authorization grant.
+	//
+	// Stability: 1.0 - Early development.
+	SelectiveStop *SelectiveStopCapability `json:"selectiveStop,omitempty"`
 }
 
 // Optional capabilities a client declares during `initialize`.
@@ -440,6 +445,12 @@ type AutomationOneTimeCapability struct {
 //
 // Stability: 1.0 - Early development.
 type MultipleChatProvidersCapability struct {
+}
+
+// Presence capability for {@link InitializeResult.selectiveStop}.
+//
+// Stability: 1.0 - Early development.
+type SelectiveStopCapability struct {
 }
 
 // Identifies a protocol implementation — the software (and build) on one end
@@ -919,6 +930,40 @@ type FetchDeferredTurnsParams struct {
 
 // Result of the `fetchDeferredTurns` command.
 type FetchDeferredTurnsResult struct {
+}
+
+// Atomically stops the expected active turn and removes only the authenticated
+// driver's human prompts that are still safe to withdraw.
+//
+// Clients MUST send this command only when the host advertises
+// {@link InitializeResult.selectiveStop}. They MUST retry an uncertain
+// request only with the same parameters and authenticated principal, not
+// fall back to legacy cancellation or individual pending-message removals.
+//
+// Stability: 1.0 - Early development.
+type StopTurnParams struct {
+	// Channel URI this command targets.
+	Channel URI `json:"channel"`
+	// Optional JSON-serializable metadata associated with this request.
+	// Receivers MUST ignore keys they do not understand.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
+	// ID of the active turn in the client's observed chat state.
+	TurnId string `json:"turnId"`
+	// Sequence of the observed chat state in which `turnId` was active: either
+	// the chat snapshot's `fromSeq` or the last applied chat action's `serverSeq`.
+	// This fences off later activations of the same turn, such as a resume.
+	LastAppliedServerSeq int64 `json:"lastAppliedServerSeq"`
+}
+
+// Durable command settlement returned only to the authorized requester.
+//
+// Stability: 1.0 - Early development.
+type StopTurnResult struct {
+	// Full pending messages removed by this Stop, in original shared-list
+	// order. An empty array means the turn was stopped without withdrawing any
+	// prompts. These are available to restore as drafts; the host does not
+	// update the shared chat draft.
+	RemovedMessages []PendingMessage `json:"removedMessages"`
 }
 
 // Returns a list of session summaries. Used to populate session lists and sidebars.
@@ -1913,6 +1958,15 @@ type ValidateAutomationResult struct {
 	// Validation findings for {@link ValidateAutomationResult.definition}.
 	// Empty when the host would accept the definition without warnings.
 	Problems []AutomationProblem `json:"problems"`
+}
+
+// MarshalJSON keeps an empty Stop result an array, even for a nil slice.
+func (v StopTurnResult) MarshalJSON() ([]byte, error) {
+	type wire StopTurnResult
+	if v.RemovedMessages == nil {
+		v.RemovedMessages = []PendingMessage{}
+	}
+	return json.Marshal(wire(v))
 }
 
 func (v *ForkChatSource) UnmarshalJSON(data []byte) error {
