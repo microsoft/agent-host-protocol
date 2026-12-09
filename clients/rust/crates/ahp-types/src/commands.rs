@@ -535,6 +535,18 @@ pub struct ClientCapabilities {
     /// Stability: 1.0 - Early development.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deferred_turns: Option<DeferredTurnsCapability>,
+    /// Client understands repository-scoped changesets. It reads
+    /// {@link SessionState.repositories} and {@link ChatState.repositories}, and
+    /// expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+    ///
+    /// Hosts MUST NOT advertise templates with this variable to clients that
+    /// omit this capability. Those clients keep receiving static `branch` and
+    /// `uncommitted` changesets. A client that declares it, connected to a host
+    /// that doesn't list `repositories`, uses the static changesets too.
+    ///
+    /// Stability: 1.0 - Early development.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository_changesets: Option<RepositoryChangesetsCapability>,
 }
 
 /// Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
@@ -543,6 +555,14 @@ pub struct ClientCapabilities {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeferredTurnsCapability {}
+
+/// Presence-only client capability for
+/// {@link ClientCapabilities.repositoryChangesets}.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RepositoryChangesetsCapability {}
 
 /// Automation features supported by this host authority.
 ///

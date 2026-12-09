@@ -15,7 +15,7 @@ import type {
   SessionConfigSchema,
   SessionStatus,
 } from '../channels-session/state.js';
-import type { Changeset } from '../channels-changeset/state.js';
+import type { Changeset, Repository } from '../channels-changeset/state.js';
 import type { CanvasReference } from '../channels-canvas/state.js';
 import type {
   ContentRef,
@@ -118,6 +118,21 @@ export interface ChatState {
    * obtain it by subscribing to the chat channel.
    */
   changesets?: Changeset[];
+  /**
+   * The repositories of the owning session's
+   * {@link SessionState.repositories | `repositories`} that this chat's
+   * effective working directories contain, with the same ids. The repository
+   * of the chat's first effective working directory comes first, and clients
+   * use the first entry as the default selection. Absent means the host
+   * doesn't report repositories; empty means the chat has none. Updated with
+   * `chat/repositoriesChanged`.
+   *
+   * Like {@link ChatState.changesets | changesets}, this is intentionally
+   * absent from {@link ChatSummary}.
+   *
+   * @stability 1.0
+   */
+  repositories?: Repository[];
   /**
    * Work running in the background for this chat, such as shells and
    * subagents. Only active work is listed: hosts remove an entry once the work

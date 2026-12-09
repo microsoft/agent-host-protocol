@@ -918,6 +918,7 @@ const STATE_STRUCTS: { name: string; omitDiscriminants?: boolean; goName?: strin
   { name: 'ErrorInfo' },
   { name: 'Snapshot' },
   { name: 'EmptyState' },
+  { name: 'Repository' },
   { name: 'Changeset' },
   { name: 'ChangesetCapabilities' },
   { name: 'ChangesetState' },
@@ -1864,6 +1865,7 @@ const ACTION_VARIANTS: {
   { type: 'chat/backgroundWorkRemoved', variantName: 'ChatBackgroundWorkRemoved', tsInterface: 'ChatBackgroundWorkRemovedAction' },
   { type: 'chat/movableChanged', variantName: 'ChatMovableChanged', tsInterface: 'ChatMovableChangedAction' },
   { type: 'chat/changesetsChanged', variantName: 'ChatChangesetsChanged', tsInterface: 'ChatChangesetsChangedAction' },
+  { type: 'chat/repositoriesChanged', variantName: 'ChatRepositoriesChanged', tsInterface: 'ChatRepositoriesChangedAction' },
   { type: 'chat/canvasesChanged', variantName: 'ChatCanvasesChanged', tsInterface: 'ChatCanvasesChangedAction' },
   { type: 'canvas/stateChanged', variantName: 'CanvasStateChanged', tsInterface: 'CanvasStateChangedAction' },
   { type: 'session/titleChanged', variantName: 'SessionTitleChanged', tsInterface: 'SessionTitleChangedAction' },
@@ -1887,6 +1889,7 @@ const ACTION_VARIANTS: {
   { type: 'session/isArchivedChanged', variantName: 'SessionIsArchivedChanged', tsInterface: 'SessionIsArchivedChangedAction' },
   { type: 'session/activityChanged', variantName: 'SessionActivityChanged', tsInterface: 'SessionActivityChangedAction' },
   { type: 'session/changesetsChanged', variantName: 'SessionChangesetsChanged', tsInterface: 'SessionChangesetsChangedAction' },
+  { type: 'session/repositoriesChanged', variantName: 'SessionRepositoriesChanged', tsInterface: 'SessionRepositoriesChangedAction' },
   { type: 'session/serverToolsChanged', variantName: 'SessionServerToolsChanged', tsInterface: 'SessionServerToolsChangedAction' },
   { type: 'session/activeClientSet', variantName: 'SessionActiveClientSet', tsInterface: 'SessionActiveClientSetAction' },
   { type: 'session/activeClientRemoved', variantName: 'SessionActiveClientRemoved', tsInterface: 'SessionActiveClientRemovedAction' },
@@ -2051,7 +2054,7 @@ const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestina
 const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; goName?: string }[] = [
   { name: 'CreateTcpConnectionParams' }, { name: 'CreateTcpConnectionResult' },
   { name: 'InitializeParams' }, { name: 'HostEnvironment' }, { name: 'InitializeResult' },
-  { name: 'ClientCapabilities' }, { name: 'DeferredTurnsCapability' }, { name: 'AutomationCapabilities' },
+  { name: 'ClientCapabilities' }, { name: 'DeferredTurnsCapability' }, { name: 'RepositoryChangesetsCapability' }, { name: 'AutomationCapabilities' },
   { name: 'AutomationCreateCapability' },
   { name: 'AutomationValidateCapability' },
   { name: 'AutomationScheduleCapabilities' },
@@ -2467,6 +2470,8 @@ const (
 \tErrorCodeTcpConnectionOpenFailed     int32 = -32012
 \t// ErrorCodeModelSourceUnavailable indicates that a request or turn needs a registered model source that can't serve it.
 \tErrorCodeModelSourceUnavailable       int32 = -32013
+\t// ErrorCodeRepositoryNotFound indicates that a changeset URI names a repository that the owning session or chat doesn't list.
+\tErrorCodeRepositoryNotFound           int32 = -32014
 )
 
 // AhpErrorCode is the type alias used by AHP application error codes.

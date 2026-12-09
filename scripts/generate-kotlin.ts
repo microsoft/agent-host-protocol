@@ -1191,7 +1191,7 @@ const STATE_STRUCTS = [
   'TerminalRunningLifecycleState', 'TerminalExitedLifecycleState', 'TerminalState',
   'TerminalUnclassifiedPart', 'TerminalCommandPart',
   'UsageInfo', 'ErrorInfo', 'Snapshot', 'EmptyState',
-  'Changeset', 'ChangesetCapabilities', 'ChangesetState', 'ChangesetFile', 'ChangesetOperation',
+  'Repository', 'Changeset', 'ChangesetCapabilities', 'ChangesetState', 'ChangesetFile', 'ChangesetOperation',
   'AnnotationsSummary', 'AnnotationsState', 'AnnotationOrigin', 'Annotation', 'AnnotationEntry',
   'TelemetryCapabilities',
   'ResourceWatchState', 'ResourceChange',
@@ -1763,6 +1763,7 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'chat/backgroundWorkRemoved', caseName: 'ChatBackgroundWorkRemoved', tsInterface: 'ChatBackgroundWorkRemovedAction' },
   { type: 'chat/movableChanged', caseName: 'ChatMovableChanged', tsInterface: 'ChatMovableChangedAction' },
   { type: 'chat/changesetsChanged', caseName: 'ChatChangesetsChanged', tsInterface: 'ChatChangesetsChangedAction' },
+  { type: 'chat/repositoriesChanged', caseName: 'ChatRepositoriesChanged', tsInterface: 'ChatRepositoriesChangedAction' },
   { type: 'chat/canvasesChanged', caseName: 'ChatCanvasesChanged', tsInterface: 'ChatCanvasesChangedAction' },
   { type: 'canvas/stateChanged', caseName: 'CanvasStateChanged', tsInterface: 'CanvasStateChangedAction' },
   { type: 'session/titleChanged', caseName: 'SessionTitleChanged', tsInterface: 'SessionTitleChangedAction' },
@@ -1772,6 +1773,7 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'session/isArchivedChanged', caseName: 'SessionIsArchivedChanged', tsInterface: 'SessionIsArchivedChangedAction' },
   { type: 'session/activityChanged', caseName: 'SessionActivityChanged', tsInterface: 'SessionActivityChangedAction' },
   { type: 'session/changesetsChanged', caseName: 'SessionChangesetsChanged', tsInterface: 'SessionChangesetsChangedAction' },
+  { type: 'session/repositoriesChanged', caseName: 'SessionRepositoriesChanged', tsInterface: 'SessionRepositoriesChangedAction' },
   { type: 'session/serverToolsChanged', caseName: 'SessionServerToolsChanged', tsInterface: 'SessionServerToolsChangedAction' },
   { type: 'session/activeClientSet', caseName: 'SessionActiveClientSet', tsInterface: 'SessionActiveClientSetAction' },
   { type: 'session/activeClientRemoved', caseName: 'SessionActiveClientRemoved', tsInterface: 'SessionActiveClientRemovedAction' },
@@ -2009,7 +2011,7 @@ const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestina
 const COMMAND_STRUCTS = [
   'CreateTcpConnectionParams', 'CreateTcpConnectionResult',
   'InitializeParams', 'HostEnvironment', 'InitializeResult',
-  'ClientCapabilities', 'DeferredTurnsCapability', 'AutomationCapabilities',
+  'ClientCapabilities', 'DeferredTurnsCapability', 'RepositoryChangesetsCapability', 'AutomationCapabilities',
   'AutomationCreateCapability',
   'AutomationValidateCapability',
   'AutomationScheduleCapabilities',
@@ -2448,6 +2450,8 @@ function generateErrorsFile(project: Project): string {
   lines.push('    const val ALREADY_EXISTS: Int = -32010');
   lines.push("    /** A request or turn needs a registered model source that can't serve it */");
   lines.push('    const val MODEL_SOURCE_UNAVAILABLE: Int = -32013');
+  lines.push("    /** A changeset URI names a repository that the owning session or chat doesn't list */");
+  lines.push('    const val REPOSITORY_NOT_FOUND: Int = -32014');
   lines.push('}');
   lines.push('');
 

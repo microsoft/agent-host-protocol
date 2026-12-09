@@ -6,7 +6,7 @@
  * @module channels-session/state
  */
 
-import type { Changeset } from '../channels-changeset/state.js';
+import type { Changeset, Repository } from '../channels-changeset/state.js';
 import type { AnnotationsSummary } from '../channels-annotations/state.js';
 import type {
   ChatInteractivity,
@@ -228,6 +228,19 @@ export interface SessionState extends SessionMetadata {
    * {@link /guide/changesets | Changesets} for an overview of the model.
    */
   changesets?: Changeset[];
+  /**
+   * Git repositories this session works in. Clients expand the
+   * `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+   * entry's {@link Repository.id}.
+   *
+   * The repository of the first working directory comes first, and clients
+   * use the first entry as the default selection. Absent means the host
+   * doesn't report repositories; empty means the session has none. Updated
+   * with `session/repositoriesChanged`.
+   *
+   * @stability 1.0
+   */
+  repositories?: Repository[];
   /**
    * Outstanding input the session is blocked on, aggregated across every chat
    * so a client can discover and answer it from the session channel alone,

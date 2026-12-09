@@ -252,6 +252,11 @@ public func chatReducer(state: ChatState, action: StateAction) -> ChatState {
         next.changesets = a.changesets
         return next
 
+    case .chatRepositoriesChanged(let a):
+        var next = state
+        next.repositories = a.repositories
+        return next
+
     case .chatCanvasesChanged(let a):
         var next = state
         next.canvases = a.canvases
@@ -871,6 +876,11 @@ public func sessionReducer(state: SessionState, action: StateAction) -> SessionS
     case .sessionChangesetsChanged(let a):
         var next = state
         next.changesets = a.changesets
+        return next
+
+    case .sessionRepositoriesChanged(let a):
+        var next = state
+        next.repositories = a.repositories
         return next
 
     case .sessionConfigChanged(let a):

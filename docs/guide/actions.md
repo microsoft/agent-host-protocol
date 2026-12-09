@@ -107,6 +107,8 @@ Tool calls follow a discriminated-union state machine — see [State Model — T
 | `chat/activityChanged` | No | Server updated a chat's current activity description |
 | `session/changesetsChanged` | No | The catalog of changesets the host advertises for this session changed (full replacement) |
 | `chat/changesetsChanged` | No | The catalog of changesets the host advertises for this chat changed (full replacement) |
+| `session/repositoriesChanged` | No | The Git repositories this session works in changed (full replacement) |
+| `chat/repositoriesChanged` | No | The Git repositories this chat's working directories contain changed (full replacement) |
 | `session/isReadChanged` | **Yes** | Client marked session as read or unread |
 | `chat/isReadChanged` | **Yes** | Client marked any known chat, including the default chat, as read or unread |
 | `session/isArchivedChanged` | **Yes** | Client archived or unarchived session |

@@ -1126,6 +1126,13 @@
           },
           "description": "Catalogue of changesets the server can produce for this session. Each\nentry advertises a subscribable view of file changes (uncommitted,\nsession-wide, per-turn, etc.) and the URI template the client expands\nbefore subscribing. See {@link Changeset} for the full shape and\n{@link /guide/changesets | Changesets} for an overview of the model."
         },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Repository"
+          },
+          "description": "Git repositories this session works in. Clients expand the\n`{repositoryId}` variable of a {@link Changeset.uriTemplate} with an\nentry's {@link Repository.id}.\n\nThe repository of the first working directory comes first, and clients\nuse the first entry as the default selection. Absent means the host\ndoesn't report repositories; empty means the session has none. Updated\nwith `session/repositoriesChanged`.\n\nStability: 1.0 - Early development."
+        },
         "inputNeeded": {
           "type": "array",
           "items": {
@@ -2786,6 +2793,13 @@
             "$ref": "#/$defs/Changeset"
           },
           "description": "Catalogue of changesets the server can produce for this chat. Each entry\nadvertises a subscribable view of file changes scoped to the chat's\neffective working directories and the URI template the client expands\nbefore subscribing. See {@link Changeset} for the full shape and\n{@link /guide/changesets | Changesets} for an overview of the model.\n\nThis catalogue is intentionally absent from {@link ChatSummary}; clients\nobtain it by subscribing to the chat channel."
+        },
+        "repositories": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Repository"
+          },
+          "description": "The repositories of the owning session's\n{@link SessionState.repositories | `repositories`} that this chat's\neffective working directories contain, with the same ids. The repository\nof the chat's first effective working directory comes first, and clients\nuse the first entry as the default selection. Absent means the host\ndoesn't report repositories; empty means the chat has none. Updated with\n`chat/repositoriesChanged`.\n\nLike {@link ChatState.changesets | changesets}, this is intentionally\nabsent from {@link ChatSummary}.\n\nStability: 1.0 - Early development."
         },
         "backgroundWork": {
           "type": "array",
@@ -5333,6 +5347,24 @@
         "isComplete"
       ]
     },
+    "Repository": {
+      "type": "object",
+      "description": "A Git repository that a session or chat works in.\n\nListed in {@link SessionState.repositories} and\n{@link ChatState.repositories}. Clients expand the `{repositoryId}`\nvariable of a {@link Changeset.uriTemplate} with {@link Repository.id}.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Opaque host-issued identifier. The host persists it with the session, so\nit stays the same across host and client restarts, and when the\nrepository moves into a worktree. The host never reuses it for another\nrepository of the same session. MUST NOT contain `/`."
+        },
+        "root": {
+          "$ref": "#/$defs/URI",
+          "description": "Current repository root: the worktree root when the session works in a\nworktree. Lets clients match {@link Repository.id} to repository data\nthey already have. Clients MUST NOT use it as an identity."
+        }
+      },
+      "required": [
+        "id",
+        "root"
+      ]
+    },
     "Changeset": {
       "type": "object",
       "description": "Catalogue entry describing one changeset the server can produce for a\nsession or chat.\n\nCatalogue entries are intentionally lightweight — just enough to render a\nchip or list row without subscribing. Full per-changeset detail\n({@link ChangesetState}) lives on the subscribable URI obtained by\nexpanding {@link uriTemplate}.",
@@ -5343,7 +5375,7 @@
         },
         "uriTemplate": {
           "type": "string",
-          "description": "RFC 6570 URI template. Clients parse the variables directly out of the\ntemplate using the standard `{name}` syntax — they are not redeclared\nhere.\n\nOnly the following template shapes are defined by this protocol; any\nother variable name MUST be ignored by clients (there is no\nprotocol-defined way to obtain values for unknown variables):\n\n| Variables in template                       | Meaning                                                                              |\n| ------------------------------------------- | ------------------------------------------------------------------------------------ |\n| _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |\n| `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |\n| `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |\n\nFuture protocol versions MAY add new well-known variables."
+          "description": "RFC 6570 URI template. Clients parse the variables directly out of the\ntemplate using the standard `{name}` syntax — they are not redeclared\nhere.\n\nOnly the following template shapes are defined by this protocol; any\nother variable name MUST be ignored by clients (there is no\nprotocol-defined way to obtain values for unknown variables):\n\n| Variables in template                       | Meaning                                                                              |\n| ------------------------------------------- | ------------------------------------------------------------------------------------ |\n| _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |\n| `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |\n| `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |\n| `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |\n\nHosts MUST NOT advertise `{repositoryId}` to clients that don't declare\n{@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.\n\nFuture protocol versions MAY add new well-known variables."
         },
         "description": {
           "type": "string",
@@ -5351,7 +5383,7 @@
         },
         "changeKind": {
           "type": "string",
-          "description": "Advisory hint describing what kind of changeset this is, so clients can\ngroup, sort, or render an appropriate icon without parsing\n{@link uriTemplate}. Recognized values include:\n\n- `'session'`: a static, session-wide changeset covering all changes the\n  agent has produced in this session.\n- `'branch'`: changes relative to a base branch (e.g. a feature branch\n  diffed against `main`).\n- `'uncommitted'`: the workspace's current uncommitted changes.\n- `'turn'`: changes produced by a single turn. Typically paired with a\n  `{turnId}` variable in {@link uriTemplate}.\n- `'compare-turns'`: a diff between two turns. Typically paired with\n  `{originalTurnId}` and `{modifiedTurnId}` variables in\n  {@link uriTemplate}.\n\nImplementations MAY provide additional values; clients SHOULD fall back\nto a reasonable default when an unknown value is encountered."
+          "description": "Advisory hint describing what kind of changeset this is, so clients can\ngroup, sort, or render an appropriate icon without parsing\n{@link uriTemplate}. Recognized values include:\n\n- `'session'`: a static, session-wide changeset covering all changes the\n  agent has produced in this session.\n- `'branch'`: changes relative to a base branch (e.g. a feature branch\n  diffed against `main`).\n- `'uncommitted'`: the workspace's current uncommitted changes.\n- `'turn'`: changes produced by a single turn. Typically paired with a\n  `{turnId}` variable in {@link uriTemplate}.\n- `'compare-turns'`: a diff between two turns. Typically paired with\n  `{originalTurnId}` and `{modifiedTurnId}` variables in\n  {@link uriTemplate}.\n\nWhen the advertising session or chat lists `repositories` and the client\ndeclared\n{@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},\nthe host MUST advertise `'branch'` and `'uncommitted'` once each, with a\n`{repositoryId}` variable, rather than once per repository.\n\nImplementations MAY provide additional values; clients SHOULD fall back\nto a reasonable default when an unknown value is encountered."
         },
         "capabilities": {
           "$ref": "#/$defs/ChangesetCapabilities",
@@ -5377,7 +5409,7 @@
     },
     "ChangesetState": {
       "type": "object",
-      "description": "Full state for a single changeset, returned when a client subscribes to\nan expanded changeset URI.\n\nThe client already knows the URI it subscribed to, so this state does\nnot redundantly carry it (or the catalogue's `id`, `label`, etc.).\nAggregate counts (`additions`, `deletions`, `files`) are likewise\nomitted: clients trivially compute them from `files[].edit.diff`.",
+      "description": "Full state for a single changeset, returned when a client subscribes to\nan expanded changeset URI.\n\nThe client already knows the URI it subscribed to, so this state does\nnot redundantly carry it (or the catalogue's `id`, `label`, etc.).\nAggregate counts (`additions`, `deletions`, `files`) are likewise\nomitted: clients trivially compute them from `files[].edit.diff`.\n\nWhen the URI was expanded with a {@link Repository.id}, the state covers\nthat repository only: `files` and `operations` are about it alone, so an\noperation such as a commit acts on it alone. If the id isn't in the\nadvertising session's or chat's current `repositories`, the host sets\n`status` to {@link ChangesetStatus.Error | Error}, with `error.errorType`\n`'repositoryNotFound'` and `error.errorCode`\n{@link AhpErrorCodes.RepositoryNotFound | RepositoryNotFound}, and keeps\nthe subscription open; the client picks another repository from the\ncurrent list.",
       "properties": {
         "status": {
           "$ref": "#/$defs/ChangesetStatus",

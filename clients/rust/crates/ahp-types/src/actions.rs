@@ -21,7 +21,7 @@ use crate::state::{
     ConfirmationOption, ContentRef, Customization, CustomizationEnablement, ErrorInfo,
     ErrorResponsePart, FileEditCollection, Icon, MaterializedTurn, McpAuthRequirement,
     McpServerState, Message, ModelSelection, ModelSource, ModelSourceRegistration,
-    ModelSourceRetentionPolicy, PendingMessageKind, ResponsePart, SearchLifecycleState,
+    ModelSourceRetentionPolicy, PendingMessageKind, Repository, ResponsePart, SearchLifecycleState,
     SearchQuery, SearchResult, SessionActiveClient, SessionConfigSchema, SessionInputRequest,
     SideChatSelection, TerminalClaim, TerminalInfo, TextRange, ToolCallCancellationReason,
     ToolCallConfirmationReason, ToolCallContributor, ToolCallResult, ToolCallRiskAssessment,
@@ -63,6 +63,7 @@ pub enum ActionType {
     ChatBackgroundWorkRemoved,
     ChatMovableChanged,
     ChatChangesetsChanged,
+    ChatRepositoriesChanged,
     ChatCanvasesChanged,
     CanvasStateChanged,
     ChatWorkingDirectorySet,
@@ -104,6 +105,7 @@ pub enum ActionType {
     SessionIsArchivedChanged,
     SessionActivityChanged,
     SessionChangesetsChanged,
+    SessionRepositoriesChanged,
     SessionConfigChanged,
     SessionMetaChanged,
     ChangesetStatusChanged,
@@ -198,6 +200,7 @@ impl serde::Serialize for ActionType {
             }
             Self::ChatMovableChanged => serializer.serialize_str("chat/movableChanged"),
             Self::ChatChangesetsChanged => serializer.serialize_str("chat/changesetsChanged"),
+            Self::ChatRepositoriesChanged => serializer.serialize_str("chat/repositoriesChanged"),
             Self::ChatCanvasesChanged => serializer.serialize_str("chat/canvasesChanged"),
             Self::CanvasStateChanged => serializer.serialize_str("canvas/stateChanged"),
             Self::ChatWorkingDirectorySet => serializer.serialize_str("chat/workingDirectorySet"),
@@ -273,6 +276,9 @@ impl serde::Serialize for ActionType {
             Self::SessionIsArchivedChanged => serializer.serialize_str("session/isArchivedChanged"),
             Self::SessionActivityChanged => serializer.serialize_str("session/activityChanged"),
             Self::SessionChangesetsChanged => serializer.serialize_str("session/changesetsChanged"),
+            Self::SessionRepositoriesChanged => {
+                serializer.serialize_str("session/repositoriesChanged")
+            }
             Self::SessionConfigChanged => serializer.serialize_str("session/configChanged"),
             Self::SessionMetaChanged => serializer.serialize_str("session/metaChanged"),
             Self::ChangesetStatusChanged => serializer.serialize_str("changeset/statusChanged"),
@@ -381,6 +387,7 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "chat/backgroundWorkRemoved" => Self::ChatBackgroundWorkRemoved,
             "chat/movableChanged" => Self::ChatMovableChanged,
             "chat/changesetsChanged" => Self::ChatChangesetsChanged,
+            "chat/repositoriesChanged" => Self::ChatRepositoriesChanged,
             "chat/canvasesChanged" => Self::ChatCanvasesChanged,
             "canvas/stateChanged" => Self::CanvasStateChanged,
             "chat/workingDirectorySet" => Self::ChatWorkingDirectorySet,
@@ -422,6 +429,7 @@ impl<'de> serde::Deserialize<'de> for ActionType {
             "session/isArchivedChanged" => Self::SessionIsArchivedChanged,
             "session/activityChanged" => Self::SessionActivityChanged,
             "session/changesetsChanged" => Self::SessionChangesetsChanged,
+            "session/repositoriesChanged" => Self::SessionRepositoriesChanged,
             "session/configChanged" => Self::SessionConfigChanged,
             "session/metaChanged" => Self::SessionMetaChanged,
             "changeset/statusChanged" => Self::ChangesetStatusChanged,
@@ -1235,6 +1243,24 @@ pub struct ChatChangesetsChangedAction {
     pub changesets: Option<Vec<Changeset>>,
 }
 
+/// The {@link Repository | repositories} this chat's effective working
+/// directories contain changed. Replaces
+/// {@link ChatState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Every entry MUST also be in the owning session's
+/// {@link SessionState.repositories | `repositories`}, with the same id.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatRepositoriesChangedAction {
+    /// New repository list, or `undefined` to clear it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repositories: Option<Vec<Repository>>,
+}
+
 /// The live canvas channels exposed by this chat changed.
 ///
 /// Replaces {@link ChatState.canvases | `state.canvases`} entirely. Set to
@@ -1368,6 +1394,20 @@ pub struct SessionChangesetsChangedAction {
     /// New catalogue, or `undefined` to clear it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changesets: Option<Vec<Changeset>>,
+}
+
+/// The {@link Repository | repositories} this session works in changed.
+/// Replaces {@link SessionState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionRepositoriesChangedAction {
+    /// New repository list, or `undefined` to clear it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repositories: Option<Vec<Repository>>,
 }
 
 /// Server tools for this session have changed.
@@ -2687,6 +2727,8 @@ pub enum StateAction {
     ChatMovableChanged(ChatMovableChangedAction),
     #[serde(rename = "chat/changesetsChanged")]
     ChatChangesetsChanged(ChatChangesetsChangedAction),
+    #[serde(rename = "chat/repositoriesChanged")]
+    ChatRepositoriesChanged(ChatRepositoriesChangedAction),
     #[serde(rename = "chat/canvasesChanged")]
     ChatCanvasesChanged(ChatCanvasesChangedAction),
     #[serde(rename = "canvas/stateChanged")]
@@ -2705,6 +2747,8 @@ pub enum StateAction {
     SessionActivityChanged(SessionActivityChangedAction),
     #[serde(rename = "session/changesetsChanged")]
     SessionChangesetsChanged(SessionChangesetsChangedAction),
+    #[serde(rename = "session/repositoriesChanged")]
+    SessionRepositoriesChanged(SessionRepositoriesChangedAction),
     #[serde(rename = "session/serverToolsChanged")]
     SessionServerToolsChanged(SessionServerToolsChangedAction),
     #[serde(rename = "session/activeClientSet")]

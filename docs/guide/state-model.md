@@ -89,6 +89,7 @@ SessionState {
   activeClients: SessionActiveClient[]
   customizations?: Customization[]         // active session plugins
   changesets?: Changeset[]
+  repositories?: Repository[]              // Git repositories, for repository-scoped changesets
   config?: SessionConfigState
 }
 ```
@@ -205,6 +206,7 @@ ChatState {
   provider?: string        // chat's agent provider; absent = session's agent provider
   workingDirectories?: URI[]      // subset of session's workingDirectories
   changesets?: Changeset[]        // per-chat Branch, Uncommitted Changes, etc.
+  repositories?: Repository[]     // subset of session's repositories
   config?: ChatConfigState        // chat's chatMutable values (+ optional schema)
 
   turns: Turn[]                       // completed turns
@@ -221,7 +223,10 @@ ChatState {
 subscribe to each advertised `Changeset.uriTemplate` through the existing
 changeset channel contract. Hosts scope a chat's catalogue to its effective
 working directories: the chat's subset when present, otherwise the full
-session set.
+session set. `repositories` is state-only too. It lists the session's
+repositories that those working directories contain, and clients expand
+repository-scoped templates with its ids (see
+[Repository-scoped changesets](/guide/changesets#repository-scoped-changesets)).
 
 `config.values` holds the chat's own values for its `chatMutable` settings;
 `config.schema` is present only when the chat's agent provider differs from the

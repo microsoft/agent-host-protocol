@@ -2556,6 +2556,19 @@ public struct ChatState: Codable, Sendable, Equatable {
     /// This catalogue is intentionally absent from {@link ChatSummary}; clients
     /// obtain it by subscribing to the chat channel.
     public var changesets: [Changeset]?
+    /// The repositories of the owning session's
+    /// {@link SessionState.repositories | `repositories`} that this chat's
+    /// effective working directories contain, with the same ids. The repository
+    /// of the chat's first effective working directory comes first, and clients
+    /// use the first entry as the default selection. Absent means the host
+    /// doesn't report repositories; empty means the chat has none. Updated with
+    /// `chat/repositoriesChanged`.
+    ///
+    /// Like {@link ChatState.changesets | changesets}, this is intentionally
+    /// absent from {@link ChatSummary}.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var repositories: [Repository]?
     /// Work running in the background for this chat, such as shells and
     /// subagents. Only active work is listed: hosts remove an entry once the work
     /// ends. An entry may have been started by an earlier turn rather than the
@@ -2631,6 +2644,7 @@ public struct ChatState: Codable, Sendable, Equatable {
         case provider
         case workingDirectories
         case changesets
+        case repositories
         case backgroundWork
         case canvases
         case config
@@ -2656,6 +2670,7 @@ public struct ChatState: Codable, Sendable, Equatable {
         provider: String? = nil,
         workingDirectories: [String]? = nil,
         changesets: [Changeset]? = nil,
+        repositories: [Repository]? = nil,
         backgroundWork: [BackgroundWork]? = nil,
         canvases: [CanvasReference]? = nil,
         config: ChatConfigState? = nil,
@@ -2679,6 +2694,7 @@ public struct ChatState: Codable, Sendable, Equatable {
         self.provider = provider
         self.workingDirectories = workingDirectories
         self.changesets = changesets
+        self.repositories = repositories
         self.backgroundWork = backgroundWork
         self.canvases = canvases
         self.config = config
@@ -2859,6 +2875,17 @@ public struct SessionState: Codable, Sendable, Equatable {
     /// before subscribing. See {@link Changeset} for the full shape and
     /// {@link /guide/changesets | Changesets} for an overview of the model.
     public var changesets: [Changeset]?
+    /// Git repositories this session works in. Clients expand the
+    /// `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+    /// entry's {@link Repository.id}.
+    ///
+    /// The repository of the first working directory comes first, and clients
+    /// use the first entry as the default selection. Absent means the host
+    /// doesn't report repositories; empty means the session has none. Updated
+    /// with `session/repositoriesChanged`.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var repositories: [Repository]?
     /// Outstanding input the session is blocked on, aggregated across every chat
     /// so a client can discover and answer it from the session channel alone,
     /// without subscribing to individual chats.
@@ -2902,6 +2929,7 @@ public struct SessionState: Codable, Sendable, Equatable {
         case config
         case customizations
         case changesets
+        case repositories
         case inputNeeded
         case meta = "_meta"
     }
@@ -2924,6 +2952,7 @@ public struct SessionState: Codable, Sendable, Equatable {
         config: SessionConfigState? = nil,
         customizations: [Customization]? = nil,
         changesets: [Changeset]? = nil,
+        repositories: [Repository]? = nil,
         inputNeeded: [SessionInputRequest]? = nil,
         meta: [String: AnyCodable]? = nil
     ) {
@@ -2944,6 +2973,7 @@ public struct SessionState: Codable, Sendable, Equatable {
         self.config = config
         self.customizations = customizations
         self.changesets = changesets
+        self.repositories = repositories
         self.inputNeeded = inputNeeded
         self.meta = meta
     }
@@ -7868,6 +7898,33 @@ public struct CanvasState: Codable, Sendable, Equatable {
     }
 }
 
+/// A Git repository that a session or chat works in.
+///
+/// Listed in {@link SessionState.repositories} and
+/// {@link ChatState.repositories}. Clients expand the `{repositoryId}`
+/// variable of a {@link Changeset.uriTemplate} with {@link Repository.id}.
+///
+/// Stability: 1.0 - Early development.
+public struct Repository: Codable, Sendable, Equatable {
+    /// Opaque host-issued identifier. The host persists it with the session, so
+    /// it stays the same across host and client restarts, and when the
+    /// repository moves into a worktree. The host never reuses it for another
+    /// repository of the same session. MUST NOT contain `/`.
+    public var id: String
+    /// Current repository root: the worktree root when the session works in a
+    /// worktree. Lets clients match {@link Repository.id} to repository data
+    /// they already have. Clients MUST NOT use it as an identity.
+    public var root: String
+
+    public init(
+        id: String,
+        root: String
+    ) {
+        self.id = id
+        self.root = root
+    }
+}
+
 public struct Changeset: Codable, Sendable, Equatable {
     /// Human-readable label, e.g. `"Uncommitted Changes"`.
     public var label: String
@@ -7884,6 +7941,10 @@ public struct Changeset: Codable, Sendable, Equatable {
     /// | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
     /// | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
     /// | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+    /// | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+    ///
+    /// Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare
+    /// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
     ///
     /// Future protocol versions MAY add new well-known variables.
     public var uriTemplate: String
@@ -7903,6 +7964,12 @@ public struct Changeset: Codable, Sendable, Equatable {
     /// - `'compare-turns'`: a diff between two turns. Typically paired with
     /// `{originalTurnId}` and `{modifiedTurnId}` variables in
     /// {@link uriTemplate}.
+    ///
+    /// When the advertising session or chat lists `repositories` and the client
+    /// declared
+    /// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+    /// the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+    /// `{repositoryId}` variable, rather than once per repository.
     ///
     /// Implementations MAY provide additional values; clients SHOULD fall back
     /// to a reasonable default when an unknown value is encountered.

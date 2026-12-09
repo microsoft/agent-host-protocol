@@ -1,0 +1,63 @@
+{
+  "description": "session/repositoriesChanged replaces state.repositories with the new list, including its order",
+  "reducer": "session",
+  "initial": {
+    "provider": "copilot",
+    "title": "Test Session",
+    "status": 1,
+    "lifecycle": "ready",
+    "repositories": [
+      {
+        "id": "r1",
+        "root": "file:///workspace/app"
+      },
+      {
+        "id": "r2",
+        "root": "file:///workspace/lib"
+      }
+    ],
+    "activeClients": [],
+    "chats": []
+  },
+  "actions": [
+    {
+      "type": "session/repositoriesChanged",
+      "repositories": [
+        {
+          "id": "r2",
+          "root": "file:///workspace/lib"
+        },
+        {
+          "id": "r1",
+          "root": "file:///workspace/app"
+        },
+        {
+          "id": "r3",
+          "root": "file:///workspace/.worktrees/docs"
+        }
+      ]
+    }
+  ],
+  "expected": {
+    "provider": "copilot",
+    "title": "Test Session",
+    "status": 1,
+    "lifecycle": "ready",
+    "repositories": [
+      {
+        "id": "r2",
+        "root": "file:///workspace/lib"
+      },
+      {
+        "id": "r1",
+        "root": "file:///workspace/app"
+      },
+      {
+        "id": "r3",
+        "root": "file:///workspace/.worktrees/docs"
+      }
+    ],
+    "activeClients": [],
+    "chats": []
+  }
+}

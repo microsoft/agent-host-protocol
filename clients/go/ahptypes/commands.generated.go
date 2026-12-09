@@ -321,12 +321,30 @@ type ClientCapabilities struct {
 	//
 	// Stability: 1.0 - Early development.
 	DeferredTurns *DeferredTurnsCapability `json:"deferredTurns,omitempty"`
+	// Client understands repository-scoped changesets. It reads
+	// {@link SessionState.repositories} and {@link ChatState.repositories}, and
+	// expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+	//
+	// Hosts MUST NOT advertise templates with this variable to clients that
+	// omit this capability. Those clients keep receiving static `branch` and
+	// `uncommitted` changesets. A client that declares it, connected to a host
+	// that doesn't list `repositories`, uses the static changesets too.
+	//
+	// Stability: 1.0 - Early development.
+	RepositoryChangesets *RepositoryChangesetsCapability `json:"repositoryChangesets,omitempty"`
 }
 
 // Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
 //
 // Stability: 1.0 - Early development.
 type DeferredTurnsCapability struct {
+}
+
+// Presence-only client capability for
+// {@link ClientCapabilities.repositoryChangesets}.
+//
+// Stability: 1.0 - Early development.
+type RepositoryChangesetsCapability struct {
 }
 
 // Automation features supported by this host authority.
