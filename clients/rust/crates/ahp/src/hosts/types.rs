@@ -293,6 +293,13 @@ pub enum HostError {
     #[error("host {0} runtime is no longer active")]
     HostShutDown(HostId),
 
+    /// The [`HostClientHandle`] was issued for a connection that has
+    /// since dropped, and no reconnect has replaced it yet. Acquire a
+    /// fresh handle via [`super::MultiHostClient::client`] once the host
+    /// is connected again.
+    #[error("host {0} is not currently connected")]
+    HostNotConnected(HostId),
+
     /// The configured [`super::ClientIdStore`] failed to load or persist
     /// a host's `clientId`. Surfaced from
     /// [`super::MultiHostClient::add_host`] when the underlying I/O
@@ -337,7 +344,8 @@ impl HostClientHandle {
         self.generation
     }
 
-    /// Validate this handle against the host's shutdown state and current generation.
+    /// Validate this handle against the host's shutdown state, current
+    /// generation, and current connection.
     pub async fn check_alive(&self) -> Result<(), HostError> {
         let state = self.shared.lock().await;
         if state.shut_down {
@@ -349,6 +357,13 @@ impl HostClientHandle {
                 handle_generation: self.generation,
                 current_generation: state.generation,
             });
+        }
+        if !state
+            .current_client
+            .as_ref()
+            .is_some_and(|current| current.same_connection(&self.client))
+        {
+            return Err(HostError::HostNotConnected(self.host_id.clone()));
         }
         Ok(())
     }

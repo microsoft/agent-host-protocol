@@ -473,6 +473,10 @@ impl Client {
         })
     }
 
+    pub(crate) fn same_connection(&self, other: &Client) -> bool {
+        Arc::ptr_eq(&self.shared, &other.shared)
+    }
+
     /// Gracefully shut down the client, aborting any in-flight requests
     /// with [`ClientError::Shutdown`].
     pub async fn shutdown(&self) {

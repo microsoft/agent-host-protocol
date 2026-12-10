@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Rust `HostClientHandle::check_alive()` now returns `HostError::HostNotConnected` after the host's connection drops, instead of letting `dispatch` and `request` fail with an untyped `ClientError::Shutdown`.",
+  "targets": ["rust"]
+}

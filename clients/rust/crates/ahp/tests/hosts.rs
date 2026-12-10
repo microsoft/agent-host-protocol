@@ -1424,6 +1424,96 @@ async fn disabled_policy_does_not_reconnect_after_established_connection_drops()
 }
 
 #[tokio::test]
+async fn client_handle_reports_not_connected_after_transport_drop() {
+    use ahp_types::actions::{RootActiveSessionsChangedAction, StateAction};
+
+    let drop_tx_slot: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>> =
+        Arc::new(Mutex::new(None));
+    let drop_slot_clone = drop_tx_slot.clone();
+
+    let factory = move |_host_id: HostId| {
+        let drop_slot = drop_slot_clone.clone();
+        Box::pin(async move {
+            let (client_side, mut server_side) = pair();
+            let (drop_tx, mut drop_rx) = tokio::sync::oneshot::channel();
+            *drop_slot.lock().await = Some(drop_tx);
+            tokio::spawn(async move {
+                let state = FakeHostState::new();
+                loop {
+                    tokio::select! {
+                        _ = &mut drop_rx => return,
+                        frame = server_side.recv() => {
+                            let Ok(Some(frame)) = frame else { return };
+                            let Ok(JsonRpcMessage::Request(req)) = frame.into_parsed() else { continue };
+                            let result = handle_request(&req, &state);
+                            let resp = JsonRpcMessage::SuccessResponse(JsonRpcSuccessResponse {
+                                jsonrpc: JsonRpcVersion::V2,
+                                id: req.id,
+                                result: ahp_types::common::AnyValue::from(result),
+                            });
+                            if server_side.send(TransportMessage::encode(&resp).unwrap()).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                }
+            });
+            Ok(BoxedTransport::new(client_side))
+        })
+            as std::pin::Pin<
+                Box<
+                    dyn std::future::Future<Output = Result<BoxedTransport, TransportError>> + Send,
+                >,
+            >
+    };
+
+    let multi = MultiHostClient::new();
+    let id = HostId::new("drop");
+    multi
+        .add_host(
+            HostConfig::new(id.clone(), "Drop", factory)
+                .with_reconnect_policy(ReconnectPolicy::disabled()),
+        )
+        .await
+        .unwrap();
+    wait_for_state(&multi, &id, |s| s.is_connected(), 2000).await;
+
+    let handle = multi.client(&id).await.expect("client handle");
+    handle.check_alive().await.expect("alive before drop");
+
+    let drop_tx = drop_tx_slot.lock().await.take().expect("drop channel");
+    let _ = drop_tx.send(());
+    wait_for_state(&multi, &id, |s| matches!(s, HostState::Failed { .. }), 2000).await;
+    let info = multi.host(&id).await.expect("host info");
+    assert_eq!(info.generation, handle.generation());
+
+    match handle.check_alive().await {
+        Err(HostError::HostNotConnected(host)) => assert_eq!(host, id),
+        other => panic!("expected HostNotConnected from check_alive, got {other:?}"),
+    }
+
+    let action = StateAction::RootActiveSessionsChanged(RootActiveSessionsChangedAction {
+        active_sessions: 1,
+    });
+    match handle
+        .dispatch(ahp_types::ROOT_RESOURCE_URI.to_string(), action)
+        .await
+    {
+        Err(HostError::HostNotConnected(host)) => assert_eq!(host, id),
+        Err(other) => panic!("expected HostNotConnected from dispatch, got {other:?}"),
+        Ok(_) => panic!("expected HostNotConnected from dispatch, got Ok"),
+    }
+
+    let req: Result<serde_json::Value, HostError> = handle
+        .request("ping", serde_json::json!({ "channel": "ahp-root://" }))
+        .await;
+    match req {
+        Err(HostError::HostNotConnected(host)) => assert_eq!(host, id),
+        other => panic!("expected HostNotConnected from request, got {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn max_attempts_counts_exact_retries_after_disconnect() {
     let connect_count = Arc::new(AtomicU32::new(0));
     let drop_tx_slot: Arc<Mutex<Option<tokio::sync::oneshot::Sender<()>>>> =
