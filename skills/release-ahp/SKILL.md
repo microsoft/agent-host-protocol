@@ -38,12 +38,11 @@ commit's SHA after CI and review approval but before merge**:
    dated `## [X.Y.Z]` CHANGELOG sections, bumps every client manifest from
    the previous version → `X.Y.Z`, and regenerates `release-metadata.json`
    for every client. **All seven tags must point at this commit's SHA.**
-2. **Post-release commit** — bumps `PROTOCOL_VERSION` in
-   `types/version/registry.ts` to the next planned version, regenerates native
-   version constants, adds an Unreleased spec changelog placeholder, and
-   prepends the **released** version to `STABLE_DOC_VERSIONS` in
-   `docs/.vitepress/versions.ts`. Keep the released compatibility baselines in
-   `SUPPORTED_PROTOCOL_VERSIONS` unchanged unless intentionally revising policy.
+2. **Post-release commit** — bumps `PROTOCOL_VERSION` and prepends the new
+   version to `SUPPORTED_PROTOCOL_VERSIONS` in `types/version/registry.ts`,
+   regenerates native version constants, adds an Unreleased spec changelog
+   placeholder, and prepends the **released** version to `STABLE_DOC_VERSIONS`
+   in `docs/.vitepress/versions.ts`.
 
 Create the bare Swift/docs tag locally before validating commit 2. Push tags
 only after the PR is approved and CI passes, then enable merge. Publishing
@@ -120,8 +119,10 @@ On the same branch, in a second commit:
 
 - `types/version/registry.ts`:
   - `PROTOCOL_VERSION = 'X.(Y+1).0'`.
-  - Leave `SUPPORTED_PROTOCOL_VERSIONS` unchanged: it contains released
-    compatibility baselines, not every release or development version.
+  - Prepend `'X.(Y+1).0'` to `SUPPORTED_PROTOCOL_VERSIONS` (keeping earlier
+    supported versions in strictly descending SemVer order so
+    `SUPPORTED_PROTOCOL_VERSIONS[0] === PROTOCOL_VERSION` and clients negotiate
+    actions introduced in the new version).
 - In `docs/.vitepress/versions.ts`, prepend `X.Y.Z` to
   `STABLE_DOC_VERSIONS`, keeping older entries. For example, releasing `1.1.0`
   and starting `1.2.0` sets `PROTOCOL_VERSION = '1.2.0'` and

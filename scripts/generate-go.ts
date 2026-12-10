@@ -2619,9 +2619,9 @@ ${supportedLiteral}
 }
 
 // SupportedProtocolVersions returns every protocol version this client
-// is willing to negotiate, ordered most-preferred-first, independently
-// of the development [ProtocolVersion]. The returned slice is a fresh
-// copy on every call so callers may mutate it freely.
+// is willing to negotiate, ordered most-preferred-first, with
+// [ProtocolVersion] first. The returned slice is a fresh copy on every
+// call so callers may mutate it freely.
 func SupportedProtocolVersions() []string {
 \tout := make([]string, len(supportedProtocolVersions))
 \tcopy(out, supportedProtocolVersions)

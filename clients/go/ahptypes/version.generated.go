@@ -18,14 +18,16 @@ const ProtocolVersion = "1.2.0"
 // in an unexported slice so callers cannot accidentally mutate the
 // shared backing array.
 var supportedProtocolVersions = []string{
+	"1.2.0",
+	"1.1.0",
 	"1.0.0",
 	"0.9.0",
 }
 
 // SupportedProtocolVersions returns every protocol version this client
-// is willing to negotiate, ordered most-preferred-first, independently
-// of the development [ProtocolVersion]. The returned slice is a fresh
-// copy on every call so callers may mutate it freely.
+// is willing to negotiate, ordered most-preferred-first, with
+// [ProtocolVersion] first. The returned slice is a fresh copy on every
+// call so callers may mutate it freely.
 func SupportedProtocolVersions() []string {
 	out := make([]string, len(supportedProtocolVersions))
 	copy(out, supportedProtocolVersions)

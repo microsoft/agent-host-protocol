@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Include `1.2.0` and `1.1.0` ahead of `1.0.0` and `0.9.0` in `SUPPORTED_PROTOCOL_VERSIONS` so clients offering the exported version list negotiate the current protocol version and receive actions added after `1.0.0`.",
+  "issues": [756]
+}

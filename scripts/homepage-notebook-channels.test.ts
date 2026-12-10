@@ -13,6 +13,7 @@ import { terminalReducer } from '../types/channels-terminal/reducer.js'
 import { TerminalClaimKind } from '../types/channels-terminal/state.js'
 import { ActionType } from '../types/common/actions.js'
 import type { ActionEnvelope } from '../types/common/actions.js'
+import { PROTOCOL_VERSION } from '../types/version/registry.js'
 
 const methods = (wire: { message: unknown }[]) => wire.map(record => (record.message as { method?: string }).method)
 
@@ -120,9 +121,9 @@ test('terminal claims narrow over time, input is a no-op and the desktop mirror 
 
 test('negotiation picks a supported version and gates channels on what the host advertises', () => {
   const params = initializeParams()
-  assert.ok(params.protocolVersions.includes('1.0.0'))
+  assert.ok(params.protocolVersions.includes(PROTOCOL_VERSION))
   const full = initializeResult(params)
-  assert.equal(full.protocolVersion, '1.0.0')
+  assert.equal(full.protocolVersion, PROTOCOL_VERSION)
   assert.ok(negotiatedFeatures(full).every(enabledFeature))
   const noAutomations = negotiatedFeatures(initializeResult(params, { terminals: true }))
   assert.deepEqual(noAutomations.map(row => [row.family, enabledFeature(row)]), [['chat', true], ['terminals', true], ['automations', false]])

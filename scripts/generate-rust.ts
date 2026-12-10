@@ -2639,7 +2639,7 @@ function generateVersionFile(project: Project): string {
 pub const PROTOCOL_VERSION: &str = ${JSON.stringify(current)};
 
 /// Every protocol version this crate is willing to negotiate, ordered
-/// most-preferred-first, independently of the development [\`PROTOCOL_VERSION\`].
+/// most-preferred-first, with [\`PROTOCOL_VERSION\`] first.
 ///
 /// Consumers building \`InitializeParams\` should pass this slice (or a
 /// derived \`Vec<String>\`) so the same client binary can fall back to
