@@ -1,0 +1,32 @@
+{
+  "description": "session/repositoriesChanged with undefined clears state.repositories",
+  "reducer": "session",
+  "initial": {
+    "provider": "copilot",
+    "title": "Test Session",
+    "status": 1,
+    "lifecycle": "ready",
+    "repositories": [
+      {
+        "id": "r1",
+        "root": "file:///workspace/app"
+      }
+    ],
+    "activeClients": [],
+    "chats": []
+  },
+  "actions": [
+    {
+      "type": "session/repositoriesChanged",
+      "repositories": null
+    }
+  ],
+  "expected": {
+    "provider": "copilot",
+    "title": "Test Session",
+    "status": 1,
+    "lifecycle": "ready",
+    "activeClients": [],
+    "chats": []
+  }
+}

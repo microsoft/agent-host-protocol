@@ -24,6 +24,7 @@ import kotlinx.serialization.json.contentOrNull
 
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.Transient
+import kotlinx.serialization.json.Json
 import com.microsoft.agenthostprotocol.UnknownMembersSerializer
 
 // ─── Type Aliases ───────────────────────────────────────────────────────────
@@ -2616,6 +2617,21 @@ data class ChatState(
      */
     val changesets: List<Changeset>? = null,
     /**
+     * The repositories of the owning session's
+     * {@link SessionState.repositories | `repositories`} that this chat's
+     * effective working directories contain, with the same ids. The repository
+     * of the chat's first effective working directory comes first, and clients
+     * use the first entry as the default selection. Absent means the host
+     * doesn't report repositories; empty means the chat has none. Updated with
+     * `chat/repositoriesChanged`.
+     *
+     * Like {@link ChatState.changesets | changesets}, this is intentionally
+     * absent from {@link ChatSummary}.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val repositories: List<Repository>? = null,
+    /**
      * Work running in the background for this chat, such as shells and
      * subagents. Only active work is listed: hosts remove an entry once the work
      * ends. An entry may have been started by an earlier turn rather than the
@@ -2895,6 +2911,19 @@ data class SessionState(
      * {@link /guide/changesets | Changesets} for an overview of the model.
      */
     val changesets: List<Changeset>? = null,
+    /**
+     * Git repositories this session works in. Clients expand the
+     * `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+     * entry's {@link Repository.id}.
+     *
+     * The repository of the first working directory comes first, and clients
+     * use the first entry as the default selection. Absent means the host
+     * doesn't report repositories; empty means the session has none. Updated
+     * with `session/repositoriesChanged`.
+     *
+     * Stability: 1.0 - Early development.
+     */
+    val repositories: List<Repository>? = null,
     /**
      * Outstanding input the session is blocked on, aggregated across every chat
      * so a client can discover and answer it from the session channel alone,
@@ -6472,7 +6501,8 @@ internal object ErrorInfoSerializer : UnknownMembersSerializer<ErrorInfo>(
     { value, extra -> value.copy(extra = extra) },
 )
 
-@Serializable
+@KeepGeneratedSerializer
+@Serializable(with = SnapshotSerializer::class)
 data class Snapshot(
     /**
      * The subscribed channel URI (e.g. `ahp-root://`, `ahp-session:/<uuid>`, `ahp-chat:/<uuid>`, or `ahp-canvas:/<uuid>`)
@@ -6505,6 +6535,32 @@ data class Snapshot(
 @Serializable
 class EmptyState
 
+/**
+ * A Git repository that a session or chat works in.
+ *
+ * Listed in {@link SessionState.repositories} and
+ * {@link ChatState.repositories}. Clients expand the `{repositoryId}`
+ * variable of a {@link Changeset.uriTemplate} with {@link Repository.id}.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class Repository(
+    /**
+     * Opaque host-issued identifier. The host persists it with the session, so
+     * it stays the same across host and client restarts, and when the
+     * repository moves into a worktree. The host never reuses it for another
+     * repository of the same session. MUST NOT contain `/`.
+     */
+    val id: String,
+    /**
+     * Current repository root: the worktree root when the session works in a
+     * worktree. Lets clients match {@link Repository.id} to repository data
+     * they already have. Clients MUST NOT use it as an identity.
+     */
+    val root: String
+)
+
 @Serializable
 data class Changeset(
     /**
@@ -6525,6 +6581,10 @@ data class Changeset(
      * | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
      * | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
      * | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+     * | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+     *
+     * Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare
+     * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
      *
      * Future protocol versions MAY add new well-known variables.
      */
@@ -6548,6 +6608,12 @@ data class Changeset(
      * - `'compare-turns'`: a diff between two turns. Typically paired with
      * `{originalTurnId}` and `{modifiedTurnId}` variables in
      * {@link uriTemplate}.
+     *
+     * When the advertising session or chat lists `repositories` and the client
+     * declared
+     * {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+     * the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+     * `{repositoryId}` variable, rather than once per repository.
      *
      * Implementations MAY provide additional values; clients SHOULD fall back
      * to a reasonable default when an unknown value is encountered.
@@ -10402,7 +10468,9 @@ internal object ToolResultContentSerializer : KSerializer<ToolResultContent> {
 }
 
 /**
- * The state payload of a snapshot.
+ * The state payload of a snapshot, selected by its resource's URI scheme.
+ * Standalone decoding preserves any JSON value as [Unknown]. Use [Snapshot] or
+ * [decode] for typed decoding, which propagates known-channel errors.
  */
 @Serializable(with = SnapshotStateSerializer::class)
 sealed interface SnapshotState {
@@ -10420,7 +10488,29 @@ sealed interface SnapshotState {
     @JvmInline value class Search(val value: SearchState) : SnapshotState
     @JvmInline value class ModelResponse(val value: ModelResponseState) : SnapshotState
     /** A state that this version does not recognize, kept as raw JSON so it re-encodes unchanged. */
-    @JvmInline value class Unknown(val raw: JsonObject) : SnapshotState
+    @JvmInline value class Unknown(val raw: JsonElement) : SnapshotState
+
+    companion object {
+        /** Decodes a known channel strictly, or preserves raw JSON for an unknown scheme. */
+        fun decode(resource: URI, element: JsonElement, json: Json): SnapshotState =
+            when (resource.substringBefore(":", "")) {
+                "ahp-root" -> Root(json.decodeFromJsonElement(RootState.serializer(), element))
+                "ahp-automations" -> Automations(json.decodeFromJsonElement(AutomationState.serializer(), element))
+                "ahp-session" -> Session(json.decodeFromJsonElement(SessionState.serializer(), element))
+                "ahp-chat" -> Chat(json.decodeFromJsonElement(ChatState.serializer(), element))
+                "ahp-canvas" -> Canvas(json.decodeFromJsonElement(CanvasState.serializer(), element))
+                "ahp-terminal" -> Terminal(json.decodeFromJsonElement(TerminalState.serializer(), element))
+                "ahp-changeset" -> Changeset(json.decodeFromJsonElement(ChangesetState.serializer(), element))
+                "ahp-resource-watch" -> ResourceWatch(json.decodeFromJsonElement(ResourceWatchState.serializer(), element))
+                "ahp-annotations" -> Annotations(json.decodeFromJsonElement(AnnotationsState.serializer(), element))
+                "ahp-automation-run" -> AutomationRun(json.decodeFromJsonElement(AutomationRunState.serializer(), element))
+                "ahp-search" -> Search(json.decodeFromJsonElement(SearchState.serializer(), element))
+                "ahp-model-response" -> ModelResponse(json.decodeFromJsonElement(ModelResponseState.serializer(), element))
+                "ahp-tcp" -> Empty(json.decodeFromJsonElement(EmptyState.serializer(), element))
+                "ahp-otlp" -> Empty(json.decodeFromJsonElement(EmptyState.serializer(), element))
+                else -> Unknown(element)
+            }
+    }
 }
 
 internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
@@ -10430,48 +10520,7 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
     override fun deserialize(decoder: Decoder): SnapshotState {
         val input = decoder as? JsonDecoder
             ?: error("SnapshotState can only be deserialized from JSON")
-        val element = input.decodeJsonElement()
-        val obj = element as? JsonObject
-            ?: error("Expected JsonObject for SnapshotState")
-        // Try the most distinctive shape first. AutomationRunState has required
-        // `automation`, `origin`, and `sessions`; AutomationState has
-        // required `entries`; SearchState has required `query` +
-        // `results` and ModelResponseState has required `parts` +
-        // `lifecycle` (both checked before session, because they also have a
-        // required `lifecycle`); SessionState has required
-        // `lifecycle`; ChatState has required `turns`; ChangesetState has
-        // required `status` + `files`; ResourceWatchState has required
-        // `root` + `recursive`; AnnotationsState has required `annotations`
-        // (checked after session, whose optional annotations summary reuses the
-        // key); TerminalState has required `content`; RootState is the
-        // catch-all.
-        // An object with no members is an empty state, used by channels whose state has no fields.
-        return when {
-            obj.isEmpty() -> SnapshotState.Empty(input.json.decodeFromJsonElement(EmptyState.serializer(), element))
-            obj.containsKey("automation") && obj.containsKey("origin") && obj.containsKey("sessions") ->
-                SnapshotState.AutomationRun(input.json.decodeFromJsonElement(AutomationRunState.serializer(), element))
-            obj.containsKey("entries") ->
-                SnapshotState.Automations(input.json.decodeFromJsonElement(AutomationState.serializer(), element))
-            obj.containsKey("query") && obj.containsKey("results") ->
-                SnapshotState.Search(input.json.decodeFromJsonElement(SearchState.serializer(), element))
-            obj.containsKey("parts") && obj.containsKey("lifecycle") ->
-                SnapshotState.ModelResponse(input.json.decodeFromJsonElement(ModelResponseState.serializer(), element))
-            obj.containsKey("lifecycle") -> SnapshotState.Session(input.json.decodeFromJsonElement(SessionState.serializer(), element))
-            obj.containsKey("turns") -> SnapshotState.Chat(input.json.decodeFromJsonElement(ChatState.serializer(), element))
-            obj.containsKey("instanceId") && obj.containsKey("extensionId") && obj.containsKey("canvasId") ->
-                SnapshotState.Canvas(input.json.decodeFromJsonElement(CanvasState.serializer(), element))
-            obj.containsKey("status") && obj.containsKey("files") ->
-                SnapshotState.Changeset(input.json.decodeFromJsonElement(ChangesetState.serializer(), element))
-            obj.containsKey("root") && obj.containsKey("recursive") ->
-                SnapshotState.ResourceWatch(input.json.decodeFromJsonElement(ResourceWatchState.serializer(), element))
-            obj.containsKey("annotations") ->
-                SnapshotState.Annotations(input.json.decodeFromJsonElement(AnnotationsState.serializer(), element))
-            obj.containsKey("content") ->
-                SnapshotState.Terminal(input.json.decodeFromJsonElement(TerminalState.serializer(), element))
-            obj.containsKey("agents") -> SnapshotState.Root(input.json.decodeFromJsonElement(RootState.serializer(), element))
-            // A state from a later protocol version: keep it rather than fail.
-            else -> SnapshotState.Unknown(obj)
-        }
+        return SnapshotState.Unknown(input.decodeJsonElement())
     }
 
     override fun serialize(encoder: Encoder, value: SnapshotState) {
@@ -10495,4 +10544,25 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
         }
         output.encodeJsonElement(element)
     }
+}
+
+@Serializable
+private data class SnapshotWire(
+    val resource: URI,
+    val state: JsonElement,
+    val fromSeq: Long,
+)
+
+internal object SnapshotSerializer : KSerializer<Snapshot> {
+    private val delegate = Snapshot.generatedSerializer()
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun deserialize(decoder: Decoder): Snapshot {
+        val input = decoder as? JsonDecoder
+            ?: error("Snapshot can only be deserialized from JSON")
+        val wire = input.json.decodeFromJsonElement(SnapshotWire.serializer(), input.decodeJsonElement())
+        return Snapshot(wire.resource, SnapshotState.decode(wire.resource, wire.state, input.json), wire.fromSeq)
+    }
+
+    override fun serialize(encoder: Encoder, value: Snapshot) = delegate.serialize(encoder, value)
 }

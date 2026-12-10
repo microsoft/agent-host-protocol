@@ -142,6 +142,9 @@ internal static class GeneratedActionMetadata
             case ChatReasoningAction value:
                 actionType = value.Type;
                 return true;
+            case ChatRepositoriesChangedAction value:
+                actionType = value.Type;
+                return true;
             case ChatResponsePartAction value:
                 actionType = value.Type;
                 return true;
@@ -338,6 +341,9 @@ internal static class GeneratedActionMetadata
                 actionType = value.Type;
                 return true;
             case SessionReasoningAction value:
+                actionType = value.Type;
+                return true;
+            case SessionRepositoriesChangedAction value:
                 actionType = value.Type;
                 return true;
             case SessionResponsePartAction value:

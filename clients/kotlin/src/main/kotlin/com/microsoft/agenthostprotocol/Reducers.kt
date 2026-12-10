@@ -704,6 +704,8 @@ public fun sessionReducer(state: SessionState, action: StateAction): SessionStat
 
     is StateActionSessionChangesetsChanged -> state.copy(changesets = action.value.changesets)
 
+    is StateActionSessionRepositoriesChanged -> state.copy(repositories = action.value.repositories)
+
     is StateActionSessionConfigChanged -> {
         val a = action.value
         val config = state.config
@@ -1112,6 +1114,9 @@ public fun chatReducer(state: ChatState, action: StateAction): ChatState = when 
 
     is StateActionChatChangesetsChanged ->
         state.copy(changesets = action.value.changesets)
+
+    is StateActionChatRepositoriesChanged ->
+        state.copy(repositories = action.value.repositories)
 
     is StateActionChatCanvasesChanged ->
         state.copy(canvases = action.value.canvases)

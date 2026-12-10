@@ -36,6 +36,7 @@ public enum ActionType: Codable, Sendable, Equatable {
     case chatBackgroundWorkRemoved
     case chatMovableChanged
     case chatChangesetsChanged
+    case chatRepositoriesChanged
     case chatCanvasesChanged
     case canvasStateChanged
     case chatWorkingDirectorySet
@@ -77,6 +78,7 @@ public enum ActionType: Codable, Sendable, Equatable {
     case sessionIsArchivedChanged
     case sessionActivityChanged
     case sessionChangesetsChanged
+    case sessionRepositoriesChanged
     case sessionConfigChanged
     case sessionMetaChanged
     case changesetStatusChanged
@@ -162,6 +164,7 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "chat/backgroundWorkRemoved": self = .chatBackgroundWorkRemoved
         case "chat/movableChanged": self = .chatMovableChanged
         case "chat/changesetsChanged": self = .chatChangesetsChanged
+        case "chat/repositoriesChanged": self = .chatRepositoriesChanged
         case "chat/canvasesChanged": self = .chatCanvasesChanged
         case "canvas/stateChanged": self = .canvasStateChanged
         case "chat/workingDirectorySet": self = .chatWorkingDirectorySet
@@ -203,6 +206,7 @@ public enum ActionType: Codable, Sendable, Equatable {
         case "session/isArchivedChanged": self = .sessionIsArchivedChanged
         case "session/activityChanged": self = .sessionActivityChanged
         case "session/changesetsChanged": self = .sessionChangesetsChanged
+        case "session/repositoriesChanged": self = .sessionRepositoriesChanged
         case "session/configChanged": self = .sessionConfigChanged
         case "session/metaChanged": self = .sessionMetaChanged
         case "changeset/statusChanged": self = .changesetStatusChanged
@@ -288,6 +292,7 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .chatBackgroundWorkRemoved: try container.encode("chat/backgroundWorkRemoved")
         case .chatMovableChanged: try container.encode("chat/movableChanged")
         case .chatChangesetsChanged: try container.encode("chat/changesetsChanged")
+        case .chatRepositoriesChanged: try container.encode("chat/repositoriesChanged")
         case .chatCanvasesChanged: try container.encode("chat/canvasesChanged")
         case .canvasStateChanged: try container.encode("canvas/stateChanged")
         case .chatWorkingDirectorySet: try container.encode("chat/workingDirectorySet")
@@ -329,6 +334,7 @@ public enum ActionType: Codable, Sendable, Equatable {
         case .sessionIsArchivedChanged: try container.encode("session/isArchivedChanged")
         case .sessionActivityChanged: try container.encode("session/activityChanged")
         case .sessionChangesetsChanged: try container.encode("session/changesetsChanged")
+        case .sessionRepositoriesChanged: try container.encode("session/repositoriesChanged")
         case .sessionConfigChanged: try container.encode("session/configChanged")
         case .sessionMetaChanged: try container.encode("session/metaChanged")
         case .changesetStatusChanged: try container.encode("changeset/statusChanged")
@@ -1319,6 +1325,30 @@ public struct ChatChangesetsChangedAction: Codable, Sendable, Equatable {
     }
 }
 
+/// The {@link Repository | repositories} this chat's effective working
+/// directories contain changed. Replaces
+/// {@link ChatState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Every entry MUST also be in the owning session's
+/// {@link SessionState.repositories | `repositories`}, with the same id.
+///
+/// Stability: 1.0 - Early development.
+public struct ChatRepositoriesChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// New repository list, or `undefined` to clear it.
+    public var repositories: [Repository]?
+
+    public init(
+        type: ActionType,
+        repositories: [Repository]? = nil
+    ) {
+        self.type = type
+        self.repositories = repositories
+    }
+}
+
 public struct ChatCanvasesChangedAction: Codable, Sendable, Equatable {
     public var type: ActionType
     /// New canvas channel references, or `undefined` to clear the collection.
@@ -1499,6 +1529,26 @@ public struct SessionChangesetsChangedAction: Codable, Sendable, Equatable {
     ) {
         self.type = type
         self.changesets = changesets
+    }
+}
+
+/// The {@link Repository | repositories} this session works in changed.
+/// Replaces {@link SessionState.repositories | `state.repositories`} entirely
+/// (full-replacement semantics), so the host can also reorder the list. Set
+/// to `undefined` when the host stops reporting repositories.
+///
+/// Stability: 1.0 - Early development.
+public struct SessionRepositoriesChangedAction: Codable, Sendable, Equatable {
+    public var type: ActionType
+    /// New repository list, or `undefined` to clear it.
+    public var repositories: [Repository]?
+
+    public init(
+        type: ActionType,
+        repositories: [Repository]? = nil
+    ) {
+        self.type = type
+        self.repositories = repositories
     }
 }
 
@@ -3058,6 +3108,7 @@ public enum StateAction: Codable, Sendable, Equatable {
     case chatBackgroundWorkRemoved(ChatBackgroundWorkRemovedAction)
     case chatMovableChanged(ChatMovableChangedAction)
     case chatChangesetsChanged(ChatChangesetsChangedAction)
+    case chatRepositoriesChanged(ChatRepositoriesChangedAction)
     case chatCanvasesChanged(ChatCanvasesChangedAction)
     case canvasStateChanged(CanvasStateChangedAction)
     case sessionTitleChanged(SessionTitleChangedAction)
@@ -3067,6 +3118,7 @@ public enum StateAction: Codable, Sendable, Equatable {
     case sessionIsArchivedChanged(SessionIsArchivedChangedAction)
     case sessionActivityChanged(SessionActivityChangedAction)
     case sessionChangesetsChanged(SessionChangesetsChangedAction)
+    case sessionRepositoriesChanged(SessionRepositoriesChangedAction)
     case sessionServerToolsChanged(SessionServerToolsChangedAction)
     case sessionActiveClientSet(SessionActiveClientSetAction)
     case sessionActiveClientRemoved(SessionActiveClientRemovedAction)
@@ -3219,6 +3271,8 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .chatMovableChanged(try ChatMovableChangedAction(from: decoder))
         case "chat/changesetsChanged":
             self = .chatChangesetsChanged(try ChatChangesetsChangedAction(from: decoder))
+        case "chat/repositoriesChanged":
+            self = .chatRepositoriesChanged(try ChatRepositoriesChangedAction(from: decoder))
         case "chat/canvasesChanged":
             self = .chatCanvasesChanged(try ChatCanvasesChangedAction(from: decoder))
         case "canvas/stateChanged":
@@ -3237,6 +3291,8 @@ public enum StateAction: Codable, Sendable, Equatable {
             self = .sessionActivityChanged(try SessionActivityChangedAction(from: decoder))
         case "session/changesetsChanged":
             self = .sessionChangesetsChanged(try SessionChangesetsChangedAction(from: decoder))
+        case "session/repositoriesChanged":
+            self = .sessionRepositoriesChanged(try SessionRepositoriesChangedAction(from: decoder))
         case "session/serverToolsChanged":
             self = .sessionServerToolsChanged(try SessionServerToolsChangedAction(from: decoder))
         case "session/activeClientSet":
@@ -3434,6 +3490,7 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .chatBackgroundWorkRemoved(let v): try v.encode(to: encoder)
         case .chatMovableChanged(let v): try v.encode(to: encoder)
         case .chatChangesetsChanged(let v): try v.encode(to: encoder)
+        case .chatRepositoriesChanged(let v): try v.encode(to: encoder)
         case .chatCanvasesChanged(let v): try v.encode(to: encoder)
         case .canvasStateChanged(let v): try v.encode(to: encoder)
         case .sessionTitleChanged(let v): try v.encode(to: encoder)
@@ -3443,6 +3500,7 @@ public enum StateAction: Codable, Sendable, Equatable {
         case .sessionIsArchivedChanged(let v): try v.encode(to: encoder)
         case .sessionActivityChanged(let v): try v.encode(to: encoder)
         case .sessionChangesetsChanged(let v): try v.encode(to: encoder)
+        case .sessionRepositoriesChanged(let v): try v.encode(to: encoder)
         case .sessionServerToolsChanged(let v): try v.encode(to: encoder)
         case .sessionActiveClientSet(let v): try v.encode(to: encoder)
         case .sessionActiveClientRemoved(let v): try v.encode(to: encoder)

@@ -38,6 +38,7 @@ import type {
   SessionIsArchivedChangedAction,
   SessionActivityChangedAction,
   SessionChangesetsChangedAction,
+  SessionRepositoriesChangedAction,
   SessionConfigChangedAction,
   SessionMetaChangedAction,
   ChatTurnStartedAction,
@@ -61,6 +62,7 @@ import type {
   ChatBackgroundWorkRemovedAction,
   ChatMovableChangedAction,
   ChatChangesetsChangedAction,
+  ChatRepositoriesChangedAction,
   ChatCanvasesChangedAction,
   CanvasStateChangedAction,
   ChatWorkingDirectorySetAction,
@@ -184,6 +186,7 @@ export type SessionAction =
   | SessionIsArchivedChangedAction
   | SessionActivityChangedAction
   | SessionChangesetsChangedAction
+  | SessionRepositoriesChangedAction
   | SessionConfigChangedAction
   | SessionMetaChangedAction
 ;
@@ -223,6 +226,7 @@ export type ServerSessionAction =
   | SessionMcpServerStateChangedAction
   | SessionActivityChangedAction
   | SessionChangesetsChangedAction
+  | SessionRepositoriesChangedAction
   | SessionMetaChangedAction
 ;
 
@@ -249,6 +253,7 @@ export type ChatAction =
   | ChatBackgroundWorkRemovedAction
   | ChatMovableChangedAction
   | ChatChangesetsChangedAction
+  | ChatRepositoriesChangedAction
   | ChatCanvasesChangedAction
   | ChatWorkingDirectorySetAction
   | ChatWorkingDirectoryRemovedAction
@@ -309,6 +314,7 @@ export type ServerChatAction =
   | ChatBackgroundWorkRemovedAction
   | ChatMovableChangedAction
   | ChatChangesetsChangedAction
+  | ChatRepositoriesChangedAction
   | ChatCanvasesChangedAction
   | ChatUsageAction
   | ChatReasoningAction
@@ -556,6 +562,7 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.SessionIsArchivedChanged]: true,
   [ActionType.SessionActivityChanged]: false,
   [ActionType.SessionChangesetsChanged]: false,
+  [ActionType.SessionRepositoriesChanged]: false,
   [ActionType.SessionConfigChanged]: true,
   [ActionType.SessionMetaChanged]: false,
   [ActionType.ChatTurnStarted]: true,
@@ -579,6 +586,7 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.ChatBackgroundWorkRemoved]: false,
   [ActionType.ChatMovableChanged]: false,
   [ActionType.ChatChangesetsChanged]: false,
+  [ActionType.ChatRepositoriesChanged]: false,
   [ActionType.ChatCanvasesChanged]: false,
   [ActionType.CanvasStateChanged]: false,
   [ActionType.ChatWorkingDirectorySet]: true,

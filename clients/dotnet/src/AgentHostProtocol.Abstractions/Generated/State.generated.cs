@@ -3509,6 +3509,21 @@ public sealed class ChatState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; set; }
 
+    /// <summary>The repositories of the owning session's
+    /// {@link SessionState.repositories | `repositories`} that this chat's
+    /// effective working directories contain, with the same ids. The repository
+    /// of the chat's first effective working directory comes first, and clients
+    /// use the first entry as the default selection. Absent means the host
+    /// doesn't report repositories; empty means the chat has none. Updated with
+    /// `chat/repositoriesChanged`.
+    ///
+    /// Like {@link ChatState.changesets | changesets}, this is intentionally
+    /// absent from {@link ChatSummary}.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; set; }
+
     /// <summary>Work running in the background for this chat, such as shells and
     /// subagents. Only active work is listed: hosts remove an entry once the work
     /// ends. An entry may have been started by an earlier turn rather than the
@@ -4028,6 +4043,19 @@ public sealed class SessionState
     /// {@link /guide/changesets | Changesets} for an overview of the model.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<Changeset>? Changesets { get; set; }
+
+    /// <summary>Git repositories this session works in. Clients expand the
+    /// `{repositoryId}` variable of a {@link Changeset.uriTemplate} with an
+    /// entry's {@link Repository.id}.
+    ///
+    /// The repository of the first working directory comes first, and clients
+    /// use the first entry as the default selection. Absent means the host
+    /// doesn't report repositories; empty means the session has none. Updated
+    /// with `session/repositoriesChanged`.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<Repository>? Repositories { get; set; }
 
     /// <summary>Outstanding input the session is blocked on, aggregated across every chat
     /// so a client can discover and answer it from the session channel alone,
@@ -7325,6 +7353,7 @@ public sealed record ErrorInfo
 
 /// <summary>A point-in-time snapshot of a subscribed resource's state, returned by
 /// `initialize`, `reconnect`, and `subscribe`, or sent in `channel/snapshot`.</summary>
+[JsonConverter(typeof(SnapshotConverter))]
 public sealed record Snapshot
 {
     /// <summary>The subscribed channel URI (e.g. `ahp-root://`, `ahp-session:/&lt;uuid&gt;`, `ahp-chat:/&lt;uuid&gt;`, or `ahp-canvas:/&lt;uuid&gt;`)</summary>
@@ -7353,6 +7382,27 @@ public sealed record EmptyState
 {
 }
 
+/// <summary>A Git repository that a session or chat works in.
+///
+/// Listed in {@link SessionState.repositories} and
+/// {@link ChatState.repositories}. Clients expand the `{repositoryId}`
+/// variable of a {@link Changeset.uriTemplate} with {@link Repository.id}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record Repository
+{
+    /// <summary>Opaque host-issued identifier. The host persists it with the session, so
+    /// it stays the same across host and client restarts, and when the
+    /// repository moves into a worktree. The host never reuses it for another
+    /// repository of the same session. MUST NOT contain `/`.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Current repository root: the worktree root when the session works in a
+    /// worktree. Lets clients match {@link Repository.id} to repository data
+    /// they already have. Clients MUST NOT use it as an identity.</summary>
+    public required string Root { get; init; }
+}
+
 /// <summary>Catalogue entry describing one changeset the server can produce for a
 /// session or chat.
 ///
@@ -7378,6 +7428,10 @@ public sealed record Changeset
     /// | _(none)_                                    | A static changeset scoped to the advertising session or chat. The template is itself a subscribable URI. |
     /// | `{turnId}`                                  | Per-turn slice. Expand with a `Turn.id` from the advertising chat or session.        |
     /// | `{originalTurnId}` and `{modifiedTurnId}`   | Diff between two turns. Both variables MUST be present.                              |
+    /// | `{repositoryId}`                            | One repository's changeset. Required: expand with a {@link Repository.id} from the advertising session's or chat's `repositories`. |
+    ///
+    /// Hosts MUST NOT advertise `{repositoryId}` to clients that don't declare
+    /// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`}.
     ///
     /// Future protocol versions MAY add new well-known variables.</summary>
     public required string UriTemplate { get; init; }
@@ -7400,6 +7454,12 @@ public sealed record Changeset
     /// - `'compare-turns'`: a diff between two turns. Typically paired with
     ///   `{originalTurnId}` and `{modifiedTurnId}` variables in
     ///   {@link uriTemplate}.
+    ///
+    /// When the advertising session or chat lists `repositories` and the client
+    /// declared
+    /// {@link ClientCapabilities.repositoryChangesets | `repositoryChangesets`},
+    /// the host MUST advertise `'branch'` and `'uncommitted'` once each, with a
+    /// `{repositoryId}` variable, rather than once per repository.
     ///
     /// Implementations MAY provide additional values; clients SHOULD fall back
     /// to a reasonable default when an unknown value is encountered.</summary>
@@ -7440,7 +7500,17 @@ public sealed record ChangesetCapabilities
 /// The client already knows the URI it subscribed to, so this state does
 /// not redundantly carry it (or the catalogue's `id`, `label`, etc.).
 /// Aggregate counts (`additions`, `deletions`, `files`) are likewise
-/// omitted: clients trivially compute them from `files[].edit.diff`.</summary>
+/// omitted: clients trivially compute them from `files[].edit.diff`.
+///
+/// When the URI was expanded with a {@link Repository.id}, the state covers
+/// that repository only: `files` and `operations` are about it alone, so an
+/// operation such as a commit acts on it alone. If the id isn't in the
+/// advertising session's or chat's current `repositories`, the host sets
+/// `status` to {@link ChangesetStatus.Error | Error}, with `error.errorType`
+/// `'repositoryNotFound'` and `error.errorCode`
+/// {@link AhpErrorCodes.RepositoryNotFound | RepositoryNotFound}, and keeps
+/// the subscription open; the client picks another repository from the
+/// current list.</summary>
 public sealed class ChangesetState
 {
     /// <summary>Computation lifecycle.</summary>
@@ -10264,12 +10334,9 @@ internal sealed class ToolInputConverter : JsonConverter<ToolInput>
 }
 
 /// <summary>
-/// SnapshotState is the state payload of a snapshot — root, session,
-  /// chat, canvas, terminal, changeset, resource-watch, annotations, automation catalogue,
-  /// automation-run, search, model response, or empty state. Read
-/// probes for distinctive fields in an order where no probe shadows another
-/// (empty → chat → search → model response → session → canvas → terminal → changeset → resource-watch → annotations → root).
-/// An object with no members is an empty state, used by channels whose state has no fields.
+/// The state payload of a snapshot, selected by its resource's URI scheme.
+/// Standalone decoding preserves any JSON value as Unknown. Use Snapshot or
+/// FromResource for typed decoding, which propagates known-channel errors.
 /// </summary>
 [JsonConverter(typeof(SnapshotStateConverter))]
 public sealed class SnapshotState
@@ -10318,88 +10385,47 @@ public sealed class SnapshotState
     /// added in a later protocol version. Kept as raw JSON so it re-encodes unchanged.
     /// </summary>
     public JsonElement? Unknown { get; set; }
+
+    /// <summary>Decodes a known channel strictly, or preserves raw JSON for an unknown scheme.</summary>
+    public static SnapshotState FromResource(string resource, JsonElement value, JsonSerializerOptions options)
+    {
+        var separator = resource.IndexOf(':');
+        var scheme = separator < 0 ? "" : resource.Substring(0, separator);
+        return scheme switch
+        {
+            "ahp-root" => new SnapshotState { Root = value.Deserialize(AhpJsonTypeInfo.Get<RootState>(options)) ?? throw new JsonException("Expected RootState.") },
+            "ahp-automations" => new SnapshotState { Automations = value.Deserialize(AhpJsonTypeInfo.Get<AutomationState>(options)) ?? throw new JsonException("Expected AutomationState.") },
+            "ahp-session" => new SnapshotState { Session = value.Deserialize(AhpJsonTypeInfo.Get<SessionState>(options)) ?? throw new JsonException("Expected SessionState.") },
+            "ahp-chat" => new SnapshotState { Chat = value.Deserialize(AhpJsonTypeInfo.Get<ChatState>(options)) ?? throw new JsonException("Expected ChatState.") },
+            "ahp-canvas" => new SnapshotState { Canvas = value.Deserialize(AhpJsonTypeInfo.Get<CanvasState>(options)) ?? throw new JsonException("Expected CanvasState.") },
+            "ahp-terminal" => new SnapshotState { Terminal = value.Deserialize(AhpJsonTypeInfo.Get<TerminalState>(options)) ?? throw new JsonException("Expected TerminalState.") },
+            "ahp-changeset" => new SnapshotState { Changeset = value.Deserialize(AhpJsonTypeInfo.Get<ChangesetState>(options)) ?? throw new JsonException("Expected ChangesetState.") },
+            "ahp-resource-watch" => new SnapshotState { ResourceWatch = value.Deserialize(AhpJsonTypeInfo.Get<ResourceWatchState>(options)) ?? throw new JsonException("Expected ResourceWatchState.") },
+            "ahp-annotations" => new SnapshotState { Annotations = value.Deserialize(AhpJsonTypeInfo.Get<AnnotationsState>(options)) ?? throw new JsonException("Expected AnnotationsState.") },
+            "ahp-automation-run" => new SnapshotState { AutomationRun = value.Deserialize(AhpJsonTypeInfo.Get<AutomationRunState>(options)) ?? throw new JsonException("Expected AutomationRunState.") },
+            "ahp-search" => new SnapshotState { Search = value.Deserialize(AhpJsonTypeInfo.Get<SearchState>(options)) ?? throw new JsonException("Expected SearchState.") },
+            "ahp-model-response" => new SnapshotState { ModelResponse = value.Deserialize(AhpJsonTypeInfo.Get<ModelResponseState>(options)) ?? throw new JsonException("Expected ModelResponseState.") },
+            "ahp-tcp" => new SnapshotState { Empty = value.Deserialize(AhpJsonTypeInfo.Get<EmptyState>(options)) ?? throw new JsonException("Expected EmptyState.") },
+            "ahp-otlp" => new SnapshotState { Empty = value.Deserialize(AhpJsonTypeInfo.Get<EmptyState>(options)) ?? throw new JsonException("Expected EmptyState.") },
+            _ => new SnapshotState { Unknown = value.Clone() },
+        };
+    }
 }
 
-/// <summary>System.Text.Json converter for the SnapshotState shape-probed union.</summary>
+/// <summary>Preserves standalone state payloads without guessing their channel.</summary>
 internal sealed class SnapshotStateConverter : JsonConverter<SnapshotState>
 {
+    public override bool HandleNull => true;
+
     public override SnapshotState Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         using var doc = JsonDocument.ParseValue(ref reader);
-        var root = doc.RootElement;
-        var result = new SnapshotState();
-        var members = root.EnumerateObject();
-        if (!members.MoveNext())
-        {
-            result.Empty = new EmptyState();
-        }
-        else if (root.TryGetProperty("automation", out _) &&
-            root.TryGetProperty("origin", out _) &&
-            root.TryGetProperty("sessions", out _))
-        {
-            result.AutomationRun = root.Deserialize(AhpJsonTypeInfo.Get<AutomationRunState>(options));
-        }
-        else if (root.TryGetProperty("entries", out _))
-        {
-            result.Automations = root.Deserialize(AhpJsonTypeInfo.Get<AutomationState>(options));
-        }
-        else if (root.TryGetProperty("turns", out _))
-        {
-            result.Chat = root.Deserialize(AhpJsonTypeInfo.Get<ChatState>(options));
-        }
-        // SearchState also has a required `lifecycle`, so probe it before SessionState.
-        else if (root.TryGetProperty("query", out _) && root.TryGetProperty("results", out _))
-        {
-            result.Search = root.Deserialize(AhpJsonTypeInfo.Get<SearchState>(options));
-        }
-        // ModelResponseState also has a required `lifecycle`, so probe it before SessionState.
-        else if (root.TryGetProperty("parts", out _) && root.TryGetProperty("lifecycle", out _))
-        {
-            result.ModelResponse = root.Deserialize(AhpJsonTypeInfo.Get<ModelResponseState>(options));
-        }
-        else if (root.TryGetProperty("lifecycle", out _))
-        {
-            // SessionState is discriminated on its required `lifecycle` field.
-            // (It no longer carries `summary`; that field was removed when the
-            // session state was flattened.)
-            result.Session = root.Deserialize(AhpJsonTypeInfo.Get<SessionState>(options));
-        }
-        else if (root.TryGetProperty("instanceId", out _) &&
-            root.TryGetProperty("extensionId", out _) &&
-            root.TryGetProperty("canvasId", out _))
-        {
-            result.Canvas = root.Deserialize(AhpJsonTypeInfo.Get<CanvasState>(options));
-        }
-        else if (root.TryGetProperty("content", out _))
-        {
-            result.Terminal = root.Deserialize(AhpJsonTypeInfo.Get<TerminalState>(options));
-        }
-        else if (root.TryGetProperty("status", out _) && root.TryGetProperty("files", out _))
-        {
-            result.Changeset = root.Deserialize(AhpJsonTypeInfo.Get<ChangesetState>(options));
-        }
-        else if (root.TryGetProperty("root", out _) && root.TryGetProperty("recursive", out _))
-        {
-            result.ResourceWatch = root.Deserialize(AhpJsonTypeInfo.Get<ResourceWatchState>(options));
-        }
-        else if (root.TryGetProperty("annotations", out _))
-        {
-            result.Annotations = root.Deserialize(AhpJsonTypeInfo.Get<AnnotationsState>(options));
-        }
-        else if (root.TryGetProperty("agents", out _))
-        {
-            result.Root = root.Deserialize(AhpJsonTypeInfo.Get<RootState>(options));
-        }
-        else
-        {
-            // A state from a later protocol version: keep it rather than fail.
-            result.Unknown = root.Clone();
-        }
-        return result;
+        return new SnapshotState { Unknown = doc.RootElement.Clone() };
     }
 
     public override void Write(Utf8JsonWriter writer, SnapshotState value, JsonSerializerOptions options)
     {
+        if (value is null) { writer.WriteNullValue(); return; }
         if (value.Empty is not null) { writer.WriteStartObject(); writer.WriteEndObject(); return; }
         if (value.AutomationRun is not null) { JsonSerializer.Serialize(writer, value.AutomationRun, AhpJsonTypeInfo.Get<AutomationRunState>(options)); return; }
         if (value.Automations is not null) { JsonSerializer.Serialize(writer, value.Automations, AhpJsonTypeInfo.Get<AutomationState>(options)); return; }
@@ -10415,5 +10441,32 @@ internal sealed class SnapshotStateConverter : JsonConverter<SnapshotState>
         if (value.Root is not null) { JsonSerializer.Serialize(writer, value.Root, AhpJsonTypeInfo.Get<RootState>(options)); return; }
         if (value.Unknown is { } unknown) { unknown.WriteTo(writer); return; }
         writer.WriteNullValue();
+    }
+}
+
+/// <summary>Decodes snapshot state using the resource's URI scheme.</summary>
+internal sealed class SnapshotConverter : JsonConverter<Snapshot>
+{
+    public override Snapshot Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        using var doc = JsonDocument.ParseValue(ref reader);
+        var root = doc.RootElement;
+        var resource = root.GetProperty("resource").GetString() ?? throw new JsonException("Expected snapshot resource.");
+        return new Snapshot
+        {
+            Resource = resource,
+            State = SnapshotState.FromResource(resource, root.GetProperty("state"), options),
+            FromSeq = root.GetProperty("fromSeq").GetInt64(),
+        };
+    }
+
+    public override void Write(Utf8JsonWriter writer, Snapshot value, JsonSerializerOptions options)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("resource", value.Resource);
+        writer.WritePropertyName("state");
+        JsonSerializer.Serialize(writer, value.State, AhpJsonTypeInfo.Get<SnapshotState>(options));
+        writer.WriteNumber("fromSeq", value.FromSeq);
+        writer.WriteEndObject();
     }
 }

@@ -34,6 +34,7 @@ import {
 import fs from 'fs';
 import path from 'path';
 import { findProtocolSourceFiles } from './find-protocol-sources.js';
+import { SNAPSHOT_CHANNELS } from './snapshot-channels.js';
 import { getDocumentation, readStability } from './read-stability.js';
 import { readProtocolVersions } from './read-protocol-versions.js';
 import {
@@ -705,9 +706,12 @@ function generateDataClassFromInterface(
     tsInterfaceName,
     extractProps(iface, project).filter(p => !omitted.includes(p.wireName)),
   );
-  const declaration = preservesUnknownMembers(iface)
+  let declaration = preservesUnknownMembers(iface)
     ? generatePreservingKotlinDataClass(name, props)
     : generateKotlinDataClass(name, props);
+  if (name === 'Snapshot') {
+    declaration = declaration.replace('@Serializable', '@KeepGeneratedSerializer\n@Serializable(with = SnapshotSerializer::class)');
+  }
   if (!readStability(iface)) return declaration;
   return `${emitKDoc(getDocumentation(iface)).join('\n')}\n${declaration}`;
 }
@@ -887,8 +891,13 @@ internal object ToolInputSerializer : KSerializer<ToolInput> {
 }
 
 function generateSnapshotState(): string {
+  const branches = SNAPSHOT_CHANNELS.map(({ scheme, variant, type }) =>
+    `                "${scheme}" -> ${variant}(json.decodeFromJsonElement(${type}.serializer(), element))`
+  ).join('\n');
   return `/**
- * The state payload of a snapshot.
+ * The state payload of a snapshot, selected by its resource's URI scheme.
+ * Standalone decoding preserves any JSON value as [Unknown]. Use [Snapshot] or
+ * [decode] for typed decoding, which propagates known-channel errors.
  */
 @Serializable(with = SnapshotStateSerializer::class)
 sealed interface SnapshotState {
@@ -906,7 +915,16 @@ sealed interface SnapshotState {
     @JvmInline value class Search(val value: SearchState) : SnapshotState
     @JvmInline value class ModelResponse(val value: ModelResponseState) : SnapshotState
     /** A state that this version does not recognize, kept as raw JSON so it re-encodes unchanged. */
-    @JvmInline value class Unknown(val raw: JsonObject) : SnapshotState
+    @JvmInline value class Unknown(val raw: JsonElement) : SnapshotState
+
+    companion object {
+        /** Decodes a known channel strictly, or preserves raw JSON for an unknown scheme. */
+        fun decode(resource: URI, element: JsonElement, json: Json): SnapshotState =
+            when (resource.substringBefore(":", "")) {
+${branches}
+                else -> Unknown(element)
+            }
+    }
 }
 
 internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
@@ -916,48 +934,7 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
     override fun deserialize(decoder: Decoder): SnapshotState {
         val input = decoder as? JsonDecoder
             ?: error("SnapshotState can only be deserialized from JSON")
-        val element = input.decodeJsonElement()
-        val obj = element as? JsonObject
-            ?: error("Expected JsonObject for SnapshotState")
-        // Try the most distinctive shape first. AutomationRunState has required
-        // \`automation\`, \`origin\`, and \`sessions\`; AutomationState has
-        // required \`entries\`; SearchState has required \`query\` +
-        // \`results\` and ModelResponseState has required \`parts\` +
-        // \`lifecycle\` (both checked before session, because they also have a
-        // required \`lifecycle\`); SessionState has required
-        // \`lifecycle\`; ChatState has required \`turns\`; ChangesetState has
-        // required \`status\` + \`files\`; ResourceWatchState has required
-        // \`root\` + \`recursive\`; AnnotationsState has required \`annotations\`
-        // (checked after session, whose optional annotations summary reuses the
-        // key); TerminalState has required \`content\`; RootState is the
-        // catch-all.
-        // An object with no members is an empty state, used by channels whose state has no fields.
-        return when {
-            obj.isEmpty() -> SnapshotState.Empty(input.json.decodeFromJsonElement(EmptyState.serializer(), element))
-            obj.containsKey("automation") && obj.containsKey("origin") && obj.containsKey("sessions") ->
-                SnapshotState.AutomationRun(input.json.decodeFromJsonElement(AutomationRunState.serializer(), element))
-            obj.containsKey("entries") ->
-                SnapshotState.Automations(input.json.decodeFromJsonElement(AutomationState.serializer(), element))
-            obj.containsKey("query") && obj.containsKey("results") ->
-                SnapshotState.Search(input.json.decodeFromJsonElement(SearchState.serializer(), element))
-            obj.containsKey("parts") && obj.containsKey("lifecycle") ->
-                SnapshotState.ModelResponse(input.json.decodeFromJsonElement(ModelResponseState.serializer(), element))
-            obj.containsKey("lifecycle") -> SnapshotState.Session(input.json.decodeFromJsonElement(SessionState.serializer(), element))
-            obj.containsKey("turns") -> SnapshotState.Chat(input.json.decodeFromJsonElement(ChatState.serializer(), element))
-            obj.containsKey("instanceId") && obj.containsKey("extensionId") && obj.containsKey("canvasId") ->
-                SnapshotState.Canvas(input.json.decodeFromJsonElement(CanvasState.serializer(), element))
-            obj.containsKey("status") && obj.containsKey("files") ->
-                SnapshotState.Changeset(input.json.decodeFromJsonElement(ChangesetState.serializer(), element))
-            obj.containsKey("root") && obj.containsKey("recursive") ->
-                SnapshotState.ResourceWatch(input.json.decodeFromJsonElement(ResourceWatchState.serializer(), element))
-            obj.containsKey("annotations") ->
-                SnapshotState.Annotations(input.json.decodeFromJsonElement(AnnotationsState.serializer(), element))
-            obj.containsKey("content") ->
-                SnapshotState.Terminal(input.json.decodeFromJsonElement(TerminalState.serializer(), element))
-            obj.containsKey("agents") -> SnapshotState.Root(input.json.decodeFromJsonElement(RootState.serializer(), element))
-            // A state from a later protocol version: keep it rather than fail.
-            else -> SnapshotState.Unknown(obj)
-        }
+        return SnapshotState.Unknown(input.decodeJsonElement())
     }
 
     override fun serialize(encoder: Encoder, value: SnapshotState) {
@@ -981,6 +958,27 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
         }
         output.encodeJsonElement(element)
     }
+}
+
+@Serializable
+private data class SnapshotWire(
+    val resource: URI,
+    val state: JsonElement,
+    val fromSeq: Long,
+)
+
+internal object SnapshotSerializer : KSerializer<Snapshot> {
+    private val delegate = Snapshot.generatedSerializer()
+    override val descriptor: SerialDescriptor = delegate.descriptor
+
+    override fun deserialize(decoder: Decoder): Snapshot {
+        val input = decoder as? JsonDecoder
+            ?: error("Snapshot can only be deserialized from JSON")
+        val wire = input.json.decodeFromJsonElement(SnapshotWire.serializer(), input.decodeJsonElement())
+        return Snapshot(wire.resource, SnapshotState.decode(wire.resource, wire.state, input.json), wire.fromSeq)
+    }
+
+    override fun serialize(encoder: Encoder, value: Snapshot) = delegate.serialize(encoder, value)
 }`;
 }
 
@@ -1199,7 +1197,7 @@ const STATE_STRUCTS = [
   'TerminalRunningLifecycleState', 'TerminalExitedLifecycleState', 'TerminalState',
   'TerminalUnclassifiedPart', 'TerminalCommandPart',
   'UsageInfo', 'ErrorInfo', 'Snapshot', 'EmptyState',
-  'Changeset', 'ChangesetCapabilities', 'ChangesetState', 'ChangesetFile', 'ChangesetOperation',
+  'Repository', 'Changeset', 'ChangesetCapabilities', 'ChangesetState', 'ChangesetFile', 'ChangesetOperation',
   'AnnotationsSummary', 'AnnotationsState', 'AnnotationOrigin', 'Annotation', 'AnnotationEntry',
   'TelemetryCapabilities',
   'ResourceWatchState', 'ResourceChange',
@@ -1691,6 +1689,7 @@ function generateStateFile(project: Project): string {
     GENERATED_HEADER.replace('package ', '@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\n\npackage '),
     'import kotlinx.serialization.KeepGeneratedSerializer',
     'import kotlinx.serialization.Transient',
+    'import kotlinx.serialization.json.Json',
     'import com.microsoft.agenthostprotocol.UnknownMembersSerializer\n',
   ];
 
@@ -1848,6 +1847,7 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'chat/backgroundWorkRemoved', caseName: 'ChatBackgroundWorkRemoved', tsInterface: 'ChatBackgroundWorkRemovedAction' },
   { type: 'chat/movableChanged', caseName: 'ChatMovableChanged', tsInterface: 'ChatMovableChangedAction' },
   { type: 'chat/changesetsChanged', caseName: 'ChatChangesetsChanged', tsInterface: 'ChatChangesetsChangedAction' },
+  { type: 'chat/repositoriesChanged', caseName: 'ChatRepositoriesChanged', tsInterface: 'ChatRepositoriesChangedAction' },
   { type: 'chat/canvasesChanged', caseName: 'ChatCanvasesChanged', tsInterface: 'ChatCanvasesChangedAction' },
   { type: 'canvas/stateChanged', caseName: 'CanvasStateChanged', tsInterface: 'CanvasStateChangedAction' },
   { type: 'session/titleChanged', caseName: 'SessionTitleChanged', tsInterface: 'SessionTitleChangedAction' },
@@ -1857,6 +1857,7 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'session/isArchivedChanged', caseName: 'SessionIsArchivedChanged', tsInterface: 'SessionIsArchivedChangedAction' },
   { type: 'session/activityChanged', caseName: 'SessionActivityChanged', tsInterface: 'SessionActivityChangedAction' },
   { type: 'session/changesetsChanged', caseName: 'SessionChangesetsChanged', tsInterface: 'SessionChangesetsChangedAction' },
+  { type: 'session/repositoriesChanged', caseName: 'SessionRepositoriesChanged', tsInterface: 'SessionRepositoriesChangedAction' },
   { type: 'session/serverToolsChanged', caseName: 'SessionServerToolsChanged', tsInterface: 'SessionServerToolsChangedAction' },
   { type: 'session/activeClientSet', caseName: 'SessionActiveClientSet', tsInterface: 'SessionActiveClientSetAction' },
   { type: 'session/activeClientRemoved', caseName: 'SessionActiveClientRemoved', tsInterface: 'SessionActiveClientRemovedAction' },
@@ -2098,7 +2099,7 @@ const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestina
 const COMMAND_STRUCTS = [
   'CreateTcpConnectionParams', 'CreateTcpConnectionResult',
   'InitializeParams', 'HostEnvironment', 'InitializeResult',
-  'ClientCapabilities', 'DeferredTurnsCapability', 'AutomationCapabilities',
+  'ClientCapabilities', 'DeferredTurnsCapability', 'RepositoryChangesetsCapability', 'AutomationCapabilities',
   'AutomationCreateCapability',
   'AutomationValidateCapability',
   'AutomationScheduleCapabilities',
@@ -2538,6 +2539,8 @@ function generateErrorsFile(project: Project): string {
   lines.push('    const val ALREADY_EXISTS: Int = -32010');
   lines.push("    /** A request or turn needs a registered model source that can't serve it */");
   lines.push('    const val MODEL_SOURCE_UNAVAILABLE: Int = -32013');
+  lines.push("    /** A changeset URI names a repository that the owning session or chat doesn't list */");
+  lines.push('    const val REPOSITORY_NOT_FOUND: Int = -32014');
   lines.push('}');
   lines.push('');
 
@@ -2871,7 +2874,7 @@ function generateVersionFile(project: Project): string {
     `public const val PROTOCOL_VERSION: String = ${JSON.stringify(current)}\n\n` +
     '/**\n' +
     ' * Every protocol version this library is willing to negotiate, ordered\n' +
-    ' * most-preferred-first, independently of the development [PROTOCOL_VERSION].\n' +
+    ' * most-preferred-first, with [PROTOCOL_VERSION] first.\n' +
     ' *\n' +
     ' * Pass this list (or a derived `List<String>`) as `protocolVersions` on\n' +
     ' * `InitializeParams` so the same client binary can fall back to older\n' +

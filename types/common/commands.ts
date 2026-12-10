@@ -246,6 +246,20 @@ export interface ClientCapabilities {
    * @stability 1.0
    */
   deferredTurns?: DeferredTurnsCapability;
+  /**
+   * Client understands repository-scoped changesets. It reads
+   * {@link SessionState.repositories} and {@link ChatState.repositories}, and
+   * expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+   *
+   * Hosts MUST NOT advertise templates with this variable to clients that
+   * omit this capability. Those clients keep receiving static `branch` and
+   * `uncommitted` changesets. A client that declares it, connected to a host
+   * that doesn't list `repositories`, uses the static changesets too.
+   *
+   * @stability 1.0
+   * @see {@link /guide/changesets#repository-scoped-changesets | Changesets guide}
+   */
+  repositoryChangesets?: RepositoryChangesetsCapability;
 }
 
 /**
@@ -255,6 +269,15 @@ export interface ClientCapabilities {
  * @stability 1.0
  */
 export interface DeferredTurnsCapability {}
+
+/**
+ * Presence-only client capability for
+ * {@link ClientCapabilities.repositoryChangesets}.
+ *
+ * @category Commands
+ * @stability 1.0
+ */
+export interface RepositoryChangesetsCapability {}
 
 /**
  * Native filesystem path grammar used by a host environment.

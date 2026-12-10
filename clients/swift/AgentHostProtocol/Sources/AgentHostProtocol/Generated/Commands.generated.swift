@@ -695,13 +695,26 @@ public struct ClientCapabilities: Codable, Sendable, Equatable {
     ///
     /// Stability: 1.0 - Early development.
     public var deferredTurns: DeferredTurnsCapability?
+    /// Client understands repository-scoped changesets. It reads
+    /// {@link SessionState.repositories} and {@link ChatState.repositories}, and
+    /// expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+    ///
+    /// Hosts MUST NOT advertise templates with this variable to clients that
+    /// omit this capability. Those clients keep receiving static `branch` and
+    /// `uncommitted` changesets. A client that declares it, connected to a host
+    /// that doesn't list `repositories`, uses the static changesets too.
+    ///
+    /// Stability: 1.0 - Early development.
+    public var repositoryChangesets: RepositoryChangesetsCapability?
 
     public init(
         mcpApps: [String: AnyCodable]? = nil,
-        deferredTurns: DeferredTurnsCapability? = nil
+        deferredTurns: DeferredTurnsCapability? = nil,
+        repositoryChangesets: RepositoryChangesetsCapability? = nil
     ) {
         self.mcpApps = mcpApps
         self.deferredTurns = deferredTurns
+        self.repositoryChangesets = repositoryChangesets
     }
 }
 
@@ -853,6 +866,18 @@ public struct MultipleChatProvidersCapability: Codable, Sendable, Equatable {
 ///
 /// Stability: 1.0 - Early development.
 public struct DeferredTurnsCapability: Codable, Sendable, Equatable {
+
+    public init(
+
+    ) {
+    }
+}
+
+/// Presence-only client capability for
+/// {@link ClientCapabilities.repositoryChangesets}.
+///
+/// Stability: 1.0 - Early development.
+public struct RepositoryChangesetsCapability: Codable, Sendable, Equatable {
 
     public init(
 

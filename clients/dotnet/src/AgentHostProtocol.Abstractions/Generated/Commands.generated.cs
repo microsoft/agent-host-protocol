@@ -781,12 +781,33 @@ public sealed record ClientCapabilities
     /// Stability: 1.0 - Early development.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DeferredTurnsCapability? DeferredTurns { get; init; }
+
+    /// <summary>Client understands repository-scoped changesets. It reads
+    /// {@link SessionState.repositories} and {@link ChatState.repositories}, and
+    /// expands the `{repositoryId}` variable of a {@link Changeset.uriTemplate}.
+    ///
+    /// Hosts MUST NOT advertise templates with this variable to clients that
+    /// omit this capability. Those clients keep receiving static `branch` and
+    /// `uncommitted` changesets. A client that declares it, connected to a host
+    /// that doesn't list `repositories`, uses the static changesets too.
+    ///
+    /// Stability: 1.0 - Early development.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RepositoryChangesetsCapability? RepositoryChangesets { get; init; }
 }
 
 /// <summary>Presence-only client capability for {@link ClientCapabilities.deferredTurns}.
 ///
 /// Stability: 1.0 - Early development.</summary>
 public sealed record DeferredTurnsCapability
+{
+}
+
+/// <summary>Presence-only client capability for
+/// {@link ClientCapabilities.repositoryChangesets}.
+///
+/// Stability: 1.0 - Early development.</summary>
+public sealed record RepositoryChangesetsCapability
 {
 }
 

@@ -63,7 +63,7 @@ Protocol versions are [SemVer](https://semver.org) `MAJOR.MINOR.PATCH` strings (
 Version selection happens once, during the [`initialize`](/specification/lifecycle) handshake — modelled after WebSocket subprotocol negotiation:
 
 1. The client sends `InitializeParams.protocolVersions`: an array of every protocol version it is willing to speak, ordered from most preferred to least preferred.
-2. The server selects the highest SemVer entry within a supported caret-compatible range and returns that exact offered string as `InitializeResult.protocolVersion`. The released compatibility baselines are `1.0.0` and `0.9.0`: hosts accept `>=1.0.0 <2.0.0` or `>=0.9.0 <0.10.0`, regardless of offer order. Development versions are independent of these advertised baselines.
+2. The server selects the highest SemVer entry within a supported caret-compatible range and returns that exact offered string as `InitializeResult.protocolVersion`. With `1.x` and `0.9.x` baselines in `SUPPORTED_PROTOCOL_VERSIONS`, hosts accept `>=1.0.0 <2.0.0` or `>=0.9.0 <0.10.0`, regardless of offer order. `SUPPORTED_PROTOCOL_VERSIONS` lists `PROTOCOL_VERSION` first, followed by earlier supported versions in descending SemVer order so clients negotiate actions introduced in the newest version they implement while still falling back to older hosts.
 3. If the server cannot speak any of the offered versions, it MUST respond with [`UnsupportedProtocolVersion`](/reference/error-codes) (`-32005`) and required `data.supportedVersions` instead of a result, and close the connection.
 
 Both peers MUST use the selected version for the rest of the connection. There is no per-message renegotiation.
