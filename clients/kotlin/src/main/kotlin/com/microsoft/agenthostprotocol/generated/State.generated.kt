@@ -2014,7 +2014,8 @@ data class ModelSource(
     /**
      * RFC 9728 metadata for the endpoint a registered source's credential is
      * for. Present whenever the source takes a credential, in every state, so
-     * any client can deliver or rotate one.
+     * any client can deliver or rotate one, whether or not it registered the
+     * source.
      *
      * `credentialResource.resource` is the endpoint URL as the definition
      * names it, in any scheme the agent supports (for example

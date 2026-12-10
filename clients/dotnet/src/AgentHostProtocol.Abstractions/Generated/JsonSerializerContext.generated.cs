@@ -317,6 +317,7 @@ namespace Microsoft.AgentHostProtocol;
 [JsonSerializable(typeof(MessageResourceAttachment))]
 [JsonSerializable(typeof(ModelSelection))]
 [JsonSerializable(typeof(ModelSource))]
+[JsonSerializable(typeof(ModelSourceAuthenticateRegistration))]
 [JsonSerializable(typeof(ModelSourceAuthenticateTarget))]
 [JsonSerializable(typeof(ModelSourceAuthRequiredReason))]
 [JsonSerializable(typeof(ModelSourceAuthRequiredState))]

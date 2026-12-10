@@ -165,7 +165,12 @@ A [registered model source](/guide/model-sources#credentials) that takes a crede
     "accountId": "keychain-5c2a",
     "target": {
       "kind": "modelSource",
-      "modelSourceId": "2f6c0e1a-model-source"
+      "modelSourceId": "2f6c0e1a-model-source",
+      "registration": {
+        "provider": "copilot",
+        "format": "openaiCompatible",
+        "definition": { "endpoint": "https://api.example.com/v1" }
+      }
     }
   }
 }
@@ -176,7 +181,10 @@ When `target.kind` is `modelSource`, the host:
 - MUST apply the credential only to that source, never to other model sources, MCP servers, or agent-level resources, even when they share `resource`;
 - MUST require `resource` to equal the source's current `credentialResource.resource`;
 - MUST reject an unknown `modelSourceId` with `InvalidParams` (`-32602`);
+- when `target.registration` is present, MUST apply the request only if the source's current `provider` and `registration` equal it, and otherwise MUST reject it with `InvalidParams` (`-32602`), leaving the source's credential, `accountId` and state unchanged. It compares `provider`, `format` and `definition` as JSON values (objects with the same members in any order, arrays with equal elements in the same order, and equal strings, numbers, booleans and nulls), in the same step that applies the request. A source without a `registration` never matches;
 - MUST publish the request's `accountId` as the source's `accountId` when it accepts the credential.
+
+Any client can register a source again, so its registration can change between a client checking it and the host applying the client's credential. `target.registration` names the registration the client checked, so the credential never reaches one it didn't. Because the host drops a source's credential when the source is updated, the binding lasts as long as the host holds the credential. It doesn't restrict who delivers: any client can deliver or rotate a credential for the registration it checked, whether or not it registered the source. Clients SHOULD include `target.registration`. Older hosts ignore it and apply the credential without the check.
 
 A delivery replaces the credential the host holds for the source. `accountId` lets a client that reloads, or one on another device, tell whether the host holds its current key. It MUST NOT be derived from the secret, because every client can read it.
 

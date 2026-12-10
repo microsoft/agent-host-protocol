@@ -2047,7 +2047,7 @@ const COMMAND_STRUCTS = [
   'FetchTurnsParams', 'FetchTurnsResult',
   'FetchDeferredTurnsParams', 'FetchDeferredTurnsResult',
   'UnsubscribeParams', 'DispatchActionParams',
-  'McpServerAuthenticateTarget', 'ModelSourceAuthenticateTarget',
+  'McpServerAuthenticateTarget', 'ModelSourceAuthenticateTarget', 'ModelSourceAuthenticateRegistration',
   'AuthenticateParams', 'AuthenticateResult',
   'CreateTerminalParams', 'DisposeTerminalParams',
   'ResolveSessionConfigParams', 'ResolveSessionConfigResult',

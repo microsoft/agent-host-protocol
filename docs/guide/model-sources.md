@@ -89,7 +89,7 @@ sequenceDiagram
     C->>H: root/modelSourceRegisterRequested (registration)
     H-->>C: root/modelSourceSet (authRequired, credentialResource)
 
-    C->>H: authenticate({ resource, token, accountId, target: { kind: 'modelSource', modelSourceId } })
+    C->>H: authenticate({ resource, token, accountId, target: { kind: 'modelSource', modelSourceId, registration } })
     H-->>C: {}
 
     H-->>C: root/modelSourceSet (ready, accountId)
@@ -106,6 +106,8 @@ The token is whatever the source's definition calls for, such as an API key. The
 | `revoked` | A client revoked the credential. | Nothing, until a user asks. |
 
 Clients MUST NOT cache a model source credential they delivered, or replay one, for example after a reconnect. A client delivers one only in answer to the source's current state, and MUST NOT send a stored secret unless the source's `provider` and `registration.format` match its own copy and every endpoint in its `registration.definition` that the key would reach is one its own copy sends the key to.
+
+Another client can register the source again while a client checks it, so a client SHOULD name the `provider` and `registration` it checked in the target's `registration`. The host then applies the key only if the source still has them, and otherwise rejects the request without changing the source. The client sees the new registration in state, and checks it before it sends a key again.
 
 ## Retention
 

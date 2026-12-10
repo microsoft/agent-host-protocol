@@ -1832,7 +1832,59 @@ data class ModelSourceAuthenticateTarget(
     /**
      * The source's `ModelSource.id`.
      */
-    val modelSourceId: String
+    val modelSourceId: String,
+    /**
+     * The source's agent provider and registration that the client checked
+     * before sending the credential. When present, the host applies the
+     * credential only if the source still has this `provider` and
+     * `registration`, and otherwise rejects the request with `InvalidParams`
+     * (-32602) without changing the source, so a registration that changed in
+     * the meantime never receives it. Older hosts ignore this field.
+     */
+    val registration: ModelSourceAuthenticateRegistration? = null
+)
+
+/**
+ * A model source's agent provider and registration, as a client checked them
+ * before sending its credential. The host compares them with the source's
+ * `ModelSource.provider` and `ModelSource.registration` as JSON values, in the
+ * same step that applies the credential.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ModelSourceAuthenticateRegistration(
+    /**
+     * The format of `definition`: the `format` of one of the agent's
+     * {@link ModelSourceRegistrationCapability.formats}.
+     *
+     * Agents choose the formats they read. Some may read these common names:
+     *
+     * - `'openaiCompatible'`: an endpoint that implements OpenAI's API.
+     * - `'anthropic'`: an endpoint that implements Anthropic's Messages API.
+     * - `'azureOpenai'`: an Azure OpenAI deployment.
+     * - `'gemini'`: Google's Gemini API.
+     *
+     * Other formats are named with a namespace, such as
+     * `example.com/model-source@1`, so they don't collide.
+     */
+    val format: String,
+    /**
+     * How to reach the source, in `format`: endpoint, wire API, models, and so
+     * on. The agent reads it. Every client can read it, so it MUST NOT contain
+     * a credential.
+     *
+     * An agent that reads one of the common format names might expect a shape
+     * like `{ endpoint, wireApi?, apiVersion?, models? }`, where `endpoint` is
+     * the API's base URI and each `models` entry is `{ id, name?,
+     * maxContextWindow?, maxOutputTokens?, supportsVision?, supportsTools? }`,
+     * named as in {@link SessionModelInfo}.
+     */
+    val definition: Map<String, JsonElement>,
+    /**
+     * The source's `ModelSource.provider`.
+     */
+    val provider: String
 )
 
 @Serializable

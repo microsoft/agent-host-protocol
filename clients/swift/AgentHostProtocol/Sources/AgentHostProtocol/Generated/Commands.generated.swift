@@ -2211,13 +2211,66 @@ public struct ModelSourceAuthenticateTarget: Codable, Sendable, Equatable {
     public var kind: AuthenticateTargetKind
     /// The source's `ModelSource.id`.
     public var modelSourceId: String
+    /// The source's agent provider and registration that the client checked
+    /// before sending the credential. When present, the host applies the
+    /// credential only if the source still has this `provider` and
+    /// `registration`, and otherwise rejects the request with `InvalidParams`
+    /// (-32602) without changing the source, so a registration that changed in
+    /// the meantime never receives it. Older hosts ignore this field.
+    public var registration: ModelSourceAuthenticateRegistration?
 
     public init(
         kind: AuthenticateTargetKind,
-        modelSourceId: String
+        modelSourceId: String,
+        registration: ModelSourceAuthenticateRegistration? = nil
     ) {
         self.kind = kind
         self.modelSourceId = modelSourceId
+        self.registration = registration
+    }
+}
+
+/// A model source's agent provider and registration, as a client checked them
+/// before sending its credential. The host compares them with the source's
+/// `ModelSource.provider` and `ModelSource.registration` as JSON values, in the
+/// same step that applies the credential.
+///
+/// Stability: 1.0 - Early development.
+public struct ModelSourceAuthenticateRegistration: Codable, Sendable, Equatable {
+    /// The format of `definition`: the `format` of one of the agent's
+    /// {@link ModelSourceRegistrationCapability.formats}.
+    ///
+    /// Agents choose the formats they read. Some may read these common names:
+    ///
+    /// - `'openaiCompatible'`: an endpoint that implements OpenAI's API.
+    /// - `'anthropic'`: an endpoint that implements Anthropic's Messages API.
+    /// - `'azureOpenai'`: an Azure OpenAI deployment.
+    /// - `'gemini'`: Google's Gemini API.
+    ///
+    /// Other formats are named with a namespace, such as
+    /// `example.com/model-source@1`, so they don't collide.
+    public var format: String
+    /// How to reach the source, in `format`: endpoint, wire API, models, and so
+    /// on. The agent reads it. Every client can read it, so it MUST NOT contain
+    /// a credential.
+    ///
+    /// An agent that reads one of the common format names might expect a shape
+    /// like `{ endpoint, wireApi?, apiVersion?, models? }`, where `endpoint` is
+    /// the API's base URI and each `models` entry is `{ id, name?,
+    /// maxContextWindow?, maxOutputTokens?, supportsVision?, supportsTools? }`,
+    /// named as in {@link SessionModelInfo}.
+    public var definition: [String: AnyCodable]
+    /// The source's `ModelSource.provider`.
+    public var provider: String
+
+    public init(
+        format: String,
+        definition: [String: AnyCodable],
+        provider: String
+    ) {
+        self.format = format
+        self.definition = definition
+        self.provider = provider
     }
 }
 

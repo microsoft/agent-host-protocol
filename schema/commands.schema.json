@@ -1094,11 +1094,39 @@
         "modelSourceId": {
           "type": "string",
           "description": "The source's `ModelSource.id`."
+        },
+        "registration": {
+          "$ref": "#/$defs/ModelSourceAuthenticateRegistration",
+          "description": "The source's agent provider and registration that the client checked\nbefore sending the credential. When present, the host applies the\ncredential only if the source still has this `provider` and\n`registration`, and otherwise rejects the request with `InvalidParams`\n(-32602) without changing the source, so a registration that changed in\nthe meantime never receives it. Older hosts ignore this field."
         }
       },
       "required": [
         "kind",
         "modelSourceId"
+      ]
+    },
+    "ModelSourceAuthenticateRegistration": {
+      "type": "object",
+      "description": "A model source's agent provider and registration, as a client checked them\nbefore sending its credential. The host compares them with the source's\n`ModelSource.provider` and `ModelSource.registration` as JSON values, in the\nsame step that applies the credential.\n\nStability: 1.0 - Early development.",
+      "properties": {
+        "format": {
+          "type": "string",
+          "description": "The format of `definition`: the `format` of one of the agent's\n{@link ModelSourceRegistrationCapability.formats}.\n\nAgents choose the formats they read. Some may read these common names:\n\n- `'openaiCompatible'`: an endpoint that implements OpenAI's API.\n- `'anthropic'`: an endpoint that implements Anthropic's Messages API.\n- `'azureOpenai'`: an Azure OpenAI deployment.\n- `'gemini'`: Google's Gemini API.\n\nOther formats are named with a namespace, such as\n`example.com/model-source@1`, so they don't collide."
+        },
+        "definition": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "How to reach the source, in `format`: endpoint, wire API, models, and so\non. The agent reads it. Every client can read it, so it MUST NOT contain\na credential.\n\nAn agent that reads one of the common format names might expect a shape\nlike `{ endpoint, wireApi?, apiVersion?, models? }`, where `endpoint` is\nthe API's base URI and each `models` entry is `{ id, name?,\nmaxContextWindow?, maxOutputTokens?, supportsVision?, supportsTools? }`,\nnamed as in {@link SessionModelInfo}."
+        },
+        "provider": {
+          "type": "string",
+          "description": "The source's `ModelSource.provider`."
+        }
+      },
+      "required": [
+        "format",
+        "definition",
+        "provider"
       ]
     },
     "AuthenticateParams": {
@@ -3107,7 +3135,7 @@
         },
         "credentialResource": {
           "$ref": "#/$defs/ProtectedResourceMetadata",
-          "description": "RFC 9728 metadata for the endpoint a registered source's credential is\nfor. Present whenever the source takes a credential, in every state, so\nany client can deliver or rotate one.\n\n`credentialResource.resource` is the endpoint URL as the definition\nnames it, in any scheme the agent supports (for example\n`http://localhost:11434/v1`). It's the value a client passes back as\n`authenticate({ resource })`."
+          "description": "RFC 9728 metadata for the endpoint a registered source's credential is\nfor. Present whenever the source takes a credential, in every state, so\nany client can deliver or rotate one, whether or not it registered the\nsource.\n\n`credentialResource.resource` is the endpoint URL as the definition\nnames it, in any scheme the agent supports (for example\n`http://localhost:11434/v1`). It's the value a client passes back as\n`authenticate({ resource })`."
         },
         "accountId": {
           "type": "string",

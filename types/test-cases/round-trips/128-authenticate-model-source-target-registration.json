@@ -1,0 +1,48 @@
+{
+  "name": "authenticate-model-source-target-registration",
+  "group": "A",
+  "description": "A modelSource target names the agent provider and registration the client checked, so the host applies the credential only while the source still has them. The definition is opaque JSON with nested objects and arrays.",
+  "type": "AuthenticateParams",
+  "input": {
+    "channel": "ahp-root://",
+    "resource": "https://openrouter.ai/api/v1",
+    "token": "test-api-key",
+    "accountId": "keychain-openrouter-1",
+    "target": {
+      "kind": "modelSource",
+      "modelSourceId": "source-new",
+      "registration": {
+        "provider": "copilot",
+        "format": "openaiCompatible",
+        "definition": {
+          "endpoint": "https://openrouter.ai/api/v1",
+          "models": [
+            { "id": "model-a", "maxContextWindow": 128000, "supportsTools": true }
+          ]
+        }
+      }
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "channel": "ahp-root://",
+      "resource": "https://openrouter.ai/api/v1",
+      "token": "test-api-key",
+      "accountId": "keychain-openrouter-1",
+      "target": {
+        "kind": "modelSource",
+        "modelSourceId": "source-new",
+        "registration": {
+          "provider": "copilot",
+          "format": "openaiCompatible",
+          "definition": {
+            "endpoint": "https://openrouter.ai/api/v1",
+            "models": [
+              { "id": "model-a", "maxContextWindow": 128000, "supportsTools": true }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

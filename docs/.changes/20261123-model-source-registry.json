@@ -13,7 +13,8 @@
     "// the client delivers the key with an authenticate target of kind 'modelSource'.",
     "```",
     "Agents advertise the formats they read in `AgentCapabilities.modelSourceRegistration`. Requests and turns that need an unavailable source fail with `AhpErrorCodes.ModelSourceUnavailable` (`-32013`), which a turn's error part carries in the new optional `ErrorInfo.errorCode`.",
+    "A `modelSource` target can name the agent provider and registration the client checked in `registration`, so the host applies the key only while the source still has them, even if another client registers the source again in the meantime.",
     "Read more in [Model Sources](https://microsoft.github.io/agent-host-protocol/guide/model-sources)."
   ],
-  "issues": [619]
+  "issues": [619, 774]
 }

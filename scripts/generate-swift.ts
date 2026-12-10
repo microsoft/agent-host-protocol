@@ -2009,7 +2009,7 @@ const COMMAND_STRUCTS = [
   'CreateSearchParams', 'CreateSearchResult',
   'FetchTurnsParams', 'FetchTurnsResult',
   'UnsubscribeParams', 'DispatchActionParams',
-  'McpServerAuthenticateTarget', 'ModelSourceAuthenticateTarget',
+  'McpServerAuthenticateTarget', 'ModelSourceAuthenticateTarget', 'ModelSourceAuthenticateRegistration',
   'AuthenticateParams', 'AuthenticateResult',
   'CreateTerminalParams', 'DisposeTerminalParams',
   'ResolveSessionConfigParams', 'ResolveSessionConfigResult',

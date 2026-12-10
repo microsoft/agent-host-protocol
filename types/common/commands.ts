@@ -30,6 +30,7 @@ import type {
   AutomationPreviousSessionTarget,
 } from '../channels-automation/state.js';
 import type { TelemetryCapabilities } from '../channels-otlp/state.js';
+import type { ModelSourceRegistration } from '../channels-root/state.js';
 import type { TcpConnectionsCapability } from '../channels-tcp/state.js';
 import type { SearchCapability } from '../channels-search/state.js';
 
@@ -1569,6 +1570,30 @@ export interface ModelSourceAuthenticateTarget {
   kind: AuthenticateTargetKind.ModelSource;
   /** The source's `ModelSource.id`. */
   modelSourceId: string;
+  /**
+   * The source's agent provider and registration that the client checked
+   * before sending the credential. When present, the host applies the
+   * credential only if the source still has this `provider` and
+   * `registration`, and otherwise rejects the request with `InvalidParams`
+   * (-32602) without changing the source, so a registration that changed in
+   * the meantime never receives it. Older hosts ignore this field.
+   */
+  registration?: ModelSourceAuthenticateRegistration;
+}
+
+/**
+ * A model source's agent provider and registration, as a client checked them
+ * before sending its credential. The host compares them with the source's
+ * `ModelSource.provider` and `ModelSource.registration` as JSON values, in the
+ * same step that applies the credential.
+ *
+ * @category Commands
+ * @stability 1.0
+ * @see {@link /specification/authentication#model-source-credentials | Model source credentials}
+ */
+export interface ModelSourceAuthenticateRegistration extends ModelSourceRegistration {
+  /** The source's `ModelSource.provider`. */
+  provider: string;
 }
 
 /**

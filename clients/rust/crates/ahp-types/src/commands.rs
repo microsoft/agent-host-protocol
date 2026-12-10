@@ -1941,6 +1941,50 @@ pub struct McpServerAuthenticateTarget {
 pub struct ModelSourceAuthenticateTarget {
     /// The source's `ModelSource.id`.
     pub model_source_id: String,
+    /// The source's agent provider and registration that the client checked
+    /// before sending the credential. When present, the host applies the
+    /// credential only if the source still has this `provider` and
+    /// `registration`, and otherwise rejects the request with `InvalidParams`
+    /// (-32602) without changing the source, so a registration that changed in
+    /// the meantime never receives it. Older hosts ignore this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registration: Option<ModelSourceAuthenticateRegistration>,
+}
+
+/// A model source's agent provider and registration, as a client checked them
+/// before sending its credential. The host compares them with the source's
+/// `ModelSource.provider` and `ModelSource.registration` as JSON values, in the
+/// same step that applies the credential.
+///
+/// Stability: 1.0 - Early development.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelSourceAuthenticateRegistration {
+    /// The format of `definition`: the `format` of one of the agent's
+    /// {@link ModelSourceRegistrationCapability.formats}.
+    ///
+    /// Agents choose the formats they read. Some may read these common names:
+    ///
+    /// - `'openaiCompatible'`: an endpoint that implements OpenAI's API.
+    /// - `'anthropic'`: an endpoint that implements Anthropic's Messages API.
+    /// - `'azureOpenai'`: an Azure OpenAI deployment.
+    /// - `'gemini'`: Google's Gemini API.
+    ///
+    /// Other formats are named with a namespace, such as
+    /// `example.com/model-source@1`, so they don't collide.
+    pub format: String,
+    /// How to reach the source, in `format`: endpoint, wire API, models, and so
+    /// on. The agent reads it. Every client can read it, so it MUST NOT contain
+    /// a credential.
+    ///
+    /// An agent that reads one of the common format names might expect a shape
+    /// like `{ endpoint, wireApi?, apiVersion?, models? }`, where `endpoint` is
+    /// the API's base URI and each `models` entry is `{ id, name?,
+    /// maxContextWindow?, maxOutputTokens?, supportsVision?, supportsTools? }`,
+    /// named as in {@link SessionModelInfo}.
+    pub definition: JsonObject,
+    /// The source's `ModelSource.provider`.
+    pub provider: String,
 }
 
 /// Pushes a Bearer token for a protected resource. The `resource` field MUST
