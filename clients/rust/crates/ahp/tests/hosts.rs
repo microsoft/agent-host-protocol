@@ -1511,6 +1511,26 @@ async fn client_handle_reports_not_connected_after_transport_drop() {
         Err(HostError::HostNotConnected(host)) => assert_eq!(host, id),
         other => panic!("expected HostNotConnected from request, got {other:?}"),
     }
+
+    let action = StateAction::RootActiveSessionsChanged(RootActiveSessionsChangedAction {
+        active_sessions: 1,
+    });
+    match multi
+        .dispatch(&id, ahp_types::ROOT_RESOURCE_URI.to_string(), action)
+        .await
+    {
+        Err(HostError::HostNotConnected(host)) => assert_eq!(host, id),
+        Err(other) => panic!("expected HostNotConnected from multi.dispatch, got {other:?}"),
+        Ok(_) => panic!("expected HostNotConnected from multi.dispatch, got Ok"),
+    }
+
+    match multi
+        .subscribe(&id, ahp_types::ROOT_RESOURCE_URI.to_string())
+        .await
+    {
+        Err(HostError::HostNotConnected(host)) => assert_eq!(host, id),
+        other => panic!("expected HostNotConnected from multi.subscribe, got {other:?}"),
+    }
 }
 
 #[tokio::test]

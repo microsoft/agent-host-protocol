@@ -549,7 +549,7 @@ impl HostRuntime {
                                 state.subscriptions.push(uri.clone());
                             }
                         }
-                        let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
+                        let _ = reply.send(Err(HostError::HostNotConnected(self.config.id.clone())));
                     }
                     Some(HostCommand::Unsubscribe { uri, reply }) => {
                         {
@@ -559,7 +559,7 @@ impl HostRuntime {
                         let _ = reply.send(Ok(()));
                     }
                     Some(HostCommand::Dispatch { reply, .. }) => {
-                        let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
+                        let _ = reply.send(Err(HostError::HostNotConnected(self.config.id.clone())));
                     }
                 },
             }
@@ -591,7 +591,7 @@ impl HostRuntime {
                                 state.subscriptions.push(uri.clone());
                             }
                         }
-                        let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
+                        let _ = reply.send(Err(HostError::HostNotConnected(self.config.id.clone())));
                     }
                     Some(HostCommand::Unsubscribe { uri, reply }) => {
                         {
@@ -601,7 +601,7 @@ impl HostRuntime {
                         let _ = reply.send(Ok(()));
                     }
                     Some(HostCommand::Dispatch { reply, .. }) => {
-                        let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
+                        let _ = reply.send(Err(HostError::HostNotConnected(self.config.id.clone())));
                     }
                 },
             }
@@ -673,7 +673,7 @@ impl HostRuntime {
             .await
             .current_client
             .clone()
-            .ok_or_else(|| HostError::HostShutDown(self.config.id.clone()))?;
+            .ok_or_else(|| HostError::HostNotConnected(self.config.id.clone()))?;
         let result: SubscribeResult = client
             .request(
                 "subscribe",
@@ -723,7 +723,7 @@ impl HostRuntime {
             .await
             .current_client
             .clone()
-            .ok_or_else(|| HostError::HostShutDown(self.config.id.clone()))?;
+            .ok_or_else(|| HostError::HostNotConnected(self.config.id.clone()))?;
         client
             .dispatch(channel, action)
             .await

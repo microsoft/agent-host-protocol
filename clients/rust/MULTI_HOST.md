@@ -43,6 +43,8 @@ Each host runs in its own internal task, a `HostRuntime`, that owns the current 
 
 Every successful reconnect bumps a per-host **generation** counter. Any `HostClientHandle` you obtained from a previous connection refuses to dispatch on the new one and returns `HostError::HostReconnected`; request a fresh handle in that case. This prevents subtle bugs where a handle held across a reconnect silently writes to a different connection.
 
+While a host is registered but disconnected (its transport dropped and no reconnect has replaced it yet), `HostClientHandle` methods and `MultiHostClient::dispatch` / `MultiHostClient::subscribe` return `HostError::HostNotConnected`. `HostError::HostShutDown` is reserved for a host that was removed or a `MultiHostClient` that was dropped.
+
 ## Stable `clientId` per host
 
 The protocol uses `clientId` to identify a logical client across reconnects. Each host gets its own `clientId`. `HostConfig::new` generates a session-stable id by default; production apps should persist one and pass it back through `HostConfig::with_client_id` so reconnect identity survives launches.
