@@ -12,6 +12,10 @@ Clients like VS Code sometimes need to run a one-off, stateless model call throu
 
 Rather than overloading the chat channel or committing to a permanent core protocol channel while the shape is still evolving, this extension defines the contract under AHP's reserved `x-` extension namespace so willing peers can share TypeScript types and reducer logic today.
 
+## Design and full rules
+
+The design, the full rules for hosts and clients, and the case for adopting this into core are in the [model responses proposal](../../../docs/proposals/model-responses.md). Its Status section lists how this extension differs from the core shape it describes. One difference matters for hosts: `x-` action types aren't in the core version registry, so a host doesn't filter the `x-modelResponse/*` actions by negotiated protocol version.
+
 ## How it works
 
 ### 1. Discovery (via `_meta` on `ahp-root://`)

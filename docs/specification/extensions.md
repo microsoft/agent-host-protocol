@@ -21,4 +21,4 @@ into the standard language clients under `clients/`.
 
 | Extension | Summary | Details |
 |---|---|---|
-| `ext-model-responses` | One-off, stateless model calls outside any chat (`x-model-response:`, `x-createModelResponse`, `x-modelResponse/*`) | [`types/extensions/ext-model-responses/README.md`](https://github.com/microsoft/agent-host-protocol/blob/main/types/extensions/ext-model-responses/README.md) |
+| `ext-model-responses` | One-off, stateless model calls outside any chat (`x-model-response:`, `x-createModelResponse`, `x-modelResponse/*`) | [`types/extensions/ext-model-responses/README.md`](https://github.com/microsoft/agent-host-protocol/blob/main/types/extensions/ext-model-responses/README.md), and the design in the [model responses proposal](/proposals/model-responses) |
