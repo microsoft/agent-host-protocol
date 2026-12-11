@@ -29,7 +29,7 @@ import type {
   SessionSummaryChangedParams,
 } from '../../types/channels-root/notifications.js';
 import { PROTOCOL_VERSION } from '../../types/version/registry.js';
-import { AhpClient, type DispatchHandle } from '../client.js';
+import { AhpClient, type DispatchHandle, type SubscribeOptions } from '../client.js';
 import type { ClientEvent } from '../events.js';
 import { RpcError } from '../error.js';
 import type { AsyncBroadcastQueue } from '../async-queue.js';
@@ -300,6 +300,7 @@ export class HostRuntime {
    * deterministic completion point.
    */
   private reconnectAck: { promise: Promise<void>; resolve: () => void } | null = null;
+  private readonly pagedSubscriptions = new Map<URI, SubscribeOptions>();
 
   constructor(
     config: ResolvedHostConfig,
@@ -382,17 +383,17 @@ export class HostRuntime {
    * subscription list first, so the next successful (re)connect will
    * subscribe to it automatically.
    */
-  async subscribe(uri: URI): Promise<SubscribeResult> {
+  async subscribe(uri: URI, options?: SubscribeOptions): Promise<SubscribeResult> {
     if (this.shared.shutdownReason !== null) {
       throw new HostShutDownError(this.shared.id);
     }
     const client = this.shared.currentClient;
     if (!client) {
-      this.trackSubscription(uri);
+      this.trackSubscription(uri, options);
       throw new HostNotConnectedError(this.shared.id);
     }
-    const { result } = await client.subscribe(uri);
-    this.trackSubscription(uri);
+    const { result } = await client.subscribe(uri, options);
+    this.trackSubscription(uri, options);
     return result;
   }
 
@@ -562,9 +563,10 @@ export class HostRuntime {
 
       let success = false;
       try {
+        const paged = this.shared.subscriptions.filter(u => this.pagedSubscriptions.has(u));
         const prior = {
           serverSeq: this.shared.serverSeq,
-          subscriptions: [...this.shared.subscriptions],
+          subscriptions: this.shared.subscriptions.filter(u => !this.pagedSubscriptions.has(u)),
         };
         const canReconnect = prior.serverSeq > 0 && prior.subscriptions.length > 0;
 
@@ -627,6 +629,24 @@ export class HostRuntime {
           initDefaultDirectory = initResult.defaultDirectory ?? null;
           initAutomations = initResult.automations ?? null;
           initCompletionTriggers = initResult.completionTriggerCharacters ?? [];
+        }
+
+        // resubscribe-paged
+        const resubscribed: { uri: URI; result: SubscribeResult }[] = [];
+        for (const uri of paged) {
+          if (!this.shared.subscriptions.includes(uri)) continue;
+          try {
+            const res = await raceWithAbort(
+              client.subscribe(uri, this.pagedSubscriptions.get(uri)),
+              cancelSignal,
+            );
+            if (res === ABORTED) throw new Error('subscribe aborted');
+            if (this.shared.subscriptions.includes(uri)) resubscribed.push({ uri, result: res.result });
+            else await client.unsubscribe(uri);
+          } catch (err) {
+            if (cancelSignal.aborted || !(err instanceof RpcError)) throw err;
+            this.untrackSubscription(uri);
+          }
         }
 
         // Refresh session summaries. Failures are non-fatal — we keep the
@@ -715,6 +735,17 @@ export class HostRuntime {
             hostId: this.shared.id,
             channel: env.channel,
             event: { type: 'action', params: env },
+          });
+        }
+
+        // announce-resubscribed
+        for (const { uri, result } of resubscribed) {
+          this.hostEvents.publish({
+            type: 'resubscribed',
+            hostId: this.shared.id,
+            channel: uri,
+            generation: this.shared.generation,
+            result,
           });
         }
 
@@ -835,14 +866,17 @@ export class HostRuntime {
     // MultiHostStateMirror or their own store).
   }
 
-  private trackSubscription(uri: URI): void {
+  private trackSubscription(uri: URI, options?: SubscribeOptions): void {
     if (!this.shared.subscriptions.includes(uri)) {
       this.shared.subscriptions.push(uri);
     }
+    if (options?.view) this.pagedSubscriptions.set(uri, options);
+    else this.pagedSubscriptions.delete(uri);
   }
 
   private untrackSubscription(uri: URI): void {
     this.shared.subscriptions = this.shared.subscriptions.filter(u => u !== uri);
+    this.pagedSubscriptions.delete(uri);
   }
 
   private transitionTo(state: HostState, lastError: Error | null): void {
