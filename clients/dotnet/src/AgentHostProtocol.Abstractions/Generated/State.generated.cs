@@ -3586,6 +3586,11 @@ public sealed class ChatInputRequest
     /// <summary>Current draft or submitted answers, keyed by question ID</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, ChatInputAnswer>? Answers { get; set; }
+
+    /// <summary>Additional provider-specific metadata for this input request.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; set; }
 }
 
 /// <summary>Value captured for one answer.</summary>

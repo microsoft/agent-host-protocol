@@ -3660,7 +3660,12 @@ data class ChatInputRequest(
     /**
      * Current draft or submitted answers, keyed by question ID
      */
-    val answers: Map<String, ChatInputAnswer>? = null
+    val answers: Map<String, ChatInputAnswer>? = null,
+    /**
+     * Additional provider-specific metadata for this input request.
+     */
+    @SerialName("_meta")
+    val meta: Map<String, JsonElement>? = null
 )
 
 @KeepGeneratedSerializer

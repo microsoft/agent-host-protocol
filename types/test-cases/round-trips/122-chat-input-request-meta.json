@@ -1,0 +1,48 @@
+{
+  "name": "chat-input-request-meta",
+  "group": "A",
+  "description": "A chat/inputRequested action keeps the provider-specific _meta bag on its ChatInputRequest, including nested values.",
+  "type": "StateAction",
+  "input": {
+    "type": "chat/inputRequested",
+    "request": {
+      "id": "ask-1",
+      "message": "Which package manager?",
+      "questions": [
+        {
+          "id": "pm",
+          "kind": "text",
+          "message": "Package manager"
+        }
+      ],
+      "_meta": {
+        "example.purpose": "askUser",
+        "example.card": {
+          "compact": true
+        }
+      }
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "type": "chat/inputRequested",
+      "request": {
+        "id": "ask-1",
+        "message": "Which package manager?",
+        "questions": [
+          {
+            "id": "pm",
+            "kind": "text",
+            "message": "Package manager"
+          }
+        ],
+        "_meta": {
+          "example.purpose": "askUser",
+          "example.card": {
+            "compact": true
+          }
+        }
+      }
+    }
+  ]
+}

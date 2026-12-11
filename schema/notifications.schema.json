@@ -3777,6 +3777,11 @@
             "$ref": "#/$defs/ChatInputAnswer"
           },
           "description": "Current draft or submitted answers, keyed by question ID"
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional provider-specific metadata for this input request."
         }
       },
       "required": [

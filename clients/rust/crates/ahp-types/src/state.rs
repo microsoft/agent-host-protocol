@@ -3973,6 +3973,9 @@ pub struct ChatInputRequest {
     /// Current draft or submitted answers, keyed by question ID
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub answers: Option<std::collections::HashMap<String, ChatInputAnswer>>,
+    /// Additional provider-specific metadata for this input request.
+    #[serde(rename = "_meta", default, skip_serializing_if = "Option::is_none")]
+    pub meta: Option<JsonObject>,
 }
 
 /// A zero-based position within a textual document.

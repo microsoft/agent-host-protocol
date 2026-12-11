@@ -1058,6 +1058,8 @@ export interface ChatInputCompletedAction {
   response: ChatInputResponseKind;
   /** Optional final answer replacement, keyed by question ID */
   answers?: Record<string, ChatInputAnswer>;
+  /** Additional provider-specific metadata about this completion. */
+  _meta?: Record<string, unknown>;
 }
 
 

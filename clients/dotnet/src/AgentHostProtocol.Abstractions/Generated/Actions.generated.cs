@@ -2339,6 +2339,11 @@ public sealed record ChatInputCompletedAction
     /// <summary>Optional final answer replacement, keyed by question ID</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Dictionary<string, ChatInputAnswer>? Answers { get; init; }
+
+    /// <summary>Additional provider-specific metadata about this completion.</summary>
+    [JsonPropertyName("_meta")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, JsonElement>? Meta { get; init; }
 }
 
 /// <summary>The {@link ChangesetState.status} for this changeset transitioned (e.g.

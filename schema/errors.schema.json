@@ -3477,6 +3477,11 @@
             "$ref": "#/$defs/ChatInputAnswer"
           },
           "description": "Current draft or submitted answers, keyed by question ID"
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional provider-specific metadata for this input request."
         }
       },
       "required": [
@@ -12380,6 +12385,11 @@
             "$ref": "#/$defs/ChatInputAnswer"
           },
           "description": "Optional final answer replacement, keyed by question ID"
+        },
+        "_meta": {
+          "type": "object",
+          "additionalProperties": {},
+          "description": "Additional provider-specific metadata about this completion."
         }
       },
       "required": [

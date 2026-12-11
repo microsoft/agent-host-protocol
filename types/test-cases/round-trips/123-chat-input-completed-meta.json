@@ -1,0 +1,24 @@
+{
+  "name": "chat-input-completed-meta",
+  "group": "A",
+  "description": "A chat/inputCompleted action keeps its provider-specific _meta bag.",
+  "type": "StateAction",
+  "input": {
+    "type": "chat/inputCompleted",
+    "requestId": "ask-1",
+    "response": "accept",
+    "_meta": {
+      "example.responseSource": "human"
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "type": "chat/inputCompleted",
+      "requestId": "ask-1",
+      "response": "accept",
+      "_meta": {
+        "example.responseSource": "human"
+      }
+    }
+  ]
+}
