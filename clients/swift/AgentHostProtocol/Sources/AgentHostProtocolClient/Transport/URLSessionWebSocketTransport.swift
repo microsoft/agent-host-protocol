@@ -30,20 +30,8 @@ public final class URLSessionWebSocketTransport: AHPTransport, @unchecked Sendab
     }
 
     public func send(_ message: TransportMessage) async throws {
+        let wsMessage = try encodeMessage(message)
         let task = try ensureTask()
-        let wsMessage: URLSessionWebSocketTask.Message
-        switch message {
-        case .text(let s):
-            wsMessage = .string(s)
-        case .binary(let data):
-            wsMessage = .data(data)
-        case .parsed(let parsed):
-            // Re-encode and send as text. WebSocket peers vary in whether they
-            // accept text vs binary JSON; text is the lowest-friction choice.
-            let encoded = try TransportMessage.encode(parsed)
-            try await send(encoded)
-            return
-        }
         do {
             try await task.send(wsMessage)
         } catch {
@@ -52,7 +40,9 @@ public final class URLSessionWebSocketTransport: AHPTransport, @unchecked Sendab
     }
 
     public func recv() async throws -> TransportMessage? {
-        let task = try ensureTask()
+        guard let task = try ensureTaskIfOpen() else {
+            return nil
+        }
         do {
             let message = try await task.receive()
             switch message {
@@ -67,6 +57,7 @@ public final class URLSessionWebSocketTransport: AHPTransport, @unchecked Sendab
             // Distinguish a clean close from an abnormal one. URLSession
             // throws on close instead of returning nil.
             if isCleanClose(error: error, task: task) {
+                _ = clearTaskAndMarkClosed()
                 return nil
             }
             throw mapError(error)
@@ -82,6 +73,25 @@ public final class URLSessionWebSocketTransport: AHPTransport, @unchecked Sendab
 
     // MARK: - Helpers
 
+    private func encodeMessage(_ message: TransportMessage) throws -> URLSessionWebSocketTask.Message {
+        switch message {
+        case .text(let s):
+            return .string(s)
+        case .binary(let data):
+            return .data(data)
+        case .parsed(let parsed):
+            // Re-encode and send as text. WebSocket peers vary in whether they
+            // accept text vs binary JSON; text is the lowest-friction choice.
+            let encoded = try TransportMessage.encode(parsed)
+            return try encodeMessage(encoded)
+        }
+    }
+
+    private func isClosed() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return closed
+    }
+
     private func clearTaskAndMarkClosed() -> URLSessionWebSocketTask? {
         lock.lock(); defer { lock.unlock() }
         let task = self.task
@@ -91,10 +101,20 @@ public final class URLSessionWebSocketTransport: AHPTransport, @unchecked Sendab
     }
 
     private func ensureTask() throws -> URLSessionWebSocketTask {
+        guard let task = try ensureTaskIfOpen() else {
+            throw TransportError.closed
+        }
+        return task
+    }
+
+    private func ensureTaskIfOpen() throws -> URLSessionWebSocketTask? {
         lock.lock()
         defer { lock.unlock() }
-        if closed { throw TransportError.closed }
+        if closed { return nil }
         if let task { return task }
+        guard let scheme = url.scheme?.lowercased(), scheme == "ws" || scheme == "wss" else {
+            throw TransportError.protocol("Unsupported WebSocket scheme: \(url.scheme ?? "<none>")")
+        }
         var request = URLRequest(url: url)
         for (k, v) in headers {
             request.setValue(v, forHTTPHeaderField: k)
@@ -109,7 +129,7 @@ public final class URLSessionWebSocketTransport: AHPTransport, @unchecked Sendab
         // Our own `close()` cancels the task with `.normalClosure`; that
         // surfaces as `URLError(.cancelled)` from `receive()`.
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+        if isClosed() && nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
             return true
         }
         // The peer closing also surfaces as a thrown error; check the close
@@ -129,7 +149,7 @@ public final class URLSessionWebSocketTransport: AHPTransport, @unchecked Sendab
             return transportError
         }
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
+        if isClosed() && nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled {
             return .closed
         }
         return .io(nsError.localizedDescription)
