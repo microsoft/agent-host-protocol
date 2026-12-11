@@ -1,29 +1,83 @@
 /**
- * Model Response Channel State Types — Messages a client sends in
- * `createModelResponse`, and the per-response state exposed on
- * `ahp-model-response:` channels.
+ * Model Responses Extension State Types — Messages a client sends in
+ * `x-createModelResponse`, per-response state exposed on `x-model-response:`
+ * channels, and `_meta` discovery shapes on root-channel entries.
  *
- * Stability: 1.0 - Early development
+ * This is an AHP extension (`x-` namespace), not part of the core protocol.
  *
- * @module channels-model-response/state
+ * @module extensions/ext-model-responses/state
  */
 
-import type { ErrorInfo, UsageInfo } from '../common/state.js';
+import type { ErrorInfo, UsageInfo } from '../../common/state.js';
+import type { ModelSelection } from '../../channels-root/state.js';
 import type {
   MarkdownResponsePart,
   ReasoningResponsePart,
   ResponsePartKind,
   ToolResultEmbeddedResourceContent,
   ToolResultTextContent,
-} from '../channels-chat/state.js';
+} from '../../channels-chat/state.js';
+
+// ─── Wire Identifiers & Metadata Keys ────────────────────────────────────────
+
+/** URI scheme for model response channels (e.g. `x-model-response:/<uuid>`). */
+export const MODEL_RESPONSE_CHANNEL_SCHEME = 'x-model-response';
+
+/** Key in `SessionModelInfo._meta` advertising model-response support. */
+export const MODEL_RESPONSES_META_KEY = 'x-modelResponses';
+
+/** Key in `SessionModelInfo._meta` advising clients to omit the model from pickers. */
+export const MODEL_IS_HIDDEN_META_KEY = 'x-isHidden';
+
+/** Key in `AgentInfo._meta` recommending a model selection for small utility requests. */
+export const AGENT_UTILITY_MODEL_META_KEY = 'x-utilityModel';
+
+// ─── Discovery Metadata ──────────────────────────────────────────────────────
+
+/**
+ * Presence-only capability carried under `SessionModelInfo._meta['x-modelResponses']`.
+ * On the wire it is an empty object, `{}`, which can take options later.
+ *
+ * Present when the host can run model responses on the model via
+ * `x-createModelResponse`, with tools. Images require `supportsVision: true`.
+ */
+export interface ModelResponsesCapability {}
+
+/**
+ * Extension metadata keys carried on `SessionModelInfo._meta`.
+ */
+export interface ModelResponsesModelMeta {
+  /**
+   * Present when the host can run model responses on this model with
+   * `x-createModelResponse`, with tools. Omitted for any model the host
+   * can't call with tools.
+   */
+  [MODEL_RESPONSES_META_KEY]?: ModelResponsesCapability;
+  /**
+   * Clients don't list this model in model pickers. Hosts still accept it
+   * wherever a model is selected, such as turns and model responses.
+   */
+  [MODEL_IS_HIDDEN_META_KEY]?: boolean;
+}
+
+/**
+ * Extension metadata keys carried on `AgentInfo._meta`.
+ */
+export interface ModelResponsesAgentMeta {
+  /**
+   * The model, and options, this agent recommends for small, fast utility
+   * requests, such as titles and summaries. Names a model in `AgentInfo.models`
+   * whose `_meta['x-modelResponses']` is present, hidden or not. Advice only:
+   * a client still names a model in each call, and the host never substitutes one.
+   */
+  [AGENT_UTILITY_MODEL_META_KEY]?: ModelSelection;
+}
 
 // ─── Messages ────────────────────────────────────────────────────────────────
 
 /**
  * Discriminant for {@link ModelMessage}.
  *
- * @category Model Response Types
- * @stability 1.0
  * @nonexhaustive
  */
 export const enum ModelMessageRole {
@@ -40,9 +94,6 @@ export const enum ModelMessageRole {
  *
  * System messages come before every other message. A host whose model takes
  * one system prompt joins them in order.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelSystemMessage {
   role: ModelMessageRole.System;
@@ -55,9 +106,6 @@ export interface ModelSystemMessage {
  *
  * A user message that answers tool calls lists its
  * {@link ModelToolResultPart | `toolResult`} parts before any other parts.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelUserMessage {
   role: ModelMessageRole.User;
@@ -73,9 +121,6 @@ export interface ModelUserMessage {
  * Every tool call part is answered by exactly one
  * {@link ModelToolResultPart | `toolResult`} with the same `toolCallId` in the
  * user message that immediately follows.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelAssistantMessage {
   role: ModelMessageRole.Assistant;
@@ -89,17 +134,14 @@ export interface ModelAssistantMessage {
 }
 
 /**
- * One message in the conversation a client sends in `createModelResponse`.
+ * One message in the conversation a client sends in `x-createModelResponse`.
  *
  * Model messages describe the exchange between a client's own logic and a
- * model, not display data, so they aren't the chat channel's {@link Message}
+ * model, not display data, so they aren't the chat channel's `Message`
  * and turns. The client owns the history and resends all of it on each call,
  * there's a system role, and a tool call is a request for the caller to run
  * rather than a run the host tracks. Assistant output reuses chat's response
  * parts where they match.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export type ModelMessage = ModelSystemMessage | ModelUserMessage | ModelAssistantMessage;
 
@@ -108,9 +150,6 @@ export type ModelMessage = ModelSystemMessage | ModelUserMessage | ModelAssistan
 /**
  * A tool call the model made. The caller runs the tool and sends its result
  * back in a {@link ModelToolResultPart} in a later call.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelToolCall {
   /** Identifier of the call, unique within a model call. */
@@ -123,11 +162,8 @@ export interface ModelToolCall {
 
 /**
  * A tool call in a model response, with the same envelope as the chat
- * channel's {@link ToolCallResponsePart}. It carries a request for the caller
- * to run instead of a {@link ToolCallState}.
- *
- * @category Model Response Types
- * @stability 1.0
+ * channel's `ToolCallResponsePart`. It carries a request for the caller
+ * to run instead of a `ToolCallState`.
  */
 export interface ModelToolCallResponsePart {
   kind: ResponsePartKind.ToolCall;
@@ -140,9 +176,6 @@ export interface ModelToolCallResponsePart {
  * {@link MarkdownResponsePart} and {@link ReasoningResponsePart}. A model
  * response uses only the `markdown`, `reasoning`, and `toolCall` values of
  * {@link ResponsePartKind}.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export type ModelAssistantPart =
   | MarkdownResponsePart
@@ -154,8 +187,6 @@ export type ModelAssistantPart =
 /**
  * Discriminant for {@link ModelUserPart}.
  *
- * @category Model Response Types
- * @stability 1.0
  * @nonexhaustive
  */
 export const enum ModelInputPartKind {
@@ -169,9 +200,6 @@ export const enum ModelInputPartKind {
 
 /**
  * Plain text in a user or system message.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelTextPart {
   kind: ModelInputPartKind.Text;
@@ -182,12 +210,8 @@ export interface ModelTextPart {
 /**
  * Inline binary content, such as an image.
  *
- * An image needs a model whose {@link SessionModelInfo.supportsVision} is
- * `true`. A host MAY reject a content type it can't pass to the model with
- * `InvalidParams`.
- *
- * @category Model Response Types
- * @stability 1.0
+ * An image needs a model whose `supportsVision` is `true`. A host MAY reject
+ * a content type it can't pass to the model with `InvalidParams`.
  */
 export interface ModelDataPart {
   kind: ModelInputPartKind.Data;
@@ -198,11 +222,8 @@ export interface ModelDataPart {
 }
 
 /**
- * The kinds of tool result content a model takes: a subset of
- * {@link ToolResultContent}.
- *
- * @category Model Response Types
- * @stability 1.0
+ * The kinds of tool result content a model takes: a subset of chat's
+ * `ToolResultContent`.
  */
 export type ModelToolResultContent = ToolResultTextContent | ToolResultEmbeddedResourceContent;
 
@@ -211,9 +232,6 @@ export type ModelToolResultContent = ToolResultTextContent | ToolResultEmbeddedR
  *
  * It answers a call from the assistant message just before the user message
  * that carries it.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelToolResultPart {
   kind: ModelInputPartKind.ToolResult;
@@ -227,19 +245,32 @@ export interface ModelToolResultPart {
 
 /**
  * One part of a user message.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export type ModelUserPart = ModelTextPart | ModelDataPart | ModelToolResultPart;
 
-// ─── Lifecycle ───────────────────────────────────────────────────────────────
+// ─── Lifecycle & Errors ──────────────────────────────────────────────────────
+
+/**
+ * Well-known {@link ErrorInfo.errorType} values reported in
+ * {@link ModelResponseFailedLifecycleState.error}. Hosts MAY send other values;
+ * clients treat unrecognized values as a generic failure.
+ *
+ * @nonexhaustive
+ */
+export const enum ModelResponseErrorType {
+  /** The host or provider is over a rate or capacity limit. Retry later, with backoff. */
+  RateLimited = 'rateLimited',
+  /** The account's quota for the model is used up. Don't retry until the user acts. */
+  QuotaExceeded = 'quotaExceeded',
+  /** The host's time limit for a response passed. May retry. */
+  Timeout = 'timeout',
+  /** The model called a tool that wasn't offered, or with arguments that aren't a JSON object. May retry. */
+  InvalidToolCall = 'invalidToolCall',
+}
 
 /**
  * Lifecycle status of a model response.
  *
- * @category Model Response Types
- * @stability 1.0
  * @nonexhaustive
  */
 export const enum ModelResponseLifecycleStatus {
@@ -254,8 +285,6 @@ export const enum ModelResponseLifecycleStatus {
 /**
  * Why a model stopped.
  *
- * @category Model Response Types
- * @stability 1.0
  * @nonexhaustive
  */
 export const enum ModelStopReason {
@@ -271,9 +300,6 @@ export const enum ModelStopReason {
 
 /**
  * The model call is queued or running, and the host may add parts.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelResponseRunningLifecycleState {
   status: ModelResponseLifecycleStatus.Running;
@@ -281,9 +307,6 @@ export interface ModelResponseRunningLifecycleState {
 
 /**
  * The model finished. The host dispatches nothing more on the channel.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelResponseCompletedLifecycleState {
   status: ModelResponseLifecycleStatus.Completed;
@@ -303,24 +326,18 @@ export interface ModelResponseCompletedLifecycleState {
  * The model call failed. Parts produced before the failure remain in
  * {@link ModelResponseState.parts}. The host dispatches nothing more on the
  * channel.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelResponseFailedLifecycleState {
   status: ModelResponseLifecycleStatus.Failed;
   /**
    * Why the call failed. Its `errorCode` is set when an AHP code applies, and
-   * its `errorType` is a well-known value such as `rateLimited` when one fits.
+   * its `errorType` uses a {@link ModelResponseErrorType} value when one fits.
    */
   error: ErrorInfo;
 }
 
 /**
  * Discriminated lifecycle of a model response.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export type ModelResponseLifecycleState =
   | ModelResponseRunningLifecycleState
@@ -331,13 +348,10 @@ export type ModelResponseLifecycleState =
 
 /**
  * Full state for one model response, returned when the creating client
- * subscribes to its `ahp-model-response:` URI.
+ * subscribes to its `x-model-response:` URI.
  *
  * A new response starts with no parts and a
  * {@link ModelResponseLifecycleStatus.Running | running} lifecycle.
- *
- * @category Model Response Types
- * @stability 1.0
  */
 export interface ModelResponseState {
   /** The model's output so far, in order. */

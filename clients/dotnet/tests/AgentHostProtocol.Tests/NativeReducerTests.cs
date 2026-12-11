@@ -239,24 +239,4 @@ public sealed class NativeReducerTests
         });
         Assert.False(Reducers.IsClientDispatchable(action));
     }
-
-    // Only completed and failed lifecycles are final: a lifecycle variant from a
-    // newer protocol version still accepts streaming, as in the canonical reducer.
-    [Fact]
-    public void ModelResponse_UnknownLifecycle_IsNotFinal()
-    {
-        var state = JsonSerializer.Deserialize<ModelResponseState>(
-            """{"parts":[{"kind":"markdown","id":"p1","content":"a"}],"lifecycle":{"status":"paused"}}""",
-            AhpJson.Options)!;
-
-        var outcome = Reducers.ApplyToModelResponse(state, new StateAction(new ModelResponseDeltaAction
-        {
-            Type = ActionType.ModelResponseDelta,
-            PartId = "p1",
-            Content = "b",
-        }));
-
-        Assert.Equal(ReduceOutcome.Applied, outcome);
-        Assert.Equal("ab", Assert.IsType<MarkdownResponsePart>(Assert.Single(state.Parts).Value).Content);
-    }
 }

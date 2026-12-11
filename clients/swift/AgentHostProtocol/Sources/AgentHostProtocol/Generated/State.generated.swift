@@ -1461,150 +1461,6 @@ public enum SearchCompletionReason: Codable, Sendable, Equatable {
     }
 }
 
-/// Discriminant for {@link ModelMessage}.
-///
-/// Stability: 1.0 - Early development.
-public enum ModelMessageRole: Codable, Sendable, Equatable {
-    /// Instructions for the model.
-    case system
-    /// Input from the caller, including tool results.
-    case user
-    /// Output from a model.
-    case assistant
-    /// Unknown raw value from a newer protocol version, preserved verbatim.
-    case unknown(String)
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let raw = try container.decode(String.self)
-        switch raw {
-        case "system": self = .system
-        case "user": self = .user
-        case "assistant": self = .assistant
-        default: self = .unknown(raw)
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .system: try container.encode("system")
-        case .user: try container.encode("user")
-        case .assistant: try container.encode("assistant")
-        case .unknown(let raw): try container.encode(raw)
-        }
-    }
-}
-
-/// Discriminant for {@link ModelUserPart}.
-///
-/// Stability: 1.0 - Early development.
-public enum ModelInputPartKind: Codable, Sendable, Equatable {
-    /// Plain text.
-    case text
-    /// Inline binary content, such as an image.
-    case data
-    /// The result of a tool call.
-    case toolResult
-    /// Unknown raw value from a newer protocol version, preserved verbatim.
-    case unknown(String)
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let raw = try container.decode(String.self)
-        switch raw {
-        case "text": self = .text
-        case "data": self = .data
-        case "toolResult": self = .toolResult
-        default: self = .unknown(raw)
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .text: try container.encode("text")
-        case .data: try container.encode("data")
-        case .toolResult: try container.encode("toolResult")
-        case .unknown(let raw): try container.encode(raw)
-        }
-    }
-}
-
-/// Lifecycle status of a model response.
-///
-/// Stability: 1.0 - Early development.
-public enum ModelResponseLifecycleStatus: Codable, Sendable, Equatable {
-    /// The model call is queued or running.
-    case running
-    /// The model finished. Final.
-    case completed
-    /// The model call failed. Final.
-    case failed
-    /// Unknown raw value from a newer protocol version, preserved verbatim.
-    case unknown(String)
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let raw = try container.decode(String.self)
-        switch raw {
-        case "running": self = .running
-        case "completed": self = .completed
-        case "failed": self = .failed
-        default: self = .unknown(raw)
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .running: try container.encode("running")
-        case .completed: try container.encode("completed")
-        case .failed: try container.encode("failed")
-        case .unknown(let raw): try container.encode(raw)
-        }
-    }
-}
-
-/// Why a model stopped.
-///
-/// Stability: 1.0 - Early development.
-public enum ModelStopReason: Codable, Sendable, Equatable {
-    /// The model finished its answer.
-    case endTurn
-    /// The model reached an output limit: `maxOutputTokens`, a host limit, or its own.
-    case maxOutputTokens
-    /// The model stopped to call tools. Only when `parts` has a tool call.
-    case toolCalls
-    /// The provider stopped the output with a content filter.
-    case contentFiltered
-    /// Unknown raw value from a newer protocol version, preserved verbatim.
-    case unknown(String)
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        let raw = try container.decode(String.self)
-        switch raw {
-        case "endTurn": self = .endTurn
-        case "maxOutputTokens": self = .maxOutputTokens
-        case "toolCalls": self = .toolCalls
-        case "contentFiltered": self = .contentFiltered
-        default: self = .unknown(raw)
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case .endTurn: try container.encode("endTurn")
-        case .maxOutputTokens: try container.encode("maxOutputTokens")
-        case .toolCalls: try container.encode("toolCalls")
-        case .contentFiltered: try container.encode("contentFiltered")
-        case .unknown(let raw): try container.encode(raw)
-        }
-    }
-}
-
 // MARK: - State Types
 
 /// Present when the host supports `createTcpConnection`.
@@ -1984,14 +1840,6 @@ public struct AgentInfo: Codable, Sendable, Equatable {
     ///
     /// Clients MAY look for well-known keys here to provide enhanced UI.
     public var meta: [String: AnyCodable]?
-    /// The model, and options, this agent recommends for small, fast utility
-    /// requests, such as titles and summaries. It names a model in
-    /// {@link models} that has {@link SessionModelInfo.modelResponses}, hidden or
-    /// not. Advice only: a client still names a model in each call, and the host
-    /// never substitutes one.
-    ///
-    /// Stability: 1.0 - Early development.
-    public var utilityModel: ModelSelection?
 
     enum CodingKeys: String, CodingKey {
         case provider
@@ -2003,7 +1851,6 @@ public struct AgentInfo: Codable, Sendable, Equatable {
         case capabilities
         case icons
         case meta = "_meta"
-        case utilityModel
     }
 
     public init(
@@ -2015,8 +1862,7 @@ public struct AgentInfo: Codable, Sendable, Equatable {
         customizations: [Customization]? = nil,
         capabilities: AgentCapabilities? = nil,
         icons: [Icon]? = nil,
-        meta: [String: AnyCodable]? = nil,
-        utilityModel: ModelSelection? = nil
+        meta: [String: AnyCodable]? = nil
     ) {
         self.provider = provider
         self.displayName = displayName
@@ -2027,7 +1873,6 @@ public struct AgentInfo: Codable, Sendable, Equatable {
         self.capabilities = capabilities
         self.icons = icons
         self.meta = meta
-        self.utilityModel = utilityModel
     }
 }
 
@@ -2400,23 +2245,6 @@ public struct SessionModelInfo: Codable, Sendable, Equatable {
     /// in {@link RootState.modelSources} whose `provider` is this model's
     /// {@link provider}.
     public var modelSourceId: String?
-    /// Present when the host can run model responses on this model with
-    /// `createModelResponse`, with tools. The model takes images when
-    /// {@link supportsVision} is `true`.
-    ///
-    /// A host omits this for any model it can't call with tools. Root state is
-    /// shared, so a client that negotiated a protocol version older than 1.2.0
-    /// still sees this field, and doesn't use it.
-    ///
-    /// Stability: 1.0 - Early development.
-    public var modelResponses: ModelResponsesCapability?
-    /// Clients don't list this model in model pickers. Hosts still accept it
-    /// wherever a model is selected, such as turns and model responses. For
-    /// example, a host can offer a small model for utility requests without it
-    /// appearing in every picker. Applies to any model.
-    ///
-    /// Stability: 1.0 - Early development.
-    public var isHidden: Bool?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -2431,8 +2259,6 @@ public struct SessionModelInfo: Codable, Sendable, Equatable {
         case meta = "_meta"
         case vendor
         case modelSourceId
-        case modelResponses
-        case isHidden
     }
 
     public init(
@@ -2447,9 +2273,7 @@ public struct SessionModelInfo: Codable, Sendable, Equatable {
         configSchema: ConfigSchema? = nil,
         meta: [String: AnyCodable]? = nil,
         vendor: String? = nil,
-        modelSourceId: String? = nil,
-        modelResponses: ModelResponsesCapability? = nil,
-        isHidden: Bool? = nil
+        modelSourceId: String? = nil
     ) {
         self.id = id
         self.provider = provider
@@ -2463,20 +2287,6 @@ public struct SessionModelInfo: Codable, Sendable, Equatable {
         self.meta = meta
         self.vendor = vendor
         self.modelSourceId = modelSourceId
-        self.modelResponses = modelResponses
-        self.isHidden = isHidden
-    }
-}
-
-/// Presence-only capability for {@link SessionModelInfo.modelResponses}. On the
-/// wire it is an empty object, `{}`, which can take options later.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelResponsesCapability: Codable, Sendable, Equatable {
-
-    public init(
-
-    ) {
     }
 }
 
@@ -7913,18 +7723,7 @@ public struct UsageInfo: Codable, Sendable, Equatable {
 }
 
 public struct ErrorInfo: Codable, Sendable, Equatable {
-    /// Error type identifier. Hosts MAY send any value; clients treat one they
-    /// don't recognize as a generic failure. These values are well-known
-    /// wherever an `ErrorInfo` appears, including turn errors and model
-    /// responses:
-    ///
-    /// - `rateLimited`: the host or the provider is over a rate or capacity
-    /// limit. Retry later, with backoff.
-    /// - `quotaExceeded`: the account's quota is used up. Don't retry until the
-    /// user acts.
-    /// - `timeout`: the host's time limit passed. May retry.
-    /// - `invalidToolCall`: a model called a tool that wasn't offered, or with
-    /// arguments that aren't a JSON object. May retry.
+    /// Error type identifier
     public var errorType: String
     /// The {@link AhpErrorCodes} value for this error, when one applies. For
     /// example, a turn whose registered model source can't serve it ends with
@@ -10208,268 +10007,6 @@ public struct SearchState: Codable, Sendable, Equatable {
     }
 }
 
-/// Instructions for the model.
-///
-/// System messages come before every other message. A host whose model takes
-/// one system prompt joins them in order.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelSystemMessage: Codable, Sendable, Equatable {
-    public var role: ModelMessageRole
-    /// The message's text. At least one part.
-    public var parts: [ModelTextPart]
-
-    public init(
-        role: ModelMessageRole,
-        parts: [ModelTextPart]
-    ) {
-        self.role = role
-        self.parts = parts
-    }
-}
-
-/// Input from the caller: text, inline data, and the results of tool calls.
-///
-/// A user message that answers tool calls lists its
-/// {@link ModelToolResultPart | `toolResult`} parts before any other parts.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelUserMessage: Codable, Sendable, Equatable {
-    public var role: ModelMessageRole
-    /// The message's parts. At least one part.
-    public var parts: [ModelUserPart]
-
-    public init(
-        role: ModelMessageRole,
-        parts: [ModelUserPart]
-    ) {
-        self.role = role
-        self.parts = parts
-    }
-}
-
-/// Output from a model, sent back as history.
-///
-/// A client builds one from a completed response's
-/// {@link ModelResponseState.parts | parts}, or from its own API's history.
-/// Every tool call part is answered by exactly one
-/// {@link ModelToolResultPart | `toolResult`} with the same `toolCallId` in the
-/// user message that immediately follows.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelAssistantMessage: Codable, Sendable, Equatable {
-    public var role: ModelMessageRole
-    /// The message's parts. At least one part.
-    public var parts: [ModelAssistantPart]
-    /// The {@link ModelResponseCompletedLifecycleState.continuation | continuation}
-    /// of the response these parts came from, if any. Opaque to clients.
-    public var continuation: String?
-
-    public init(
-        role: ModelMessageRole,
-        parts: [ModelAssistantPart],
-        continuation: String? = nil
-    ) {
-        self.role = role
-        self.parts = parts
-        self.continuation = continuation
-    }
-}
-
-/// A tool call the model made. The caller runs the tool and sends its result
-/// back in a {@link ModelToolResultPart} in a later call.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelToolCall: Codable, Sendable, Equatable {
-    /// Identifier of the call, unique within a model call.
-    public var toolCallId: String
-    /// The name of a tool in the call's `tools`.
-    public var toolName: String
-    /// The tool's arguments: a JSON object that matches the tool's `inputSchema`.
-    public var input: [String: AnyCodable]
-
-    public init(
-        toolCallId: String,
-        toolName: String,
-        input: [String: AnyCodable]
-    ) {
-        self.toolCallId = toolCallId
-        self.toolName = toolName
-        self.input = input
-    }
-}
-
-/// A tool call in a model response, with the same envelope as the chat
-/// channel's {@link ToolCallResponsePart}. It carries a request for the caller
-/// to run instead of a {@link ToolCallState}.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelToolCallResponsePart: Codable, Sendable, Equatable {
-    public var kind: ResponsePartKind
-    /// The tool call.
-    public var toolCall: ModelToolCall
-
-    public init(
-        kind: ResponsePartKind,
-        toolCall: ModelToolCall
-    ) {
-        self.kind = kind
-        self.toolCall = toolCall
-    }
-}
-
-/// Plain text in a user or system message.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelTextPart: Codable, Sendable, Equatable {
-    public var kind: ModelInputPartKind
-    /// The text.
-    public var text: String
-
-    public init(
-        kind: ModelInputPartKind,
-        text: String
-    ) {
-        self.kind = kind
-        self.text = text
-    }
-}
-
-/// Inline binary content, such as an image.
-///
-/// An image needs a model whose {@link SessionModelInfo.supportsVision} is
-/// `true`. A host MAY reject a content type it can't pass to the model with
-/// `InvalidParams`.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelDataPart: Codable, Sendable, Equatable {
-    public var kind: ModelInputPartKind
-    /// Base64-encoded data.
-    public var data: String
-    /// Content type, for example `image/png`.
-    public var contentType: String
-
-    public init(
-        kind: ModelInputPartKind,
-        data: String,
-        contentType: String
-    ) {
-        self.kind = kind
-        self.data = data
-        self.contentType = contentType
-    }
-}
-
-/// The result of a tool call, sent back by the caller.
-///
-/// It answers a call from the assistant message just before the user message
-/// that carries it.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelToolResultPart: Codable, Sendable, Equatable {
-    public var kind: ModelInputPartKind
-    /// The {@link ModelToolCall.toolCallId | toolCallId} of the call this answers.
-    public var toolCallId: String
-    /// The tool's output.
-    public var content: [ModelToolResultContent]
-    /// The tool failed. Defaults to `false`.
-    public var isError: Bool?
-
-    public init(
-        kind: ModelInputPartKind,
-        toolCallId: String,
-        content: [ModelToolResultContent],
-        isError: Bool? = nil
-    ) {
-        self.kind = kind
-        self.toolCallId = toolCallId
-        self.content = content
-        self.isError = isError
-    }
-}
-
-/// The model call is queued or running, and the host may add parts.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelResponseRunningLifecycleState: Codable, Sendable, Equatable {
-    public var status: ModelResponseLifecycleStatus
-
-    public init(
-        status: ModelResponseLifecycleStatus
-    ) {
-        self.status = status
-    }
-}
-
-/// The model finished. The host dispatches nothing more on the channel.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelResponseCompletedLifecycleState: Codable, Sendable, Equatable {
-    public var status: ModelResponseLifecycleStatus
-    /// Why the model stopped.
-    public var reason: ModelStopReason
-    /// Token usage, when the host knows it.
-    public var usage: UsageInfo?
-    /// Opaque provider state for continuing the conversation. The client sends
-    /// it back as {@link ModelAssistantMessage.continuation} on the assistant
-    /// message it builds from {@link ModelResponseState.parts}.
-    public var continuation: String?
-
-    public init(
-        status: ModelResponseLifecycleStatus,
-        reason: ModelStopReason,
-        usage: UsageInfo? = nil,
-        continuation: String? = nil
-    ) {
-        self.status = status
-        self.reason = reason
-        self.usage = usage
-        self.continuation = continuation
-    }
-}
-
-/// The model call failed. Parts produced before the failure remain in
-/// {@link ModelResponseState.parts}. The host dispatches nothing more on the
-/// channel.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelResponseFailedLifecycleState: Codable, Sendable, Equatable {
-    public var status: ModelResponseLifecycleStatus
-    /// Why the call failed. Its `errorCode` is set when an AHP code applies, and
-    /// its `errorType` is a well-known value such as `rateLimited` when one fits.
-    public var error: ErrorInfo
-
-    public init(
-        status: ModelResponseLifecycleStatus,
-        error: ErrorInfo
-    ) {
-        self.status = status
-        self.error = error
-    }
-}
-
-/// Full state for one model response, returned when the creating client
-/// subscribes to its `ahp-model-response:` URI.
-///
-/// A new response starts with no parts and a
-/// {@link ModelResponseLifecycleStatus.Running | running} lifecycle.
-///
-/// Stability: 1.0 - Early development.
-public struct ModelResponseState: Codable, Sendable, Equatable {
-    /// The model's output so far, in order.
-    public var parts: [ModelAssistantPart]
-    /// Where the response is in its lifecycle.
-    public var lifecycle: ModelResponseLifecycleState
-
-    public init(
-        parts: [ModelAssistantPart],
-        lifecycle: ModelResponseLifecycleState
-    ) {
-        self.parts = parts
-        self.lifecycle = lifecycle
-    }
-}
-
 // MARK: - Customization Enablement Union
 
 /// A single explicit customization enablement decision.
@@ -12096,230 +11633,6 @@ public enum SearchLifecycleState: Codable, Sendable, Equatable {
     }
 }
 
-public enum ModelMessage: Codable, Sendable, Equatable {
-    case system(ModelSystemMessage)
-    case user(ModelUserMessage)
-    case assistant(ModelAssistantMessage)
-    /// Unknown or future discriminant; the raw payload is preserved
-    /// and re-encoded verbatim for forward-compatibility.
-    case unknown(AnyCodable)
-
-    private enum DiscriminantKey: String, CodingKey {
-        case discriminant = "role"
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: DiscriminantKey.self)
-        guard let discriminant = try container.decodeIfPresent(String.self, forKey: .discriminant) else {
-            self = .unknown(try AnyCodable(from: decoder))
-            return
-        }
-        switch discriminant {
-        case "system":
-            self = .system(try ModelSystemMessage(from: decoder))
-        case "user":
-            self = .user(try ModelUserMessage(from: decoder))
-        case "assistant":
-            self = .assistant(try ModelAssistantMessage(from: decoder))
-        default:
-            self = .unknown(try AnyCodable(from: decoder))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        switch self {
-        case .system(var value):
-            value.role = .system
-            try value.encode(to: encoder)
-        case .user(var value):
-            value.role = .user
-            try value.encode(to: encoder)
-        case .assistant(var value):
-            value.role = .assistant
-            try value.encode(to: encoder)
-        case .unknown(let value): try value.encode(to: encoder)
-        }
-    }
-}
-
-public enum ModelAssistantPart: Codable, Sendable, Equatable {
-    case markdown(MarkdownResponsePart)
-    case reasoning(ReasoningResponsePart)
-    case toolCall(ModelToolCallResponsePart)
-    /// Unknown or future discriminant; the raw payload is preserved
-    /// and re-encoded verbatim for forward-compatibility.
-    case unknown(AnyCodable)
-
-    private enum DiscriminantKey: String, CodingKey {
-        case discriminant = "kind"
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: DiscriminantKey.self)
-        guard let discriminant = try container.decodeIfPresent(String.self, forKey: .discriminant) else {
-            self = .unknown(try AnyCodable(from: decoder))
-            return
-        }
-        switch discriminant {
-        case "markdown":
-            self = .markdown(try MarkdownResponsePart(from: decoder))
-        case "reasoning":
-            self = .reasoning(try ReasoningResponsePart(from: decoder))
-        case "toolCall":
-            self = .toolCall(try ModelToolCallResponsePart(from: decoder))
-        default:
-            self = .unknown(try AnyCodable(from: decoder))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        switch self {
-        case .markdown(var value):
-            value.kind = .markdown
-            try value.encode(to: encoder)
-        case .reasoning(var value):
-            value.kind = .reasoning
-            try value.encode(to: encoder)
-        case .toolCall(var value):
-            value.kind = .toolCall
-            try value.encode(to: encoder)
-        case .unknown(let value): try value.encode(to: encoder)
-        }
-    }
-}
-
-public enum ModelUserPart: Codable, Sendable, Equatable {
-    case text(ModelTextPart)
-    case data(ModelDataPart)
-    case toolResult(ModelToolResultPart)
-    /// Unknown or future discriminant; the raw payload is preserved
-    /// and re-encoded verbatim for forward-compatibility.
-    case unknown(AnyCodable)
-
-    private enum DiscriminantKey: String, CodingKey {
-        case discriminant = "kind"
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: DiscriminantKey.self)
-        guard let discriminant = try container.decodeIfPresent(String.self, forKey: .discriminant) else {
-            self = .unknown(try AnyCodable(from: decoder))
-            return
-        }
-        switch discriminant {
-        case "text":
-            self = .text(try ModelTextPart(from: decoder))
-        case "data":
-            self = .data(try ModelDataPart(from: decoder))
-        case "toolResult":
-            self = .toolResult(try ModelToolResultPart(from: decoder))
-        default:
-            self = .unknown(try AnyCodable(from: decoder))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        switch self {
-        case .text(var value):
-            value.kind = .text
-            try value.encode(to: encoder)
-        case .data(var value):
-            value.kind = .data
-            try value.encode(to: encoder)
-        case .toolResult(var value):
-            value.kind = .toolResult
-            try value.encode(to: encoder)
-        case .unknown(let value): try value.encode(to: encoder)
-        }
-    }
-}
-
-public enum ModelToolResultContent: Codable, Sendable, Equatable {
-    case text(ToolResultTextContent)
-    case embeddedResource(ToolResultEmbeddedResourceContent)
-    /// Unknown or future discriminant; the raw payload is preserved
-    /// and re-encoded verbatim for forward-compatibility.
-    case unknown(AnyCodable)
-
-    private enum DiscriminantKey: String, CodingKey {
-        case discriminant = "type"
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: DiscriminantKey.self)
-        guard let discriminant = try container.decodeIfPresent(String.self, forKey: .discriminant) else {
-            self = .unknown(try AnyCodable(from: decoder))
-            return
-        }
-        switch discriminant {
-        case "text":
-            self = .text(try ToolResultTextContent(from: decoder))
-        case "embeddedResource":
-            self = .embeddedResource(try ToolResultEmbeddedResourceContent(from: decoder))
-        default:
-            self = .unknown(try AnyCodable(from: decoder))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        switch self {
-        case .text(var value):
-            value.type = .text
-            try value.encode(to: encoder)
-        case .embeddedResource(var value):
-            value.type = .embeddedResource
-            try value.encode(to: encoder)
-        case .unknown(let value): try value.encode(to: encoder)
-        }
-    }
-}
-
-public enum ModelResponseLifecycleState: Codable, Sendable, Equatable {
-    case running(ModelResponseRunningLifecycleState)
-    case completed(ModelResponseCompletedLifecycleState)
-    case failed(ModelResponseFailedLifecycleState)
-    /// Unknown or future discriminant; the raw payload is preserved
-    /// and re-encoded verbatim for forward-compatibility.
-    case unknown(AnyCodable)
-
-    private enum DiscriminantKey: String, CodingKey {
-        case discriminant = "status"
-    }
-
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: DiscriminantKey.self)
-        guard let discriminant = try container.decodeIfPresent(String.self, forKey: .discriminant) else {
-            self = .unknown(try AnyCodable(from: decoder))
-            return
-        }
-        switch discriminant {
-        case "running":
-            self = .running(try ModelResponseRunningLifecycleState(from: decoder))
-        case "completed":
-            self = .completed(try ModelResponseCompletedLifecycleState(from: decoder))
-        case "failed":
-            self = .failed(try ModelResponseFailedLifecycleState(from: decoder))
-        default:
-            self = .unknown(try AnyCodable(from: decoder))
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        switch self {
-        case .running(var value):
-            value.status = .running
-            try value.encode(to: encoder)
-        case .completed(var value):
-            value.status = .completed
-            try value.encode(to: encoder)
-        case .failed(var value):
-            value.status = .failed
-            try value.encode(to: encoder)
-        case .unknown(let value): try value.encode(to: encoder)
-        }
-    }
-}
-
 public enum ToolResultContent: Codable, Sendable, Equatable {
     case text(ToolResultTextContent)
     case embeddedResource(ToolResultEmbeddedResourceContent)
@@ -12391,7 +11704,6 @@ public enum SnapshotState: Codable, Sendable, Equatable {
     case automations(AutomationState)
     case automationRun(AutomationRunState)
     case search(SearchState)
-    case modelResponse(ModelResponseState)
     /// A state that this version does not recognize, kept as raw JSON so it
     /// re-encodes unchanged.
     case unknown(AnyCodable)
@@ -12415,7 +11727,6 @@ public enum SnapshotState: Codable, Sendable, Equatable {
         case "ahp-annotations": return .annotations(try AnnotationsState(from: decoder))
         case "ahp-automation-run": return .automationRun(try AutomationRunState(from: decoder))
         case "ahp-search": return .search(try SearchState(from: decoder))
-        case "ahp-model-response": return .modelResponse(try ModelResponseState(from: decoder))
         case "ahp-tcp": return .empty(try EmptyState(from: decoder))
         case "ahp-otlp": return .empty(try EmptyState(from: decoder))
         default: return .unknown(try AnyCodable(from: decoder))
@@ -12436,7 +11747,6 @@ public enum SnapshotState: Codable, Sendable, Equatable {
         case .automations(let state): try state.encode(to: encoder)
         case .automationRun(let state): try state.encode(to: encoder)
         case .search(let state): try state.encode(to: encoder)
-        case .modelResponse(let state): try state.encode(to: encoder)
         case .unknown(let raw): try raw.encode(to: encoder)
         }
     }

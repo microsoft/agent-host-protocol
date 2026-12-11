@@ -24,7 +24,6 @@ public actor AHPStateMirror {
     public private(set) var automations: [String: AutomationEntry] = [:]
     public private(set) var automationRuns: [String: AutomationRunState] = [:]
     public private(set) var searches: [String: SearchState] = [:]
-    public private(set) var modelResponses: [String: ModelResponseState] = [:]
 
     public init() {}
 
@@ -59,10 +58,6 @@ public actor AHPStateMirror {
         }
         if channel.hasPrefix("ahp-search:"), let search = searches[channel] {
             searches[channel] = searchReducer(state: search, action: action)
-            return
-        }
-        if channel.hasPrefix("ahp-model-response:"), let response = modelResponses[channel] {
-            modelResponses[channel] = modelResponseReducer(state: response, action: action)
             return
         }
         if channel.hasPrefix("ahp-terminal:"), var terminal = terminals[channel] {
@@ -123,8 +118,6 @@ public actor AHPStateMirror {
             automationRuns[snapshot.resource] = state
         case .search(let state):
             searches[snapshot.resource] = state
-        case .modelResponse(let state):
-            modelResponses[snapshot.resource] = state
         }
     }
 
@@ -150,6 +143,5 @@ public actor AHPStateMirror {
         automations.removeAll()
         automationRuns.removeAll()
         searches.removeAll()
-        modelResponses.removeAll()
     }
 }

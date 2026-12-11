@@ -92,27 +92,6 @@ final class AHPStateMirrorTests: XCTestCase {
         XCTAssertTrue(remaining.isEmpty)
     }
 
-    func testModelResponseDeltaAppendsToPartAndResetClears() async {
-        let mirror = AHPStateMirror()
-        let resource = "ahp-model-response:/r1"
-        let initial = ModelResponseState(
-            parts: [.markdown(MarkdownResponsePart(kind: .markdown, id: "p1", content: "Hel"))],
-            lifecycle: .running(ModelResponseRunningLifecycleState(status: .running))
-        )
-        await mirror.applySnapshot(Snapshot(resource: resource, state: .modelResponse(initial), fromSeq: 1))
-        await mirror.apply(ActionEnvelope(
-            channel: resource,
-            action: .modelResponseDelta(ModelResponseDeltaAction(type: .modelResponseDelta, partId: "p1", content: "lo")),
-            serverSeq: 2
-        ))
-        let changed = await mirror.modelResponses
-        await mirror.reset()
-        let remaining = await mirror.modelResponses
-        XCTAssertEqual(changed[resource]?.parts, [.markdown(MarkdownResponsePart(kind: .markdown, id: "p1", content: "Hello"))])
-        XCTAssertEqual(changed[resource]?.lifecycle, .running(ModelResponseRunningLifecycleState(status: .running)))
-        XCTAssertTrue(remaining.isEmpty)
-    }
-
     func testApplySnapshotSeedsRootState() async {
         let mirror = AHPStateMirror()
         let agents = [

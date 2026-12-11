@@ -19,7 +19,7 @@ const GENERATED_HEADER = `// Generated from types/actions.ts — do not edit
 // Run \`npm run generate\` to regenerate.
 `;
 
-type ActionScope = 'root' | 'session' | 'chat' | 'canvas' | 'terminal' | 'changeset' | 'annotations' | 'resourceWatch' | 'search' | 'modelResponse' | 'automation' | 'automationRun';
+type ActionScope = 'root' | 'session' | 'chat' | 'canvas' | 'terminal' | 'changeset' | 'annotations' | 'resourceWatch' | 'search' | 'automation' | 'automationRun';
 
 const CATEGORY_TO_SCOPE = new Map<string, ActionScope>([
   ['Root Actions', 'root'],
@@ -31,7 +31,6 @@ const CATEGORY_TO_SCOPE = new Map<string, ActionScope>([
   ['Annotations Actions', 'annotations'],
   ['Resource Watch Actions', 'resourceWatch'],
   ['Search Actions', 'search'],
-  ['Model Response Actions', 'modelResponse'],
   ['Automation Actions', 'automation'],
   ['Automation Run Actions', 'automationRun'],
 ]);
@@ -250,7 +249,6 @@ export function generateActionOrigin(project: Project, outDir: string): void {
   const annotationsActions = actions.filter(a => a.scope === 'annotations');
   const resourceWatchActions = actions.filter(a => a.scope === 'resourceWatch');
   const searchActions = actions.filter(a => a.scope === 'search');
-  const modelResponseActions = actions.filter(a => a.scope === 'modelResponse');
   const automationActions = actions.filter(a => a.scope === 'automation');
   const automationRunActions = actions.filter(a => a.scope === 'automationRun');
   const clientRootActions = rootActions.filter(a => a.isClientDispatchable);
@@ -271,8 +269,6 @@ export function generateActionOrigin(project: Project, outDir: string): void {
   const serverResourceWatchActions = resourceWatchActions.filter(a => !a.isClientDispatchable);
   const clientSearchActions = searchActions.filter(a => a.isClientDispatchable);
   const serverSearchActions = searchActions.filter(a => !a.isClientDispatchable);
-  const clientModelResponseActions = modelResponseActions.filter(a => a.isClientDispatchable);
-  const serverModelResponseActions = modelResponseActions.filter(a => !a.isClientDispatchable);
   const clientAutomationActions = automationActions.filter(a => a.isClientDispatchable);
   const serverAutomationActions = automationActions.filter(a => !a.isClientDispatchable);
   const clientAutomationRunActions = automationRunActions.filter(a => a.isClientDispatchable);
@@ -547,14 +543,11 @@ export function generateActionOrigin(project: Project, outDir: string): void {
   lines.push(`;`);
   lines.push(``);
 
-  // SearchAction, ModelResponseAction
+  // SearchAction
   for (const [name, doc, list] of [
     ['SearchAction', 'Union of all search-scoped actions.', searchActions],
     ['ClientSearchAction', 'Union of search actions that clients may dispatch.', clientSearchActions],
     ['ServerSearchAction', 'Union of search actions that only the server may produce.', serverSearchActions],
-    ['ModelResponseAction', 'Union of all model-response-scoped actions.', modelResponseActions],
-    ['ClientModelResponseAction', 'Union of model response actions that clients may dispatch.', clientModelResponseActions],
-    ['ServerModelResponseAction', 'Union of model response actions that only the server may produce.', serverModelResponseActions],
   ] as const) {
     lines.push(`/** ${doc} */`);
     lines.push(`export type ${name} =`);

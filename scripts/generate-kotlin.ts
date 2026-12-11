@@ -163,7 +163,6 @@ function mapType(tsType: string): string {
     tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState' ||
     tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | EmptyState' ||
     tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | SearchState | EmptyState' ||
-    tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | SearchState | ModelResponseState | EmptyState' ||
     tsType === 'RootState | SessionState | ChatState' ||
     tsType === 'RootState | SessionState | ChatState | TerminalState' ||
     tsType === 'RootState | SessionState | ChatState | TerminalState | ChangesetState' ||
@@ -913,7 +912,6 @@ sealed interface SnapshotState {
     @JvmInline value class Automations(val value: AutomationState) : SnapshotState
     @JvmInline value class AutomationRun(val value: AutomationRunState) : SnapshotState
     @JvmInline value class Search(val value: SearchState) : SnapshotState
-    @JvmInline value class ModelResponse(val value: ModelResponseState) : SnapshotState
     /** A state that this version does not recognize, kept as raw JSON so it re-encodes unchanged. */
     @JvmInline value class Unknown(val raw: JsonElement) : SnapshotState
 
@@ -953,7 +951,6 @@ internal object SnapshotStateSerializer : KSerializer<SnapshotState> {
             is SnapshotState.Automations -> output.json.encodeToJsonElement(AutomationState.serializer(), value.value)
             is SnapshotState.AutomationRun -> output.json.encodeToJsonElement(AutomationRunState.serializer(), value.value)
             is SnapshotState.Search -> output.json.encodeToJsonElement(SearchState.serializer(), value.value)
-            is SnapshotState.ModelResponse -> output.json.encodeToJsonElement(ModelResponseState.serializer(), value.value)
             is SnapshotState.Unknown -> value.raw
         }
         output.encodeJsonElement(element)
@@ -1133,8 +1130,6 @@ const STATE_ENUMS = [
   'AutomationRunStatus', 'AutomationRunOriginKind',
   'SearchTargetKind', 'SearchResultKind',
   'SearchLifecycleStatus', 'SearchCompletionReason',
-  'ModelMessageRole', 'ModelInputPartKind',
-  'ModelResponseLifecycleStatus', 'ModelStopReason',
 ];
 
 const STATE_STRUCTS = [
@@ -1148,7 +1143,7 @@ const STATE_STRUCTS = [
   'ModelSourceRegistrationCapability', 'ModelSourceFormatInfo', 'ModelSource', 'ModelSourceRegistration', 'ModelSourceStartingState',
   'ModelSourceReadyState', 'ModelSourceAuthRequirement', 'ModelSourceAuthRequiredState',
   'ModelSourceErrorState',
-  'SessionModelInfo', 'ModelResponsesCapability', 'ModelSelection', 'AgentSelection', 'ConfigPropertySchema', 'ConfigSchema',
+  'SessionModelInfo', 'ModelSelection', 'AgentSelection', 'ConfigPropertySchema', 'ConfigSchema',
   'PendingMessage', 'ChatState', 'ChatSummary', 'SideChatSelection', 'SessionState', 'SessionActiveClient',
   'BackgroundShellWork', 'BackgroundSubagentWork',
   'CanvasReference', 'CanvasState',
@@ -1221,11 +1216,6 @@ const STATE_STRUCTS = [
   'FileNameSearchResult', 'FileTextSearchResult', 'SessionSearchResult', 'ChatMessageSearchResult',
   'SearchPendingLifecycleState', 'SearchRunningLifecycleState', 'SearchCompletedLifecycleState', 'SearchFailedLifecycleState',
   'SearchState',
-  'ModelSystemMessage', 'ModelUserMessage', 'ModelAssistantMessage',
-  'ModelToolCall', 'ModelToolCallResponsePart',
-  'ModelTextPart', 'ModelDataPart', 'ModelToolResultPart',
-  'ModelResponseRunningLifecycleState', 'ModelResponseCompletedLifecycleState', 'ModelResponseFailedLifecycleState',
-  'ModelResponseState',
 ];
 
 const RESPONSE_PART_UNION: UnionConfig = {
@@ -1622,68 +1612,6 @@ const SEARCH_LIFECYCLE_UNION: UnionConfig = {
   injectDiscriminantOnSerialize: true,
 };
 
-const MODEL_MESSAGE_UNION: UnionConfig = {
-  name: 'ModelMessage',
-  discriminantField: 'role',
-  variants: [
-    { caseName: 'System', structName: 'ModelSystemMessage', discriminantValue: 'system' },
-    { caseName: 'User', structName: 'ModelUserMessage', discriminantValue: 'user' },
-    { caseName: 'Assistant', structName: 'ModelAssistantMessage', discriminantValue: 'assistant' },
-  ],
-  unknown: true,
-  injectDiscriminantOnSerialize: true,
-};
-
-// A second union over chat's `ResponsePartKind`: it reuses chat's markdown and
-// reasoning parts, with its own tool call variant.
-const MODEL_ASSISTANT_PART_UNION: UnionConfig = {
-  name: 'ModelAssistantPart',
-  discriminantField: 'kind',
-  variants: [
-    { caseName: 'Markdown', structName: 'MarkdownResponsePart', discriminantValue: 'markdown' },
-    { caseName: 'Reasoning', structName: 'ReasoningResponsePart', discriminantValue: 'reasoning' },
-    { caseName: 'ToolCall', structName: 'ModelToolCallResponsePart', discriminantValue: 'toolCall' },
-  ],
-  unknown: true,
-  injectDiscriminantOnSerialize: true,
-};
-
-const MODEL_USER_PART_UNION: UnionConfig = {
-  name: 'ModelUserPart',
-  discriminantField: 'kind',
-  variants: [
-    { caseName: 'Text', structName: 'ModelTextPart', discriminantValue: 'text' },
-    { caseName: 'Data', structName: 'ModelDataPart', discriminantValue: 'data' },
-    { caseName: 'ToolResult', structName: 'ModelToolResultPart', discriminantValue: 'toolResult' },
-  ],
-  unknown: true,
-  injectDiscriminantOnSerialize: true,
-};
-
-// A subset of `ToolResultContent` over the same `type` discriminant.
-const MODEL_TOOL_RESULT_CONTENT_UNION: UnionConfig = {
-  name: 'ModelToolResultContent',
-  discriminantField: 'type',
-  variants: [
-    { caseName: 'Text', structName: 'ToolResultTextContent', discriminantValue: 'text' },
-    { caseName: 'EmbeddedResource', structName: 'ToolResultEmbeddedResourceContent', discriminantValue: 'embeddedResource' },
-  ],
-  unknown: true,
-  injectDiscriminantOnSerialize: true,
-};
-
-const MODEL_RESPONSE_LIFECYCLE_UNION: UnionConfig = {
-  name: 'ModelResponseLifecycleState',
-  discriminantField: 'status',
-  variants: [
-    { caseName: 'Running', structName: 'ModelResponseRunningLifecycleState', discriminantValue: 'running' },
-    { caseName: 'Completed', structName: 'ModelResponseCompletedLifecycleState', discriminantValue: 'completed' },
-    { caseName: 'Failed', structName: 'ModelResponseFailedLifecycleState', discriminantValue: 'failed' },
-  ],
-  unknown: true,
-  injectDiscriminantOnSerialize: true,
-};
-
 function generateStateFile(project: Project): string {
   const lines: string[] = [
     GENERATED_HEADER.replace('package ', '@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\n\npackage '),
@@ -1793,16 +1721,6 @@ function generateStateFile(project: Project): string {
   lines.push(generateDiscriminatedUnion(project, SEARCH_RESULT_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, SEARCH_LIFECYCLE_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_MESSAGE_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_ASSISTANT_PART_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_USER_PART_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_TOOL_RESULT_CONTENT_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_RESPONSE_LIFECYCLE_UNION));
   lines.push('');
   lines.push(generateTurnKotlin(project));
   lines.push('');
@@ -1925,10 +1843,6 @@ const ACTION_VARIANTS: { type: string; caseName: string; tsInterface: string }[]
   { type: 'search/queryChanged', caseName: 'SearchQueryChanged', tsInterface: 'SearchQueryChangedAction' },
   { type: 'search/resultsChanged', caseName: 'SearchResultsChanged', tsInterface: 'SearchResultsChangedAction' },
   { type: 'search/lifecycleChanged', caseName: 'SearchLifecycleChanged', tsInterface: 'SearchLifecycleChangedAction' },
-  { type: 'modelResponse/part', caseName: 'ModelResponsePart', tsInterface: 'ModelResponsePartAction' },
-  { type: 'modelResponse/delta', caseName: 'ModelResponseDelta', tsInterface: 'ModelResponseDeltaAction' },
-  { type: 'modelResponse/reasoning', caseName: 'ModelResponseReasoning', tsInterface: 'ModelResponseReasoningAction' },
-  { type: 'modelResponse/lifecycleChanged', caseName: 'ModelResponseLifecycleChanged', tsInterface: 'ModelResponseLifecycleChangedAction' },
   { type: 'automation/createRequested', caseName: 'AutomationCreateRequested', tsInterface: 'AutomationCreateRequestedAction' },
   { type: 'automation/updateRequested', caseName: 'AutomationUpdateRequested', tsInterface: 'AutomationUpdateRequestedAction' },
   { type: 'automation/set', caseName: 'AutomationSet', tsInterface: 'AutomationSetAction' },
@@ -2094,7 +2008,7 @@ function generateActionsFile(project: Project): string {
 
 // ─── Commands File Generator ─────────────────────────────────────────────────
 
-const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity', 'ModelToolMode', 'ModelRequesterKind'];
+const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity'];
 
 const COMMAND_STRUCTS = [
   'CreateTcpConnectionParams', 'CreateTcpConnectionResult',
@@ -2130,7 +2044,6 @@ const COMMAND_STRUCTS = [
   'ResourceRequestParams', 'ResourceRequestResult',
   'CreateResourceWatchParams', 'CreateResourceWatchResult',
   'CreateSearchParams', 'CreateSearchResult',
-  'ModelRequester', 'CreateModelResponseParams', 'CreateModelResponseResult',
   'FetchTurnsParams', 'FetchTurnsResult',
   'FetchDeferredTurnsParams', 'FetchDeferredTurnsResult',
   'UnsubscribeParams', 'DispatchActionParams',
@@ -2813,11 +2726,6 @@ function checkExhaustiveness(project: Project): void {
     'SearchTarget',                 // SEARCH_TARGET_UNION discriminated union
     'SearchResult',                 // SEARCH_RESULT_UNION discriminated union
     'SearchLifecycleState',              // SEARCH_LIFECYCLE_UNION discriminated union
-    'ModelMessage',                 // MODEL_MESSAGE_UNION discriminated union
-    'ModelAssistantPart',           // MODEL_ASSISTANT_PART_UNION discriminated union
-    'ModelUserPart',                // MODEL_USER_PART_UNION discriminated union
-    'ModelToolResultContent',       // MODEL_TOOL_RESULT_CONTENT_UNION discriminated union
-    'ModelResponseLifecycleState',  // MODEL_RESPONSE_LIFECYCLE_UNION discriminated union
     'FileSearchTargetBase',         // base interface, flattened into the file search target data classes via `extends`
     'SearchResultBase',             // base interface, flattened into the search result data classes via `extends`
     'ToolCallConfirmationState',    // TOOL_CALL_CONFIRMATION_STATE_UNION discriminated union

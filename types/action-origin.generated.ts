@@ -111,10 +111,6 @@ import type {
   SearchQueryChangedAction,
   SearchResultsChangedAction,
   SearchLifecycleChangedAction,
-  ModelResponsePartAction,
-  ModelResponseDeltaAction,
-  ModelResponseReasoningAction,
-  ModelResponseLifecycleChangedAction,
   AutomationCreateRequestedAction,
   AutomationUpdateRequestedAction,
   AutomationSetAction,
@@ -457,27 +453,6 @@ export type ServerSearchAction =
   | SearchLifecycleChangedAction
 ;
 
-/** Union of all model-response-scoped actions. */
-export type ModelResponseAction =
-  | ModelResponsePartAction
-  | ModelResponseDeltaAction
-  | ModelResponseReasoningAction
-  | ModelResponseLifecycleChangedAction
-;
-
-/** Union of model response actions that clients may dispatch. */
-export type ClientModelResponseAction =
-  never
-;
-
-/** Union of model response actions that only the server may produce. */
-export type ServerModelResponseAction =
-  | ModelResponsePartAction
-  | ModelResponseDeltaAction
-  | ModelResponseReasoningAction
-  | ModelResponseLifecycleChangedAction
-;
-
 /** Union of all automation-scoped actions. */
 export type AutomationAction =
   | AutomationCreateRequestedAction
@@ -635,10 +610,6 @@ export const IS_CLIENT_DISPATCHABLE: { readonly [K in StateAction['type']]: bool
   [ActionType.SearchQueryChanged]: true,
   [ActionType.SearchResultsChanged]: false,
   [ActionType.SearchLifecycleChanged]: false,
-  [ActionType.ModelResponsePart]: false,
-  [ActionType.ModelResponseDelta]: false,
-  [ActionType.ModelResponseReasoning]: false,
-  [ActionType.ModelResponseLifecycleChanged]: false,
   [ActionType.AutomationCreateRequested]: true,
   [ActionType.AutomationUpdateRequested]: true,
   [ActionType.AutomationSet]: false,

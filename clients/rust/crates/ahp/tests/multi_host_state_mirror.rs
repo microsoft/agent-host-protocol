@@ -12,17 +12,16 @@ use ahp::hosts::{HostId, HostSubscriptionEvent};
 use ahp::{HostedResourceKey, MultiHostStateMirror, SubscriptionEvent};
 use ahp_types::actions::{
     ActionEnvelope, AnnotationsSetAction, CanvasStateChangedAction, ChangesetFileSetAction,
-    ModelResponseDeltaAction, RootActiveSessionsChangedAction, RootAgentsChangedAction,
-    SearchLifecycleChangedAction, SessionTitleChangedAction, StateAction,
+    RootActiveSessionsChangedAction, RootAgentsChangedAction, SearchLifecycleChangedAction,
+    SessionTitleChangedAction, StateAction,
 };
 use ahp_types::common::ROOT_RESOURCE_URI;
 use ahp_types::state::{
     AgentInfo, Annotation, AnnotationOrigin, AnnotationsState, CanvasState, ChangesetFile,
-    ChangesetState, ChangesetStatus, FileEdit, MarkdownResponsePart, ModelAssistantPart,
-    ModelResponseLifecycleState, ModelResponseRunningLifecycleState, ModelResponseState, RootState,
-    SearchCompletedLifecycleState, SearchCompletionReason, SearchLifecycleState,
-    SearchPendingLifecycleState, SearchQuery, SearchState, SearchTarget, SessionLifecycle,
-    SessionState, SessionStatus, SessionSummary, SessionsSearchTarget, Snapshot, SnapshotState,
+    ChangesetState, ChangesetStatus, FileEdit, RootState, SearchCompletedLifecycleState,
+    SearchCompletionReason, SearchLifecycleState, SearchPendingLifecycleState, SearchQuery,
+    SearchState, SearchTarget, SessionLifecycle, SessionState, SessionStatus, SessionSummary,
+    SessionsSearchTarget, Snapshot, SnapshotState,
 };
 
 fn agent(provider: &str) -> AgentInfo {
@@ -36,7 +35,6 @@ fn agent(provider: &str) -> AgentInfo {
         capabilities: None,
         icons: None,
         meta: None,
-        utility_model: None,
     }
 }
 
@@ -287,61 +285,6 @@ fn searches_are_reduced_and_reset_per_host() {
     assert_eq!(
         (targeted, reset, mirror.searches().is_empty()),
         ((true, false), (false, true), true),
-    );
-}
-
-#[test]
-fn model_responses_are_reduced_and_reset_per_host() {
-    let mut mirror = MultiHostStateMirror::new();
-    let uri = "ahp-model-response:/r1";
-    let alpha = HostId::new("alpha");
-    let beta = HostId::new("beta");
-    let snapshot = Snapshot {
-        resource: uri.into(),
-        state: SnapshotState::ModelResponse(Box::new(ModelResponseState {
-            parts: vec![ModelAssistantPart::Markdown(MarkdownResponsePart {
-                id: "p1".into(),
-                content: "Hel".into(),
-            })],
-            lifecycle: ModelResponseLifecycleState::Running(ModelResponseRunningLifecycleState {}),
-        })),
-        from_seq: 1,
-    };
-    mirror.apply_snapshot(&alpha, &snapshot);
-    mirror.apply_snapshot(&beta, &snapshot);
-    mirror.apply_envelope(
-        &alpha,
-        &ActionEnvelope {
-            channel: uri.into(),
-            action: StateAction::ModelResponseDelta(ModelResponseDeltaAction {
-                part_id: "p1".into(),
-                content: "lo".into(),
-            }),
-            server_seq: 2,
-            origin: None,
-            rejection_reason: None,
-        },
-    );
-    let alpha_key = HostedResourceKey::new(alpha.clone(), uri);
-    let beta_key = HostedResourceKey::new(beta, uri);
-    let content = |key: &HostedResourceKey| match &mirror.model_responses()[key].parts[0] {
-        ModelAssistantPart::Markdown(part) => part.content.clone(),
-        other => panic!("unexpected part: {other:?}"),
-    };
-    let targeted = (content(&alpha_key), content(&beta_key));
-    mirror.reset_host(&alpha);
-    let reset = (
-        mirror.model_responses().contains_key(&alpha_key),
-        mirror.model_responses().contains_key(&beta_key),
-    );
-    mirror.reset();
-    assert_eq!(
-        (targeted, reset, mirror.model_responses().is_empty()),
-        (
-            ("Hello".to_string(), "Hel".to_string()),
-            (false, true),
-            true
-        ),
     );
 }
 

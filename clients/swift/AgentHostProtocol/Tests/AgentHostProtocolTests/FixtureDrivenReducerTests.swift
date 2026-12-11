@@ -200,10 +200,6 @@ final class FixtureDrivenReducerTests: XCTestCase {
             try compareFixture(file: file, fixture: fixture, stateType: SearchState.self) { state in
                 actions.reduce(state) { searchReducer(state: $0, action: $1) }
             }
-        case "modelResponse":
-            try compareFixture(file: file, fixture: fixture, stateType: ModelResponseState.self) { state in
-                actions.reduce(state) { modelResponseReducer(state: $0, action: $1) }
-            }
         case "annotations":
             try compareFixture(file: file, fixture: fixture, stateType: AnnotationsState.self) { state in
                 actions.reduce(state) { annotationsReducer(state: $0, action: $1) }

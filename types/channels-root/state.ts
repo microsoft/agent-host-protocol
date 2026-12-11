@@ -114,17 +114,6 @@ export interface AgentInfo {
    * Clients MAY look for well-known keys here to provide enhanced UI.
    */
   _meta?: Record<string, unknown>;
-  /**
-   * The model, and options, this agent recommends for small, fast utility
-   * requests, such as titles and summaries. It names a model in
-   * {@link models} that has {@link SessionModelInfo.modelResponses}, hidden or
-   * not. Advice only: a client still names a model in each call, and the host
-   * never substitutes one.
-   *
-   * @stability 1.0
-   * @see {@link /specification/root-channel#utility-model | Utility model}
-   */
-  utilityModel?: ModelSelection;
 }
 
 /**
@@ -290,39 +279,7 @@ export interface SessionModelInfo {
    * {@link provider}.
    */
   modelSourceId?: string;
-  /**
-   * Present when the host can run model responses on this model with
-   * `createModelResponse`, with tools. The model takes images when
-   * {@link supportsVision} is `true`.
-   *
-   * A host omits this for any model it can't call with tools. Root state is
-   * shared, so a client that negotiated a protocol version older than 1.2.0
-   * still sees this field, and doesn't use it.
-   *
-   * @stability 1.0
-   * @see {@link /specification/model-response-channel | Model Response Channel}
-   */
-  modelResponses?: ModelResponsesCapability;
-  /**
-   * Clients don't list this model in model pickers. Hosts still accept it
-   * wherever a model is selected, such as turns and model responses. For
-   * example, a host can offer a small model for utility requests without it
-   * appearing in every picker. Applies to any model.
-   *
-   * @stability 1.0
-   */
-  isHidden?: boolean;
 }
-
-/**
- * Presence-only capability for {@link SessionModelInfo.modelResponses}. On the
- * wire it is an empty object, `{}`, which can take options later.
- *
- * @category Root State
- * @stability 1.0
- * @see {@link /specification/model-response-channel | Model Response Channel}
- */
-export interface ModelResponsesCapability {}
 
 /**
  * A model selection: the chosen model ID together with any model-specific

@@ -142,12 +142,6 @@ import type {
   SearchLifecycleChangedAction,
 } from '../channels-search/actions.js';
 import type {
-  ModelResponsePartAction,
-  ModelResponseDeltaAction,
-  ModelResponseReasoningAction,
-  ModelResponseLifecycleChangedAction,
-} from '../channels-model-response/actions.js';
-import type {
   AutomationCreateRequestedAction,
   AutomationRemovedAction,
   AutomationSetAction,
@@ -278,10 +272,6 @@ export const enum ActionType {
   SearchQueryChanged = 'search/queryChanged',
   SearchResultsChanged = 'search/resultsChanged',
   SearchLifecycleChanged = 'search/lifecycleChanged',
-  ModelResponsePart = 'modelResponse/part',
-  ModelResponseDelta = 'modelResponse/delta',
-  ModelResponseReasoning = 'modelResponse/reasoning',
-  ModelResponseLifecycleChanged = 'modelResponse/lifecycleChanged',
   AutomationCreateRequested = 'automation/createRequested',
   AutomationUpdateRequested = 'automation/updateRequested',
   AutomationSet = 'automation/set',
@@ -435,10 +425,6 @@ export type StateAction =
   | SearchQueryChangedAction
   | SearchResultsChangedAction
   | SearchLifecycleChangedAction
-  | ModelResponsePartAction
-  | ModelResponseDeltaAction
-  | ModelResponseReasoningAction
-  | ModelResponseLifecycleChangedAction
   | AutomationCreateRequestedAction
   | AutomationUpdateRequestedAction
   | AutomationSetAction

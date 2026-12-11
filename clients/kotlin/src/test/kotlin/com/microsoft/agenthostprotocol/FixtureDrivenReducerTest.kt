@@ -6,7 +6,6 @@ import com.microsoft.agenthostprotocol.generated.ChangesetState
 import com.microsoft.agenthostprotocol.generated.AnnotationsState
 import com.microsoft.agenthostprotocol.generated.AutomationState
 import com.microsoft.agenthostprotocol.generated.AutomationRunState
-import com.microsoft.agenthostprotocol.generated.ModelResponseState
 import com.microsoft.agenthostprotocol.generated.ResourceWatchState
 import com.microsoft.agenthostprotocol.generated.RootState
 import com.microsoft.agenthostprotocol.generated.SearchState
@@ -223,18 +222,6 @@ class FixtureDrivenReducerTest {
                 run = { state ->
                     var s = state
                     for (action in actions) s = searchReducer(s, action)
-                    s
-                },
-            )
-
-            "modelResponse" -> compareFixture(
-                file = file,
-                initial = initial,
-                expected = expected,
-                serializer = ModelResponseState.serializer(),
-                run = { state ->
-                    var s = state
-                    for (action in actions) s = modelResponseReducer(s, action)
                     s
                 },
             )

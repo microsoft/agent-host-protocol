@@ -32,7 +32,6 @@ export {
   annotationsReducer,
   resourceWatchReducer,
   searchReducer,
-  modelResponseReducer,
   automationReducer,
   automationRunReducer,
   isClientDispatchable,

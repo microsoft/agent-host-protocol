@@ -35,7 +35,6 @@ function readChannelSources(baseName: string): string {
     'channels-annotations',
     'channels-resource-watch',
     'channels-search',
-    'channels-model-response',
     'channels-otlp',
     'channels-tcp',
     'channels-automation',

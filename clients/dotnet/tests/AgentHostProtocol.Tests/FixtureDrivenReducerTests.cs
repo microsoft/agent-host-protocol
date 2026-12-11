@@ -84,9 +84,6 @@ public sealed class FixtureDrivenReducerTests
                 case "search":
                     RunFixture<SearchState>(initial, expected, actions, Reducers.ApplyToSearch);
                     break;
-                case "modelResponse":
-                    RunFixture<ModelResponseState>(initial, expected, actions, Reducers.ApplyToModelResponse);
-                    break;
                 case "automation":
                     RunFixture<AutomationState>(
                         initial,

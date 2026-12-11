@@ -42,12 +42,11 @@ import type {
 import { JsonRpcErrorCodes } from '../src/types/common/errors.js';
 import { AutomationOperation, type AutomationEntry } from '../src/types/channels-automation/state.js';
 import type { AnnotationsState } from '../src/types/channels-annotations/state.js';
-import { MessageKind, ResponsePartKind, type ChatState } from '../src/types/channels-chat/state.js';
+import { MessageKind, type ChatState } from '../src/types/channels-chat/state.js';
 import { ResourceChangeType, type ResourceWatchState } from '../src/types/channels-resource-watch/state.js';
 import { SessionLifecycle, SessionStatus } from '../src/types/channels-session/state.js';
 import type { CanvasState } from '../src/types/channels-canvas/state.js';
 import { SearchCompletionReason, SearchLifecycleStatus, SearchTargetKind, type SearchState } from '../src/types/channels-search/state.js';
-import { ModelResponseLifecycleStatus, ModelStopReason, type ModelResponseState } from '../src/types/channels-model-response/state.js';
 import type { Snapshot } from '../src/types/common/state.js';
 
 const ROOT = 'ahp-root://' as const;
@@ -248,35 +247,6 @@ test('state mirror reduces search actions on search channels', () => {
   assert.deepEqual(mirror.getSearch(resource), {
     ...initial,
     lifecycle: { status: SearchLifecycleStatus.Completed, reason: SearchCompletionReason.Exhausted },
-  });
-});
-
-test('state mirror reduces model response actions on model response channels', () => {
-  const mirror = new AhpStateMirror();
-  const resource = 'ahp-model-response:/r1';
-  const initial: ModelResponseState = {
-    parts: [{ kind: ResponsePartKind.Markdown, id: 'p1', content: 'Hel' }],
-    lifecycle: { status: ModelResponseLifecycleStatus.Running },
-  };
-  mirror.applySnapshot({ resource, state: initial, fromSeq: 1 });
-  mirror.apply({
-    channel: resource,
-    serverSeq: 2,
-    origin: undefined,
-    action: { type: ActionType.ModelResponseDelta, partId: 'p1', content: 'lo' },
-  });
-  mirror.apply({
-    channel: resource,
-    serverSeq: 3,
-    origin: undefined,
-    action: {
-      type: ActionType.ModelResponseLifecycleChanged,
-      lifecycle: { status: ModelResponseLifecycleStatus.Completed, reason: ModelStopReason.EndTurn },
-    },
-  });
-  assert.deepEqual(mirror.getModelResponse(resource), {
-    parts: [{ kind: ResponsePartKind.Markdown, id: 'p1', content: 'Hello' }],
-    lifecycle: { status: ModelResponseLifecycleStatus.Completed, reason: ModelStopReason.EndTurn },
   });
 });
 

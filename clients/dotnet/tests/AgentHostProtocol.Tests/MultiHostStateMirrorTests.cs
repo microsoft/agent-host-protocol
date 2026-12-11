@@ -88,36 +88,6 @@ public sealed class MultiHostStateMirrorTests
         Assert.Equal(new[] { false, false, true }, new[] { resourceFound, hostFound, otherFound });
     }
 
-    [Fact]
-    public void ModelResponseState_IsIsolatedAndDroppedWithItsResourceAndHost()
-    {
-        var mirror = new MultiHostStateMirror();
-        const string uri = "ahp-model-response:/r1";
-        ModelResponseState State() => new()
-        {
-            Parts = new List<ModelAssistantPart>(),
-            Lifecycle = new ModelResponseLifecycleState(new ModelResponseRunningLifecycleState()),
-        };
-        mirror.PutModelResponse("host-a", uri, State());
-        mirror.PutModelResponse("host-b", uri, State());
-        var (target, _) = mirror.ModelResponse("host-a", uri);
-        Reducers.ApplyToModelResponse(target!, new StateAction(new ModelResponseLifecycleChangedAction
-        {
-            Type = ActionType.ModelResponseLifecycleChanged,
-            Lifecycle = new ModelResponseLifecycleState(new ModelResponseCompletedLifecycleState { Reason = ModelStopReason.EndTurn }),
-        }));
-        var (retained, _) = mirror.ModelResponse("host-b", uri);
-        var targeted = new[] { target!.Lifecycle.Value is ModelResponseCompletedLifecycleState, retained!.Lifecycle.Value is ModelResponseCompletedLifecycleState };
-        mirror.DropResource("host-a", uri);
-        var (_, resourceFound) = mirror.ModelResponse("host-a", uri);
-        mirror.PutModelResponse("host-a", uri, State());
-        mirror.DropHost("host-a");
-        var (_, hostFound) = mirror.ModelResponse("host-a", uri);
-        var (_, otherFound) = mirror.ModelResponse("host-b", uri);
-        Assert.Equal(new[] { true, false }, targeted);
-        Assert.Equal(new[] { false, false, true }, new[] { resourceFound, hostFound, otherFound });
-    }
-
     // A minimal-but-valid RootState carrying a distinguishing active-session
     // count so two hosts' roots are observably different snapshots.
     private static RootState Root(long activeSessions) => new()

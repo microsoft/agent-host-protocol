@@ -157,8 +157,6 @@ func TestFixtureDrivenReducerParity(t *testing.T) {
 				runFixture[ahptypes.ResourceWatchState](tt, fixture.Initial, fixture.Expected, actions, ApplyActionToResourceWatch)
 			case "search":
 				runFixture[ahptypes.SearchState](tt, fixture.Initial, fixture.Expected, actions, ApplyActionToSearch)
-			case "modelResponse":
-				runFixture[ahptypes.ModelResponseState](tt, fixture.Initial, fixture.Expected, actions, ApplyActionToModelResponse)
 			case "automation":
 				runFixture[ahptypes.AutomationState](tt, fixture.Initial, fixture.Expected, actions, ApplyActionToAutomation)
 			case "automationRun":

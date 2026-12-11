@@ -7,7 +7,6 @@
 //! [`apply_action_to_canvas`](crate::reducers::apply_action_to_canvas),
 //! [`apply_action_to_changeset`](crate::reducers::apply_action_to_changeset),
 //! [`apply_action_to_chat`](crate::reducers::apply_action_to_chat),
-//! [`apply_action_to_model_response`](crate::reducers::apply_action_to_model_response),
 //! [`apply_action_to_resource_watch`](crate::reducers::apply_action_to_resource_watch),
 //! [`apply_action_to_root`](crate::reducers::apply_action_to_root),
 //! [`apply_action_to_search`](crate::reducers::apply_action_to_search),
@@ -51,16 +50,16 @@ use ahp_types::actions::ActionEnvelope;
 use ahp_types::common::ROOT_RESOURCE_URI;
 use ahp_types::state::{
     AnnotationsState, AutomationEntry, AutomationRunState, AutomationState, CanvasState,
-    ChangesetState, ChatState, ModelResponseState, ResourceWatchState, RootState, SearchState,
-    SessionState, SnapshotState, TerminalState,
+    ChangesetState, ChatState, ResourceWatchState, RootState, SearchState, SessionState,
+    SnapshotState, TerminalState,
 };
 
 use crate::hosts::{HostId, HostSubscriptionEvent};
 use crate::reducers::{
     apply_action_to_annotations, apply_action_to_automation, apply_action_to_automation_run,
     apply_action_to_canvas, apply_action_to_changeset, apply_action_to_chat,
-    apply_action_to_model_response, apply_action_to_resource_watch, apply_action_to_root,
-    apply_action_to_search, apply_action_to_session, apply_action_to_terminal,
+    apply_action_to_resource_watch, apply_action_to_root, apply_action_to_search,
+    apply_action_to_session, apply_action_to_terminal,
 };
 use crate::SubscriptionEvent;
 
@@ -116,7 +115,6 @@ pub struct MultiHostStateMirror {
     automations: HashMap<HostedResourceKey, AutomationEntry>,
     automation_runs: HashMap<HostedResourceKey, AutomationRunState>,
     searches: HashMap<HostedResourceKey, SearchState>,
-    model_responses: HashMap<HostedResourceKey, ModelResponseState>,
 }
 
 impl MultiHostStateMirror {
@@ -183,11 +181,6 @@ impl MultiHostStateMirror {
     /// Borrow search states keyed by `(host_id, uri)`.
     pub fn searches(&self) -> &HashMap<HostedResourceKey, SearchState> {
         &self.searches
-    }
-
-    /// Borrow model response states keyed by `(host_id, uri)`.
-    pub fn model_responses(&self) -> &HashMap<HostedResourceKey, ModelResponseState> {
-        &self.model_responses
     }
 
     /// Convenience: apply a [`HostSubscriptionEvent`] produced by
@@ -267,10 +260,6 @@ impl MultiHostStateMirror {
             apply_action_to_search(search, &envelope.action);
             return;
         }
-        if let Some(response) = self.model_responses.get_mut(&key) {
-            apply_action_to_model_response(response, &envelope.action);
-            return;
-        }
         if let Some(run) = self.automation_runs.get_mut(&key) {
             apply_action_to_automation_run(run, &envelope.action);
         }
@@ -278,8 +267,8 @@ impl MultiHostStateMirror {
 
     /// Seed the mirror from a [`Snapshot`](ahp_types::state::Snapshot)
     /// scoped to `host` — root, session, terminal, changeset,
-    /// resource-watch, annotations, automation, automation-run, search, or
-    /// model-response as the snapshot's `state` discriminator dictates.
+    /// resource-watch, annotations, automation, automation-run, or search as the
+    /// snapshot's `state` discriminator dictates.
     pub fn apply_snapshot(&mut self, host: &HostId, snapshot: &ahp_types::state::Snapshot) {
         let key = HostedResourceKey::new(host.clone(), snapshot.resource.clone());
         match &snapshot.state {
@@ -321,15 +310,12 @@ impl MultiHostStateMirror {
             SnapshotState::Search(state) => {
                 self.searches.insert(key, state.as_ref().clone());
             }
-            SnapshotState::ModelResponse(state) => {
-                self.model_responses.insert(key, state.as_ref().clone());
-            }
         }
     }
 
     /// Drop every slot keyed under `host` — root state, sessions,
     /// terminals, changesets, resource watches, annotations, automations,
-    /// automation runs, searches, and model responses.
+    /// automation runs, and searches.
     pub fn reset_host(&mut self, host: &HostId) {
         self.root_states.remove(host);
         self.sessions.retain(|key, _| &key.host_id != host);
@@ -343,7 +329,6 @@ impl MultiHostStateMirror {
         self.automations.retain(|key, _| &key.host_id != host);
         self.automation_runs.retain(|key, _| &key.host_id != host);
         self.searches.retain(|key, _| &key.host_id != host);
-        self.model_responses.retain(|key, _| &key.host_id != host);
     }
 
     /// Drop every host's state.
@@ -360,7 +345,6 @@ impl MultiHostStateMirror {
         self.automations.clear();
         self.automation_runs.clear();
         self.searches.clear();
-        self.model_responses.clear();
     }
 
     fn replace_automations(&mut self, host: &HostId, automations: Vec<AutomationEntry>) {

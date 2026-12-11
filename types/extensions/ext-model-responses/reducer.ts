@@ -1,14 +1,13 @@
 /**
- * Model Response Channel Reducer — Pure reducer for `ModelResponseState`.
+ * Model Responses Extension Reducer — Pure reducer for `ModelResponseState`.
  *
- * @module channels-model-response/reducer
+ * @module extensions/ext-model-responses/reducer
  */
 
-import { ActionType } from '../common/actions.js';
-import { ResponsePartKind, type MarkdownResponsePart, type ReasoningResponsePart } from '../channels-chat/state.js';
+import { ResponsePartKind, type MarkdownResponsePart, type ReasoningResponsePart } from '../../channels-chat/state.js';
+import { softAssertNever } from '../../common/reducer-helpers.js';
+import { ModelResponseActionType, type ModelResponseAction } from './actions.js';
 import { ModelResponseLifecycleStatus, type ModelAssistantPart, type ModelResponseState } from './state.js';
-import type { ModelResponseAction } from '../action-origin.generated.js';
-import { softAssertNever } from '../common/reducer-helpers.js';
 
 function isFinal(state: ModelResponseState): boolean {
   return state.lifecycle.status === ModelResponseLifecycleStatus.Completed
@@ -35,25 +34,29 @@ function updatePart<P extends ModelAssistantPart>(
 }
 
 /**
- * Pure reducer for model response state. Handles every
+ * Pure reducer for `x-model-response:` channel state. Handles every
  * {@link ModelResponseAction} variant.
  */
-export function modelResponseReducer(state: ModelResponseState, action: ModelResponseAction, log?: (msg: string) => void): ModelResponseState {
+export function modelResponseReducer(
+  state: ModelResponseState,
+  action: ModelResponseAction,
+  log?: (msg: string) => void,
+): ModelResponseState {
   switch (action.type) {
-    case ActionType.ModelResponsePart:
+    case ModelResponseActionType.Part:
       if (isFinal(state)) {
         return state;
       }
       return { ...state, parts: [...state.parts, action.part] };
 
-    case ActionType.ModelResponseDelta:
+    case ModelResponseActionType.Delta:
       return updatePart(
         state,
         (part): part is MarkdownResponsePart => part.kind === ResponsePartKind.Markdown && part.id === action.partId,
         part => ({ ...part, content: part.content + action.content }),
       );
 
-    case ActionType.ModelResponseReasoning:
+    case ModelResponseActionType.Reasoning:
       return updatePart(
         state,
         (part): part is ReasoningResponsePart => part.kind === ResponsePartKind.Reasoning && part.id === action.partId,
@@ -65,7 +68,7 @@ export function modelResponseReducer(state: ModelResponseState, action: ModelRes
         }),
       );
 
-    case ActionType.ModelResponseLifecycleChanged:
+    case ModelResponseActionType.LifecycleChanged:
       return { ...state, lifecycle: action.lifecycle };
 
     default:

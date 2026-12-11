@@ -62,16 +62,16 @@ use ahp_types::state::{
     ChangesetOperationStatus, ChangesetState, ChangesetStatus, ChatConfigState, ChatInputRequest,
     ChatState, ChildCustomization, ConfirmationOption, Customization, CustomizationEnablement,
     ErrorResponsePart, InputRequestResponsePart, MaterializedTurn, McpServerCustomization,
-    McpServerStartingState, McpServerState, McpServerStoppedState, ModelAssistantPart,
-    ModelResponseLifecycleState, ModelResponseState, PendingMessage, PendingMessageKind,
-    ResourceWatchState, ResponsePart, RootState, SearchLifecycleState, SearchPendingLifecycleState,
-    SearchRunningLifecycleState, SearchState, SessionInputRequest, SessionLifecycle, SessionState,
-    SessionStatus, TerminalCommandPart, TerminalContentPart, TerminalExitedLifecycleState,
-    TerminalLifecycleState, TerminalState, TerminalUnclassifiedPart, ToolCallAuthRequiredState,
-    ToolCallCancellationReason, ToolCallCancelledState, ToolCallCompletedState,
-    ToolCallConfirmationReason, ToolCallContributor, ToolCallPendingConfirmationState,
-    ToolCallPendingResultConfirmationState, ToolCallResponsePart, ToolCallRunningState,
-    ToolCallState, ToolCallStatus, ToolCallStreamingState, ToolInput, Turn, TurnState,
+    McpServerStartingState, McpServerState, McpServerStoppedState, PendingMessage,
+    PendingMessageKind, ResourceWatchState, ResponsePart, RootState, SearchLifecycleState,
+    SearchPendingLifecycleState, SearchRunningLifecycleState, SearchState, SessionInputRequest,
+    SessionLifecycle, SessionState, SessionStatus, TerminalCommandPart, TerminalContentPart,
+    TerminalExitedLifecycleState, TerminalLifecycleState, TerminalState, TerminalUnclassifiedPart,
+    ToolCallAuthRequiredState, ToolCallCancellationReason, ToolCallCancelledState,
+    ToolCallCompletedState, ToolCallConfirmationReason, ToolCallContributor,
+    ToolCallPendingConfirmationState, ToolCallPendingResultConfirmationState, ToolCallResponsePart,
+    ToolCallRunningState, ToolCallState, ToolCallStatus, ToolCallStreamingState, ToolInput, Turn,
+    TurnState,
 };
 use jiff::{SignedDuration, Timestamp};
 
@@ -2330,66 +2330,6 @@ pub fn apply_action_to_search(state: &mut SearchState, action: &StateAction) -> 
     }
 }
 
-// ─── Model Response Reducer ───────────────────────────────────────────
-
-/// Apply a [`StateAction`] to a [`ModelResponseState`] in place.
-///
-/// Part, delta, and reasoning actions are no-ops once the response is
-/// completed or failed.
-pub fn apply_action_to_model_response(
-    state: &mut ModelResponseState,
-    action: &StateAction,
-) -> ReduceOutcome {
-    let is_final = matches!(
-        state.lifecycle,
-        ModelResponseLifecycleState::Completed(_) | ModelResponseLifecycleState::Failed(_)
-    );
-    match action {
-        StateAction::ModelResponsePart(_)
-        | StateAction::ModelResponseDelta(_)
-        | StateAction::ModelResponseReasoning(_)
-            if is_final =>
-        {
-            ReduceOutcome::NoOp
-        }
-        StateAction::ModelResponsePart(a) => {
-            state.parts.push(a.part.clone());
-            ReduceOutcome::Applied
-        }
-        StateAction::ModelResponseDelta(a) => {
-            let Some(part) = state.parts.iter_mut().find_map(|part| match part {
-                ModelAssistantPart::Markdown(m) if m.id == a.part_id => Some(m),
-                _ => None,
-            }) else {
-                return ReduceOutcome::NoOp;
-            };
-            part.content.push_str(&a.content);
-            ReduceOutcome::Applied
-        }
-        StateAction::ModelResponseReasoning(a) => {
-            let Some(part) = state.parts.iter_mut().find_map(|part| match part {
-                ModelAssistantPart::Reasoning(r) if r.id == a.part_id => Some(r),
-                _ => None,
-            }) else {
-                return ReduceOutcome::NoOp;
-            };
-            part.content.push_str(&a.content);
-            if let Some(started_at) = &a.started_at {
-                part.started_at = Some(started_at.clone());
-            }
-            if let Some(duration) = a.duration {
-                part.duration = Some(duration);
-            }
-            ReduceOutcome::Applied
-        }
-        StateAction::ModelResponseLifecycleChanged(a) => {
-            state.lifecycle = a.lifecycle.clone();
-            ReduceOutcome::Applied
-        }
-        _ => ReduceOutcome::OutOfScope,
-    }
-}
-
 /// Apply a [`StateAction`] to an [`AutomationState`] in place.
 pub fn apply_action_to_automation(
     state: &mut AutomationState,
@@ -3000,14 +2940,6 @@ mod tests {
                     expected,
                     &parsed_actions,
                     apply_action_to_search,
-                    &file_name,
-                    description,
-                ),
-                "modelResponse" => run_fixture::<ModelResponseState>(
-                    initial,
-                    expected,
-                    &parsed_actions,
-                    apply_action_to_model_response,
                     &file_name,
                     description,
                 ),

@@ -101,39 +101,6 @@ final class MultiHostStateMirrorTests: XCTestCase {
         XCTAssertTrue(remaining.isEmpty)
     }
 
-    func testModelResponseUpdatesAndResetAreIsolatedPerHost() async {
-        let mirror = MultiHostStateMirror()
-        let resource = "ahp-model-response:/r1"
-        let running = ModelResponseLifecycleState.running(ModelResponseRunningLifecycleState(status: .running))
-        let completed = ModelResponseLifecycleState.completed(
-            ModelResponseCompletedLifecycleState(status: .completed, reason: .endTurn)
-        )
-        let initial = ModelResponseState(parts: [], lifecycle: running)
-        let snapshot = Snapshot(resource: resource, state: .modelResponse(initial), fromSeq: 1)
-        await mirror.applySnapshot(host: "alpha", snapshot: snapshot)
-        await mirror.applySnapshot(host: "beta", snapshot: snapshot)
-        await mirror.apply(host: "alpha", envelope: ActionEnvelope(
-            channel: resource,
-            action: .modelResponseLifecycleChanged(ModelResponseLifecycleChangedAction(
-                type: .modelResponseLifecycleChanged,
-                lifecycle: completed
-            )),
-            serverSeq: 2
-        ))
-        let targeted = await mirror.modelResponses
-        await mirror.reset(host: "alpha")
-        let afterReset = await mirror.modelResponses
-        await mirror.reset()
-        let remaining = await mirror.modelResponses
-        let alphaKey = HostedResourceKey(hostId: "alpha", uri: resource)
-        let betaKey = HostedResourceKey(hostId: "beta", uri: resource)
-        XCTAssertEqual(targeted[alphaKey]?.lifecycle, completed)
-        XCTAssertEqual(targeted[betaKey]?.lifecycle, running)
-        XCTAssertNil(afterReset[alphaKey])
-        XCTAssertNotNil(afterReset[betaKey])
-        XCTAssertTrue(remaining.isEmpty)
-    }
-
     // MARK: - root_states_are_isolated_per_host
 
     func testRootStatesAreIsolatedPerHost() async {

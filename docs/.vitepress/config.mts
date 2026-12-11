@@ -93,6 +93,7 @@ export default withMermaid(defineConfigWithTheme<DocThemeConfig>({
             { text: 'Authentication', link: '/specification/authentication' },
             { text: 'MCP Channel', link: '/specification/mcp-channel' },
             { text: 'Versioning', link: '/specification/versioning' },
+            { text: 'Extensions', link: '/specification/extensions' },
           ],
         },
         {
@@ -106,7 +107,6 @@ export default withMermaid(defineConfigWithTheme<DocThemeConfig>({
             { text: 'Terminal Channel', link: '/specification/terminal-channel' },
             { text: 'TCP Channel', link: '/specification/tcp-channel' },
             { text: 'Search Channel', link: '/specification/search-channel' },
-            { text: 'Model Response Channel', link: '/specification/model-response-channel' },
             { text: 'Resource Watch Channel', link: '/specification/resource-watch-channel' },
             { text: 'Telemetry Channel', link: '/specification/telemetry-channel' },
           ],
@@ -131,7 +131,6 @@ export default withMermaid(defineConfigWithTheme<DocThemeConfig>({
             { text: 'Terminal Channel', link: '/reference/terminal' },
             { text: 'TCP Channel', link: '/reference/tcp' },
             { text: 'Search Channel', link: '/reference/search' },
-            { text: 'Model Response Channel', link: '/reference/model-response' },
             { text: 'Changeset Channel', link: '/reference/changeset' },
             { text: 'Annotations Channel', link: '/reference/annotations' },
             { text: 'Automation Catalogue Channel', link: '/reference/automation' },

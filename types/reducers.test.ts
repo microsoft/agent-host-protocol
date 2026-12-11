@@ -27,14 +27,13 @@ import {
   annotationsReducer,
   resourceWatchReducer,
   searchReducer,
-  modelResponseReducer,
   automationReducer,
   automationRunReducer,
   isClientDispatchable,
 } from './reducers.js';
 import { IS_CLIENT_DISPATCHABLE } from './action-origin.generated.js';
 import { ActionType } from './actions.js';
-import type { RootState, SessionState, ChatState, CanvasState, TerminalState, ChangesetState, AnnotationsState, ResourceWatchState, SearchState, ModelResponseState, AutomationState, AutomationRunState } from './state.js';
+import type { RootState, SessionState, ChatState, CanvasState, TerminalState, ChangesetState, AnnotationsState, ResourceWatchState, SearchState, AutomationState, AutomationRunState } from './state.js';
 import {
   CustomizationType,
   McpServerStatus,
@@ -65,7 +64,6 @@ function readChannelSources(baseName: string): string {
     'channels-annotations',
     'channels-resource-watch',
     'channels-search',
-    'channels-model-response',
     'channels-automation',
     'channels-automation-run',
   ];
@@ -83,11 +81,11 @@ function readChannelSources(baseName: string): string {
 
 // ─── Fixture Loading ─────────────────────────────────────────────────────────
 
-type FixtureState = RootState | SessionState | ChatState | CanvasState | TerminalState | ChangesetState | AnnotationsState | ResourceWatchState | SearchState | ModelResponseState | AutomationState | AutomationRunState;
+type FixtureState = RootState | SessionState | ChatState | CanvasState | TerminalState | ChangesetState | AnnotationsState | ResourceWatchState | SearchState | AutomationState | AutomationRunState;
 
 interface Fixture {
   description: string;
-  reducer: 'root' | 'session' | 'chat' | 'canvas' | 'terminal' | 'changeset' | 'annotations' | 'resourceWatch' | 'search' | 'modelResponse' | 'automation' | 'automationRun';
+  reducer: 'root' | 'session' | 'chat' | 'canvas' | 'terminal' | 'changeset' | 'annotations' | 'resourceWatch' | 'search' | 'automation' | 'automationRun';
   initial: FixtureState;
   actions: unknown[];
   expected: FixtureState;
@@ -141,8 +139,6 @@ describe('reducer fixtures', () => {
           state = resourceWatchReducer(state as ResourceWatchState, action as any);
         } else if (fixture.reducer === 'search') {
           state = searchReducer(state as SearchState, action as any);
-        } else if (fixture.reducer === 'modelResponse') {
-          state = modelResponseReducer(state as ModelResponseState, action as any);
         } else if (fixture.reducer === 'automation') {
           state = automationReducer(state as AutomationState, action as any);
         } else if (fixture.reducer === 'automationRun') {

@@ -10,7 +10,7 @@ The key words "MUST", "MUST NOT", "REQUIRED", "SHALL", "SHALL NOT", "SHOULD", "S
 
 The `x-` prefix is reserved for implementation-defined extensions to channel URI schemes, command methods, notification methods, and action types. AHP-defined names in these namespaces MUST NOT begin with `x-`, and future protocol versions will not assign names with that prefix.
 
-Implementations MAY use `x-` names by prior agreement between peers. Such names are not part of the AHP standard; their semantics, discovery, and negotiation are implementation-defined.
+Implementations MAY use `x-` names by prior agreement between peers. Such names are not part of the AHP standard; their semantics, discovery, and negotiation are implementation-defined. See [Extensions](/specification/extensions) for extensions hosted in this repository.
 
 ## Protocol Version
 
@@ -88,9 +88,9 @@ The specification is organised around the **channels** that AHP exposes — each
 - **[Terminal Channel](/specification/terminal-channel)** — per-terminal pty state, data flow, claims, command detection.
 - **[TCP Channel](/specification/tcp-channel)** — `ahp-tcp:` — experimental forwarding of a TCP connection that the host opens on its network.
 - **[Search Channel](/specification/search-channel)** — `ahp-search:` — experimental search over files, sessions, and chats, with streamed results.
-- **[Model Response Channel](/specification/model-response-channel)** — `ahp-model-response:` — experimental one-off model calls outside any chat, with streamed output.
 - **[Telemetry Channel](/specification/telemetry-channel)** — `ahp-otlp:` — OpenTelemetry logs, traces, and metrics emitted by the agent host.
 - **[Versioning](/specification/versioning)** — Protocol version negotiation and compatibility.
+- **[Extensions](/specification/extensions)** — Reserved `x-` namespace and non-standard extensions hosted in this repository.
 - **[Common Types](/reference/common)** — Cross-cutting types, base command/notification shapes, and JSON-RPC wire types.
 - **[Root Channel Reference](/reference/root)** — `RootState`, root actions, root commands, and root notifications.
 - **[Session Channel Reference](/reference/session)** — `SessionState`, session actions, and session commands.
@@ -98,7 +98,6 @@ The specification is organised around the **channels** that AHP exposes — each
 - **[Terminal Channel Reference](/reference/terminal)** — `TerminalState`, terminal actions, and terminal commands.
 - **[TCP Channel Reference](/reference/tcp)** — `createTcpConnection` and TCP notifications.
 - **[Search Channel Reference](/reference/search)** — `SearchState`, search actions, and `createSearch`.
-- **[Model Response Channel Reference](/reference/model-response)** — `ModelResponseState`, model messages, model response actions, and `createModelResponse`.
 - **[Changeset Channel Reference](/reference/changeset)** — `ChangesetState`, changeset actions, and changeset commands.
 - **[Annotations Channel Reference](/reference/annotations)** — `AnnotationsState` and annotations actions.
 - **[Automation Catalogue Channel Reference](/reference/automation)** — `AutomationState`, automation actions, and automation commands.

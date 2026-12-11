@@ -173,7 +173,6 @@ function mapType(tsType: string, propName?: string, containerName?: string): str
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState'
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | EmptyState'
     || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | SearchState | EmptyState'
-    || tsType === 'RootState | SessionState | TerminalState | ChangesetState | ResourceWatchState | AnnotationsState | ChatState | CanvasState | AutomationState | AutomationRunState | SearchState | ModelResponseState | EmptyState'
     || tsType === 'RootState | SessionState | ChatState'
     || tsType === 'RootState | SessionState | ChatState | TerminalState'
     || tsType === 'RootState | SessionState | ChatState | TerminalState | ChangesetState'
@@ -302,7 +301,7 @@ function extractProps(iface: InterfaceDeclaration, project: Project): RustProp[]
 
     // Only treat as discriminant if it's the `type`, `kind`, `status`, `state`, or `role` field.
     const tsPropLower = tsName.toLowerCase();
-    if (['type', 'kind', 'status', 'state', 'role'].includes(tsPropLower)) {
+    if (['type', 'kind', 'status', 'state'].includes(tsPropLower)) {
       if (enumMember) {
         // Resolve enum member value to its wire string/number.
         const enumName = enumMember[1];
@@ -623,7 +622,7 @@ function generateRustStruct(rustName: string, props: RustProp[], opts: StructOpt
       attrs.push('serialize_with = "serialize_running_tool_call"');
       attrs.push('deserialize_with = "deserialize_running_tool_call"');
     }
-    const taggedList = TAGGED_VARIANT_LISTS.find(list => list.owner === rustName && list.field === p.rustName);
+    const taggedList = TAGGED_CUSTOMIZATION_LISTS.find(list => list.owner === rustName && list.field === p.rustName);
     if (taggedList) {
       attrs.push(`serialize_with = "serialize_${taggedList.fnSuffix}"`);
       attrs.push(`deserialize_with = "deserialize_${taggedList.fnSuffix}"`);
@@ -680,77 +679,29 @@ where
 }
 
 /**
- * Union variants omit their discriminant because the union enum supplies it
- * (for example, customization variants omit `type`, and model input parts omit
- * `kind`). Standalone lists of one variant outside those enums must restore it
- * on the wire.
+ * Customization variants omit their `type` discriminant because the
+ * `Customization` and `ChildCustomization` enums supply it. Standalone lists of
+ * one variant outside those enums must restore it on the wire.
  */
-interface ITaggedVariantList {
+interface ITaggedCustomizationList {
   /** Rust struct that owns the field. */
   readonly owner: string;
   /** Rust field name. */
   readonly field: string;
   /** Rust element type. */
   readonly rustType: string;
-  /** Wire name of the discriminant field. */
-  readonly tagField: string;
-  /** Wire value of the discriminant. */
+  /** Wire value of the `type` discriminant. */
   readonly tag: string;
-  /** Human-readable name of one element, used in error messages. */
-  readonly label: string;
-  /** Whether the field is optional (`Option<Vec<T>>`) rather than required (`Vec<T>`). */
-  readonly optional: boolean;
   /** Suffix of the generated `serialize_`/`deserialize_` helper names. */
   readonly fnSuffix: string;
 }
 
-const TAGGED_VARIANT_LISTS: readonly ITaggedVariantList[] = [
-  { owner: 'AutomationEntry', field: 'customizations', rustType: 'PluginCustomization', tagField: 'type', tag: 'plugin', label: 'plugin customization', optional: true, fnSuffix: 'plugin_customizations' },
-  { owner: 'McpServerCustomization', field: 'children', rustType: 'SkillCustomization', tagField: 'type', tag: 'skill', label: 'skill customization', optional: true, fnSuffix: 'mcp_server_skills' },
-  { owner: 'ModelSystemMessage', field: 'parts', rustType: 'ModelTextPart', tagField: 'kind', tag: 'text', label: 'text part', optional: false, fnSuffix: 'model_system_message_parts' },
+const TAGGED_CUSTOMIZATION_LISTS: readonly ITaggedCustomizationList[] = [
+  { owner: 'AutomationEntry', field: 'customizations', rustType: 'PluginCustomization', tag: 'plugin', fnSuffix: 'plugin_customizations' },
+  { owner: 'McpServerCustomization', field: 'children', rustType: 'SkillCustomization', tag: 'skill', fnSuffix: 'mcp_server_skills' },
 ];
 
-function generateTaggedVariantListSerdeHelpers(list: ITaggedVariantList): string {
-  return list.optional ? generateOptionalTaggedVariantListSerdeHelpers(list) : generateRequiredTaggedVariantListSerdeHelpers(list);
-}
-
-function generateRequiredTaggedVariantListSerdeHelpers({ rustType, tagField, tag, label, fnSuffix }: ITaggedVariantList): string {
-  return `fn serialize_${fnSuffix}<S>(
-    value: &[${rustType}],
-    serializer: S,
-) -> Result<S::Ok, S::Error>
-where
-    S: serde::Serializer,
-{
-    let mut out = Vec::with_capacity(value.len());
-    for item in value {
-        let mut raw = serde_json::to_value(item).map_err(serde::ser::Error::custom)?;
-        let serde_json::Value::Object(object) = &mut raw else {
-            return Err(serde::ser::Error::custom("${label} must serialize to an object"));
-        };
-        object.insert("${tagField}".to_owned(), serde_json::Value::String("${tag}".to_owned()));
-        out.push(raw);
-    }
-    serde::Serialize::serialize(&out, serializer)
-}
-
-fn deserialize_${fnSuffix}<'de, D>(deserializer: D) -> Result<Vec<${rustType}>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-{
-    Vec::<serde_json::Value>::deserialize(deserializer)?
-        .into_iter()
-        .map(|raw| {
-            if raw.get("${tagField}").and_then(serde_json::Value::as_str) != Some("${tag}") {
-                return Err(serde::de::Error::custom("expected ${label} ${tagField}"));
-            }
-            serde_json::from_value(raw).map_err(serde::de::Error::custom)
-        })
-        .collect()
-}`;
-}
-
-function generateOptionalTaggedVariantListSerdeHelpers({ rustType, tagField, tag, label, fnSuffix }: ITaggedVariantList): string {
+function generateTaggedCustomizationsSerdeHelpers({ rustType, tag, fnSuffix }: ITaggedCustomizationList): string {
   return `fn serialize_${fnSuffix}<S>(
     value: &Option<Vec<${rustType}>>,
     serializer: S,
@@ -765,9 +716,9 @@ where
     for item in items {
         let mut raw = serde_json::to_value(item).map_err(serde::ser::Error::custom)?;
         let serde_json::Value::Object(object) = &mut raw else {
-            return Err(serde::ser::Error::custom("${label} must serialize to an object"));
+            return Err(serde::ser::Error::custom("${tag} customization must serialize to an object"));
         };
-        object.insert("${tagField}".to_owned(), serde_json::Value::String("${tag}".to_owned()));
+        object.insert("type".to_owned(), serde_json::Value::String("${tag}".to_owned()));
         out.push(raw);
     }
     serde::Serialize::serialize(&out, serializer)
@@ -785,8 +736,8 @@ where
     items
         .into_iter()
         .map(|raw| {
-            if raw.get("${tagField}").and_then(serde_json::Value::as_str) != Some("${tag}") {
-                return Err(serde::de::Error::custom("expected ${label} ${tagField}"));
+            if raw.get("type").and_then(serde_json::Value::as_str) != Some("${tag}") {
+                return Err(serde::de::Error::custom("expected ${tag} customization type"));
             }
             serde_json::from_value(raw).map_err(serde::de::Error::custom)
         })
@@ -917,8 +868,6 @@ const STATE_ENUMS = [
   'AutomationRunStatus', 'AutomationRunOriginKind',
   'SearchTargetKind', 'SearchResultKind',
   'SearchLifecycleStatus', 'SearchCompletionReason',
-  'ModelMessageRole', 'ModelInputPartKind',
-  'ModelResponseLifecycleStatus', 'ModelStopReason',
 ];
 
 /**
@@ -948,7 +897,6 @@ const STATE_STRUCTS: { name: string; omitDiscriminants?: boolean; rustName?: str
   { name: 'ModelSourceAuthRequiredState', omitDiscriminants: true },
   { name: 'ModelSourceErrorState', omitDiscriminants: true },
   { name: 'SessionModelInfo' },
-  { name: 'ModelResponsesCapability' },
   { name: 'ModelSelection' },
   { name: 'AgentSelection' },
   { name: 'ConfigPropertySchema' },
@@ -1128,20 +1076,6 @@ const STATE_STRUCTS: { name: string; omitDiscriminants?: boolean; rustName?: str
   { name: 'SearchCompletedLifecycleState', omitDiscriminants: true },
   { name: 'SearchFailedLifecycleState', omitDiscriminants: true },
   { name: 'SearchState' },
-  { name: 'ModelSystemMessage', omitDiscriminants: true },
-  { name: 'ModelUserMessage', omitDiscriminants: true },
-  { name: 'ModelAssistantMessage', omitDiscriminants: true },
-  { name: 'ModelToolCall' },
-  { name: 'ModelToolCallResponsePart', omitDiscriminants: true },
-  // Also the element of `ModelSystemMessage.parts`, which restores `kind`
-  // through TAGGED_VARIANT_LISTS.
-  { name: 'ModelTextPart', omitDiscriminants: true },
-  { name: 'ModelDataPart', omitDiscriminants: true },
-  { name: 'ModelToolResultPart', omitDiscriminants: true },
-  { name: 'ModelResponseRunningLifecycleState', omitDiscriminants: true },
-  { name: 'ModelResponseCompletedLifecycleState', omitDiscriminants: true },
-  { name: 'ModelResponseFailedLifecycleState', omitDiscriminants: true },
-  { name: 'ModelResponseState' },
 ];
 
 const RESPONSE_PART_UNION: UnionConfig = {
@@ -1510,68 +1444,6 @@ const SEARCH_LIFECYCLE_UNION: UnionConfig = {
   unknown: true,
 };
 
-const MODEL_MESSAGE_UNION: UnionConfig = {
-  name: 'ModelMessage',
-  discriminantField: 'role',
-  doc: 'One message in the conversation a client sends in `createModelResponse`.',
-  variants: [
-    { variantName: 'System', innerType: 'ModelSystemMessage', wireValue: 'system' },
-    { variantName: 'User', innerType: 'ModelUserMessage', wireValue: 'user' },
-    { variantName: 'Assistant', innerType: 'ModelAssistantMessage', wireValue: 'assistant' },
-  ],
-  unknown: true,
-};
-
-// A second union over chat's `ResponsePartKind`: it reuses chat's markdown and
-// reasoning parts, with its own tool call variant.
-const MODEL_ASSISTANT_PART_UNION: UnionConfig = {
-  name: 'ModelAssistantPart',
-  discriminantField: 'kind',
-  doc: "One part of a model's output: markdown, reasoning, or a tool call for the caller to run.",
-  variants: [
-    { variantName: 'Markdown', innerType: 'MarkdownResponsePart', wireValue: 'markdown' },
-    { variantName: 'Reasoning', innerType: 'ReasoningResponsePart', wireValue: 'reasoning' },
-    { variantName: 'ToolCall', innerType: 'ModelToolCallResponsePart', wireValue: 'toolCall' },
-  ],
-  unknown: true,
-};
-
-const MODEL_USER_PART_UNION: UnionConfig = {
-  name: 'ModelUserPart',
-  discriminantField: 'kind',
-  doc: 'One part of a user message: text, inline data, or a tool result.',
-  variants: [
-    { variantName: 'Text', innerType: 'ModelTextPart', wireValue: 'text' },
-    { variantName: 'Data', innerType: 'ModelDataPart', wireValue: 'data' },
-    { variantName: 'ToolResult', innerType: 'ModelToolResultPart', wireValue: 'toolResult' },
-  ],
-  unknown: true,
-};
-
-// A subset of `ToolResultContent` over the same `type` discriminant.
-const MODEL_TOOL_RESULT_CONTENT_UNION: UnionConfig = {
-  name: 'ModelToolResultContent',
-  discriminantField: 'type',
-  doc: 'The tool result content a model takes: text or an embedded resource.',
-  variants: [
-    { variantName: 'Text', innerType: 'ToolResultTextContent', wireValue: 'text' },
-    { variantName: 'EmbeddedResource', innerType: 'ToolResultEmbeddedResourceContent', wireValue: 'embeddedResource' },
-  ],
-  unknown: true,
-};
-
-const MODEL_RESPONSE_LIFECYCLE_UNION: UnionConfig = {
-  name: 'ModelResponseLifecycleState',
-  discriminantField: 'status',
-  doc: 'Discriminated lifecycle of a model response.',
-  variants: [
-    { variantName: 'Running', innerType: 'ModelResponseRunningLifecycleState', wireValue: 'running' },
-    { variantName: 'Completed', innerType: 'ModelResponseCompletedLifecycleState', wireValue: 'completed' },
-    { variantName: 'Failed', innerType: 'ModelResponseFailedLifecycleState', wireValue: 'failed' },
-  ],
-  unknown: true,
-};
-
 function generateChatOrigin(project: Project): string {
   const originKind = findEnum(project, 'ChatOriginKind');
   if (!originKind) throw new Error('ChatOriginKind enum not found');
@@ -1644,7 +1516,6 @@ pub enum SnapshotState {
     Automations(Box<AutomationState>),
     AutomationRun(Box<AutomationRunState>),
     Search(Box<SearchState>),
-    ModelResponse(Box<ModelResponseState>),
     Root(Box<RootState>),
     /// A state that this version does not recognize, kept as raw JSON so it
     /// re-encodes unchanged.
@@ -1838,9 +1709,9 @@ where D: serde::Deserializer<'de>,
         lines.push('');
         lines.push(generateRunningToolCallSerdeHelpers());
       }
-      for (const list of TAGGED_VARIANT_LISTS.filter(list => list.owner === entry.name)) {
+      for (const list of TAGGED_CUSTOMIZATION_LISTS.filter(list => list.owner === entry.name)) {
         lines.push('');
-        lines.push(generateTaggedVariantListSerdeHelpers(list));
+        lines.push(generateTaggedCustomizationsSerdeHelpers(list));
       }
       if (entry.name === 'SubscribeParams') {
         lines.push('');
@@ -1921,16 +1792,6 @@ where D: serde::Deserializer<'de>,
   lines.push(generateDiscriminatedUnion(project, SEARCH_RESULT_UNION));
   lines.push('');
   lines.push(generateDiscriminatedUnion(project, SEARCH_LIFECYCLE_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_MESSAGE_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_ASSISTANT_PART_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_USER_PART_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_TOOL_RESULT_CONTENT_UNION));
-  lines.push('');
-  lines.push(generateDiscriminatedUnion(project, MODEL_RESPONSE_LIFECYCLE_UNION));
   lines.push('');
   lines.push(generateSnapshotState());
   lines.push('');
@@ -2056,10 +1917,6 @@ const ACTION_VARIANTS: {
   { type: 'search/queryChanged', variantName: 'SearchQueryChanged', tsInterface: 'SearchQueryChangedAction' },
   { type: 'search/resultsChanged', variantName: 'SearchResultsChanged', tsInterface: 'SearchResultsChangedAction' },
   { type: 'search/lifecycleChanged', variantName: 'SearchLifecycleChanged', tsInterface: 'SearchLifecycleChangedAction' },
-  { type: 'modelResponse/part', variantName: 'ModelResponsePart', tsInterface: 'ModelResponsePartAction' },
-  { type: 'modelResponse/delta', variantName: 'ModelResponseDelta', tsInterface: 'ModelResponseDeltaAction' },
-  { type: 'modelResponse/reasoning', variantName: 'ModelResponseReasoning', tsInterface: 'ModelResponseReasoningAction' },
-  { type: 'modelResponse/lifecycleChanged', variantName: 'ModelResponseLifecycleChanged', tsInterface: 'ModelResponseLifecycleChangedAction' },
   { type: 'automation/createRequested', variantName: 'AutomationCreateRequested', tsInterface: 'AutomationCreateRequestedAction', boxed: true },
   { type: 'automation/updateRequested', variantName: 'AutomationUpdateRequested', tsInterface: 'AutomationUpdateRequestedAction', boxed: true },
   { type: 'automation/set', variantName: 'AutomationSet', tsInterface: 'AutomationSetAction', boxed: true },
@@ -2146,7 +2003,7 @@ impl Serialize for ChatErrorAction {
 function generateActionsFile(project: Project): string {
   const lines: string[] = [GENERATED_HEADER];
   lines.push('#[allow(unused_imports)]');
-  lines.push('use crate::state::{AgentInfo, AgentSelection, Annotation, AnnotationEntry, AnnotationOrigin, AutomationDefinition, AutomationDefinitionPatch, AutomationEntry, AutomationRunLifecycle, AutomationRunSummary, BackgroundWork, CanvasReference, CanvasState, ChangesSummary, ChatInputAnswer, ChatInputRequest, ChatInputResponseKind, ChatInteractivity, ChatOrigin, ConfirmationOption, ContentRef, Customization, CustomizationEnablement, ErrorInfo, ErrorResponsePart, FileEditCollection, McpAuthRequirement, McpServerState, ModelSelection, ResponsePart, SessionActiveClient, SessionConfigSchema, SessionInputRequest, SideChatSelection, TerminalClaim, TerminalInfo, TextRange, ToolCallContributor, ToolCallResult, ToolCallRiskAssessment, ToolCallConfirmationReason, ToolCallCancellationReason, ToolDefinition, ToolInput, ToolResultContent, UsageInfo, Message, PendingMessageKind, MaterializedTurn, Turn, ChangesetStatus, ChangesetFile, ChangesetOperation, ChangesetOperationStatus, Changeset, Repository, ChatSummary, SearchQuery, SearchLifecycleState, SearchResult, ModelAssistantPart, ModelResponseLifecycleState, ModelSource, ModelSourceRegistration, ModelSourceRetentionPolicy, Icon};');
+  lines.push('use crate::state::{AgentInfo, AgentSelection, Annotation, AnnotationEntry, AnnotationOrigin, AutomationDefinition, AutomationDefinitionPatch, AutomationEntry, AutomationRunLifecycle, AutomationRunSummary, BackgroundWork, CanvasReference, CanvasState, ChangesSummary, ChatInputAnswer, ChatInputRequest, ChatInputResponseKind, ChatInteractivity, ChatOrigin, ConfirmationOption, ContentRef, Customization, CustomizationEnablement, ErrorInfo, ErrorResponsePart, FileEditCollection, McpAuthRequirement, McpServerState, ModelSelection, ResponsePart, SessionActiveClient, SessionConfigSchema, SessionInputRequest, SideChatSelection, TerminalClaim, TerminalInfo, TextRange, ToolCallContributor, ToolCallResult, ToolCallRiskAssessment, ToolCallConfirmationReason, ToolCallCancellationReason, ToolDefinition, ToolInput, ToolResultContent, UsageInfo, Message, PendingMessageKind, MaterializedTurn, Turn, ChangesetStatus, ChangesetFile, ChangesetOperation, ChangesetOperationStatus, Changeset, Repository, ChatSummary, SearchQuery, SearchLifecycleState, SearchResult, ModelSource, ModelSourceRegistration, ModelSourceRetentionPolicy, Icon};');
   lines.push('');
   // ActionType enum
   lines.push('// ─── ActionType ──────────────────────────────────────────────────────\n');
@@ -2249,7 +2106,7 @@ pub struct ActionEnvelope {
 
 // ─── Commands File Generator ─────────────────────────────────────────────────
 
-const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity', 'ModelToolMode', 'ModelRequesterKind'];
+const COMMAND_ENUMS = ['ReconnectResultType', 'ChatSourceKind', 'ChatMoveDestinationKind', 'PathStyle', 'ContentEncoding', 'CompletionItemKind', 'ResourceType', 'ResourceWriteMode', 'AuthenticateTargetKind', 'AutomationProblemSeverity'];
 
 const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; rustName?: string }[] = [
   { name: 'CreateTcpConnectionParams' }, { name: 'CreateTcpConnectionResult' },
@@ -2292,7 +2149,6 @@ const COMMAND_STRUCTS: { name: string; omitDiscriminants?: boolean; rustName?: s
   { name: 'ResourceRequestParams' }, { name: 'ResourceRequestResult' },
   { name: 'CreateResourceWatchParams' }, { name: 'CreateResourceWatchResult' },
   { name: 'CreateSearchParams' }, { name: 'CreateSearchResult' },
-  { name: 'ModelRequester' }, { name: 'CreateModelResponseParams' }, { name: 'CreateModelResponseResult' },
   { name: 'FetchTurnsParams' }, { name: 'FetchTurnsResult' },
   { name: 'UnsubscribeParams' }, { name: 'DispatchActionParams' },
   { name: 'McpServerAuthenticateTarget', omitDiscriminants: true },
@@ -2357,7 +2213,7 @@ function generateCommandsFile(project: Project): string {
   lines.push('#[allow(unused_imports)]');
   lines.push('use crate::actions::{ActionEnvelope, StateAction};');
   lines.push('#[allow(unused_imports)]');
-  lines.push('use crate::state::{AgentSelection, AutomationDefinition, AutomationSchedule, AutomationSessionTemplate, AutomationTrigger, AutomationTriggerDefinition, ChannelFlowControl, ChannelReceiveLimits, ContentRef, Message, MessageAttachment, ModelMessage, ModelSelection, ResumedChannelSubscription, SessionActiveClient, SessionConfigSchema, SessionSummary, SideChatSelection, Snapshot, SnapshotState, SearchCapability, SearchQuery, TcpConnectionsCapability, TelemetryCapabilities, TerminalClaim, TextRange, ToolDefinition, Turn};');
+  lines.push('use crate::state::{AgentSelection, AutomationDefinition, AutomationSchedule, AutomationSessionTemplate, AutomationTrigger, AutomationTriggerDefinition, ChannelFlowControl, ChannelReceiveLimits, ContentRef, Message, MessageAttachment, ModelSelection, ResumedChannelSubscription, SessionActiveClient, SessionConfigSchema, SessionSummary, SideChatSelection, Snapshot, SnapshotState, SearchCapability, SearchQuery, TcpConnectionsCapability, TelemetryCapabilities, TerminalClaim, TextRange, Turn};');
   lines.push('');
 
   lines.push('// ─── Enums ────────────────────────────────────────────────────────────\n');
@@ -2907,11 +2763,6 @@ function checkExhaustiveness(project: Project): void {
     'SearchTarget',                 // SEARCH_TARGET_UNION discriminated union
     'SearchResult',                 // SEARCH_RESULT_UNION discriminated union
     'SearchLifecycleState',              // SEARCH_LIFECYCLE_UNION discriminated union
-    'ModelMessage',                 // MODEL_MESSAGE_UNION discriminated union
-    'ModelAssistantPart',           // MODEL_ASSISTANT_PART_UNION discriminated union
-    'ModelUserPart',                // MODEL_USER_PART_UNION discriminated union
-    'ModelToolResultContent',       // MODEL_TOOL_RESULT_CONTENT_UNION discriminated union
-    'ModelResponseLifecycleState',  // MODEL_RESPONSE_LIFECYCLE_UNION discriminated union
     'FileSearchTargetBase',         // base interface, flattened into the file search target structs via `extends`
     'SearchResultBase',             // base interface, flattened into the search result structs via `extends`
     'ToolCallConfirmationState',    // TOOL_CALL_CONFIRMATION_STATE_UNION discriminated union

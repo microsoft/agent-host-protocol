@@ -65,7 +65,6 @@ type _ExpectedCommands =
   | 'disposeTerminal'
   | 'createResourceWatch'
   | 'createSearch'
-  | 'createModelResponse'
   | 'listSessions'
   | 'resourceRead'
   | 'resourceWrite'

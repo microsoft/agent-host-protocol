@@ -270,38 +270,6 @@ class ReducersTest {
     }
 
     @Test
-    fun `model response reducer streams under an unknown lifecycle and keeps unknown parts`() {
-        val unknownPart = ModelAssistantPartUnknown(buildJsonObject { put("kind", "image") })
-        val state = ModelResponseState(
-            parts = listOf(
-                ModelAssistantPartMarkdown(MarkdownResponsePart(kind = ResponsePartKind.MARKDOWN, id = "p1", content = "a")),
-                ModelAssistantPartMarkdown(MarkdownResponsePart(kind = ResponsePartKind.MARKDOWN, id = "p1", content = "b")),
-            ),
-            lifecycle = ModelResponseLifecycleStateUnknown(buildJsonObject { put("status", "paused") }),
-        )
-        val afterPart = ModelResponseReducer.reduce(
-            state,
-            StateActionModelResponsePart(ModelResponsePartAction(type = ActionType.MODEL_RESPONSE_PART, part = unknownPart)),
-        )
-        val afterDelta = modelResponseReducer(
-            afterPart,
-            StateActionModelResponseDelta(
-                ModelResponseDeltaAction(type = ActionType.MODEL_RESPONSE_DELTA, partId = "p1", content = "!"),
-            ),
-        )
-
-        // An unknown lifecycle is not final, and only the first part with the ID is updated.
-        assertEquals(
-            listOf(
-                ModelAssistantPartMarkdown(MarkdownResponsePart(kind = ResponsePartKind.MARKDOWN, id = "p1", content = "a!")),
-                ModelAssistantPartMarkdown(MarkdownResponsePart(kind = ResponsePartKind.MARKDOWN, id = "p1", content = "b")),
-                unknownPart,
-            ),
-            afterDelta.parts,
-        )
-    }
-
-    @Test
     fun `changeset reducer cleared returns identity on already-empty state`() {
         val cs = ChangesetState(status = ChangesetStatus.READY, files = emptyList())
         val cleared = StateActionChangesetCleared(

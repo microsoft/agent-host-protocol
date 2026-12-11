@@ -205,18 +205,6 @@ internal static class GeneratedActionMetadata
             case ChatWorkingDirectorySetAction value:
                 actionType = value.Type;
                 return true;
-            case ModelResponseDeltaAction value:
-                actionType = value.Type;
-                return true;
-            case ModelResponseLifecycleChangedAction value:
-                actionType = value.Type;
-                return true;
-            case ModelResponsePartAction value:
-                actionType = value.Type;
-                return true;
-            case ModelResponseReasoningAction value:
-                actionType = value.Type;
-                return true;
             case ResourceWatchChangedAction value:
                 actionType = value.Type;
                 return true;
