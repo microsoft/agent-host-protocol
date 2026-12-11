@@ -276,16 +276,32 @@ public static class Reducers
     private static void RefreshChatStatus(ChatState state) =>
         state.Status = ChatSummaryStatus(state, null);
 
-    private static string AddMillisecondsToTimestamp(string timestamp, long milliseconds) =>
-        DateTimeOffset.Parse(
+    private static string? AddMillisecondsToTimestamp(string timestamp, long milliseconds)
+    {
+        if (!DateTimeOffset.TryParse(
                 timestamp,
                 System.Globalization.CultureInfo.InvariantCulture,
-                System.Globalization.DateTimeStyles.AssumeUniversal)
+                System.Globalization.DateTimeStyles.AssumeUniversal,
+                out DateTimeOffset parsed))
+        {
+            return null;
+        }
+
+        DateTimeOffset utc = parsed.ToUniversalTime();
+        long maxAddMs = (DateTimeOffset.MaxValue.Ticks - utc.Ticks) / TimeSpan.TicksPerMillisecond;
+        long minAddMs = (DateTimeOffset.MinValue.Ticks - utc.Ticks) / TimeSpan.TicksPerMillisecond;
+        if (milliseconds < minAddMs || milliseconds > maxAddMs)
+        {
+            return null;
+        }
+
+        return utc
             .AddMilliseconds(milliseconds)
             .UtcDateTime
             .ToString(
                 "yyyy-MM-ddTHH:mm:ss.fffZ",
                 System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     // ─── Active-turn helpers ───────────────────────────────────────────────
 
@@ -360,7 +376,10 @@ public static class Reducers
         };
 
         state.Turns.Add(new Turn(turn));
-        state.ModifiedAt = AddMillisecondsToTimestamp(active.StartedAt, turn.Duration ?? 0);
+        if (AddMillisecondsToTimestamp(active.StartedAt, turn.Duration ?? 0) is string updatedModifiedAt)
+        {
+            state.ModifiedAt = updatedModifiedAt;
+        }
         state.Status = ChatSummaryStatus(state, terminalStatus);
         return ReduceOutcome.Applied;
     }

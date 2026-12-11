@@ -1050,10 +1050,22 @@ public func sessionReducer(state: SessionState, action: StateAction) -> SessionS
 
 // MARK: - Helpers
 
-private func addMillisecondsToTimestamp(_ timestamp: String, _ duration: Int) -> String {
+private let minRFC3339Millis: Int64 = -62_135_596_800_000 // 0001-01-01T00:00:00.000Z
+private let maxRFC3339Millis: Int64 = 253_402_300_799_999 // 9999-12-31T23:59:59.999Z
+
+private func addMillisecondsToTimestamp(_ timestamp: String, _ duration: Int) -> String? {
     guard let start = iso8601TimestampFormatter.date(from: timestamp)
         ?? iso8601TimestampParser.date(from: timestamp) else {
-        preconditionFailure("Invalid ISO 8601 timestamp: \(timestamp)")
+        return nil
+    }
+    let startSeconds = start.timeIntervalSince1970
+    guard startSeconds.isFinite, startSeconds >= -1e12, startSeconds <= 1e12 else {
+        return nil
+    }
+    let startMillis = Int64((startSeconds * 1_000.0).rounded())
+    let (endMillis, overflow) = startMillis.addingReportingOverflow(Int64(duration))
+    guard !overflow, endMillis >= minRFC3339Millis, endMillis <= maxRFC3339Millis else {
+        return nil
     }
     return iso8601TimestampFormatter.string(
         from: start.addingTimeInterval(Double(duration) / 1_000)
@@ -1264,7 +1276,9 @@ private func endTurn(
     next.turns.append(.materialized(turn))
     next.activeTurn = nil
     next.status = chatSummaryStatus(next, terminalStatus: terminalStatus)
-    next.modifiedAt = addMillisecondsToTimestamp(activeTurn.startedAt, turn.duration ?? 0)
+    if let updated = addMillisecondsToTimestamp(activeTurn.startedAt, turn.duration ?? 0) {
+        next.modifiedAt = updated
+    }
     return next
 }
 
