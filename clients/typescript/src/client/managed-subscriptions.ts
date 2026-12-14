@@ -156,8 +156,10 @@ export class ManagedSubscriptionManager {
   private readonly client: AhpClient;
   private readonly eventBuffer: number;
   private readonly entries = new Map<URI, Entry>();
+  private readonly pendingDisposals = new Set<Promise<void>>();
   private nextHolderId = 1;
   private closed = false;
+  private closePromise: Promise<void> | null = null;
 
   constructor(client: AhpClient, options: { eventBuffer?: number } = {}) {
     this.client = client;
@@ -204,7 +206,7 @@ export class ManagedSubscriptionManager {
 
     const lease = this.createLease<TState, TEvent>(entry, owner);
     if (entry.holders.size === 1) {
-      void this.start(entry, options);
+      void this.trackDisposal(this.start(entry, options));
     }
     return lease;
   }
@@ -235,14 +237,24 @@ export class ManagedSubscriptionManager {
 
   /** Release every managed subscription and reject future acquires. */
   async close(): Promise<void> {
-    if (this.closed) return;
+    if (this.closePromise) {
+      await this.closePromise;
+      return;
+    }
     this.closed = true;
     const entries = [...this.entries.values()];
     this.entries.clear();
-    await Promise.all(entries.map(entry => this.disposeEntry(
-      entry,
-      'managed subscription manager closed',
-    )));
+    const closing = (async () => {
+      await Promise.all(entries.map(entry => this.trackDisposal(this.disposeEntry(
+        entry,
+        'managed subscription manager closed',
+      ))));
+      while (this.pendingDisposals.size > 0) {
+        await Promise.all([...this.pendingDisposals]);
+      }
+    })();
+    this.closePromise = closing;
+    await closing;
   }
 
   private createLease<
@@ -264,7 +276,7 @@ export class ManagedSubscriptionManager {
         entry.holders.delete(holderId);
         if (entry.holders.size === 0 && this.entries.get(entry.uri) === entry) {
           this.entries.delete(entry.uri);
-          void this.disposeEntry(entry, 'managed subscription released before ready');
+          void this.trackDisposal(this.disposeEntry(entry, 'managed subscription released before ready'));
         }
       },
     };
@@ -287,15 +299,25 @@ export class ManagedSubscriptionManager {
     } catch (cause) {
       if (this.entries.get(entry.uri) !== entry) return;
       this.entries.delete(entry.uri);
-      try {
-        await this.client.unsubscribe(entry.uri);
-      } catch {
-        // best-effort teardown; the original subscribe failure is surfaced via fail()
-      }
+      await this.trackDisposal((async () => {
+        try {
+          await this.client.unsubscribe(entry.uri);
+        } catch {
+          // best-effort teardown; the original subscribe failure is surfaced via fail()
+        }
+      })());
       const error = cause instanceof Error ? cause : new Error(String(cause));
       entry.subscription.fail(error);
       entry.events.close();
     }
+  }
+
+  private trackDisposal(task: Promise<void>): Promise<void> {
+    this.pendingDisposals.add(task);
+    void task.finally(() => {
+      this.pendingDisposals.delete(task);
+    });
+    return task;
   }
 
   private async pump(entry: Entry, source: Subscription): Promise<void> {
