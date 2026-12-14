@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Validate WebSocket URL schemes in Swift `URLSessionWebSocketTransport` before creating `URLSessionWebSocketTask`, mark the transport closed after a clean peer close, return `nil` from `recv()` once closed, and only treat `NSURLErrorCancelled` as a clean close when initiated by `close()`.",
+  "targets": ["swift"]
+}
