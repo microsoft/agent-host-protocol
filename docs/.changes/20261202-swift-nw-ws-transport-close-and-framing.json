@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Swift `NWConnectionWebSocketTransport` buffered multi-frame parsing (preventing stalls when fragmented or control frames arrive in the same TCP read), surface abnormal WebSocket close codes and unexpected TCP EOF as `TransportError.io`, validate RFC 6455 close/control/fragmented framing without integer-overflow traps, and guard out-of-range URL ports.",
+  "targets": ["swift"]
+}
