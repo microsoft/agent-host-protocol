@@ -55,6 +55,20 @@ An AHP host implementation can use ACP as its agent backend protocol. The intern
 
 The host is acting as a bridge: it speaks AHP upstream (to clients) and ACP downstream (to agents). The agent event mapper is the translation layer between the two.
 
+### Session ID Mapping
+
+One important lifecycle difference sits at the host boundary: **who allocates the session identifier**.
+
+- In **AHP**, the client chooses the session URI (`ahp-session:/<uuid>`) up front in `createSession` and may batch `subscribe` alongside it.
+- In **ACP**, the agent allocates `sessionId` and returns it from `session/new` (`NewSessionRequest` has no client-chosen `sessionId` field).
+
+Because an AHP host cannot pass the client-chosen URI straight through to ACP, the host owns and persists a bidirectional mapping (`ahp-session:` URI ↔ ACP `sessionId`):
+
+1. **Absorb `session/new` with `creating → ready`.** On `createSession`, the host immediately creates session state at the client's URI with `lifecycle: 'creating'` (so a batched `subscribe` succeeds), calls ACP `session/new` asynchronously, persists the `ahp-session:` URI ↔ `sessionId` mapping, and emits `session/ready` (or `session/creationFailed` on error).
+2. **Persist the mapping across restarts.** When reconnecting or serving `listSessions`, `subscribe`, and ACP `session/load` / `session/resume`, the host resolves the same AHP URI back to its recorded ACP `sessionId`.
+3. **Surface pre-existing ACP sessions cleanly.** For ACP sessions discovered from the agent that were not created through AHP, the host synthesizes a stable `ahp-session:` URI and records it in the mapping so clients still see a single opaque URI space.
+4. **Keep ACP IDs behind the host boundary.** Clients only ever address `ahp-session:` URIs; the underlying ACP `sessionId` remains a host-internal detail.
+
 ## The Mutex Analogy
 
 A useful mental model: **AHP is a mutex over ACP.**
