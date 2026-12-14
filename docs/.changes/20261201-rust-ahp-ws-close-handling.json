@@ -1,5 +1,5 @@
 {
   "type": "fixed",
-  "message": "Surface abnormal WebSocket close frames as `TransportError::Io` in `ahp-ws`, and make `WebSocketTransport::close` idempotent when already closed.",
+  "message": "Surface abnormal WebSocket close frames as `TransportError::Io` in `ahp-ws`, make `WebSocketTransport::close` idempotent when already closed, and return `TransportError::Closed` from `send()` after local or clean remote close.",
   "targets": ["rust"]
 }
