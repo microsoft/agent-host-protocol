@@ -2,6 +2,7 @@ package ahp
 
 import (
 	"encoding/json"
+	"math"
 	"time"
 
 	"github.com/microsoft/agent-host-protocol/clients/go/ahptypes"
@@ -25,16 +26,25 @@ const (
 	ReduceOutcomeOutOfScope
 )
 
-func addMillisecondsToTimestamp(timestamp string, duration int64) string {
+const (
+	minRFC3339Ms int64 = -62_135_596_800_000 // 0001-01-01T00:00:00.000Z
+	maxRFC3339Ms int64 = 253_402_300_799_999 // 9999-12-31T23:59:59.999Z
+)
+
+func addMillisecondsToTimestamp(timestamp string, duration int64) (string, bool) {
 	start, err := time.Parse(time.RFC3339Nano, timestamp)
 	if err != nil {
-		panic("invalid ISO 8601 timestamp: " + timestamp)
+		return "", false
 	}
-	delta := time.Duration(duration) * time.Millisecond
-	if int64(delta/time.Millisecond) != duration {
-		panic("timestamp duration overflows time.Duration")
+	startMs := start.UTC().UnixMilli()
+	if (duration > 0 && startMs > math.MaxInt64-duration) || (duration < 0 && startMs < math.MinInt64-duration) {
+		return "", false
 	}
-	return start.Add(delta).UTC().Format("2006-01-02T15:04:05.000Z")
+	endMs := startMs + duration
+	if endMs < minRFC3339Ms || endMs > maxRFC3339Ms {
+		return "", false
+	}
+	return time.UnixMilli(endMs).UTC().Format("2006-01-02T15:04:05.000Z"), true
 }
 
 // ─── Status helpers ────────────────────────────────────────────────────
@@ -258,7 +268,9 @@ func endTurn(state *ahptypes.ChatState, turnID string, duration int64, turnState
 	}
 
 	state.Turns = append(state.Turns, ahptypes.Turn{Value: &turn})
-	state.ModifiedAt = addMillisecondsToTimestamp(active.StartedAt, duration)
+	if updated, ok := addMillisecondsToTimestamp(active.StartedAt, duration); ok {
+		state.ModifiedAt = updated
+	}
 	state.Status = summaryStatus(state, terminalStatus)
 	return ReduceOutcomeApplied
 }

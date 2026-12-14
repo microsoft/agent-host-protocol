@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Complete turns normally while preserving `ChatState.modifiedAt` when `activeTurn.startedAt` is unparseable or `startedAt + duration` falls outside `[0001-01-01T00:00:00.000Z, 9999-12-31T23:59:59.999Z]` across the canonical TypeScript reducer and all six SDK clients, instead of throwing, panicking, or leaving the turn stuck in progress.",
+  "targets": ["spec", "typescript", "rust", "go", "swift", "dotnet", "kotlin"]
+}
