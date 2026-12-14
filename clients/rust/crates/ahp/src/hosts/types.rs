@@ -293,6 +293,16 @@ pub enum HostError {
     #[error("host {0} runtime is no longer active")]
     HostShutDown(HostId),
 
+    /// The host is still registered but has no live connection: its
+    /// transport dropped and no reconnect has replaced it yet. Returned
+    /// by [`HostClientHandle`] methods and by
+    /// [`super::MultiHostClient::dispatch`] and
+    /// [`super::MultiHostClient::subscribe`]. Retry, or acquire a fresh
+    /// handle via [`super::MultiHostClient::client`], once the host is
+    /// connected again.
+    #[error("host {0} is not currently connected")]
+    HostNotConnected(HostId),
+
     /// The configured [`super::ClientIdStore`] failed to load or persist
     /// a host's `clientId`. Surfaced from
     /// [`super::MultiHostClient::add_host`] when the underlying I/O
@@ -317,7 +327,9 @@ pub enum HostError {
 /// verify that the host is still on the same `generation` it was when
 /// the handle was minted; if a reconnect has occurred, dispatching
 /// returns [`HostError::HostReconnected`] instead of silently writing to
-/// the new connection.
+/// the new connection. While the host is disconnected and no reconnect
+/// has replaced the connection yet, dispatching returns
+/// [`HostError::HostNotConnected`].
 #[derive(Clone)]
 pub struct HostClientHandle {
     pub(super) host_id: HostId,
@@ -337,7 +349,8 @@ impl HostClientHandle {
         self.generation
     }
 
-    /// Validate this handle against the host's shutdown state and current generation.
+    /// Validate this handle against the host's shutdown state, current
+    /// generation, and current connection.
     pub async fn check_alive(&self) -> Result<(), HostError> {
         let state = self.shared.lock().await;
         if state.shut_down {
@@ -350,11 +363,19 @@ impl HostClientHandle {
                 current_generation: state.generation,
             });
         }
+        if !state
+            .current_client
+            .as_ref()
+            .is_some_and(|current| current.same_connection(&self.client))
+        {
+            return Err(HostError::HostNotConnected(self.host_id.clone()));
+        }
         Ok(())
     }
 
     /// Dispatch an action through this connection, refusing if the
-    /// connection has been replaced by a reconnect.
+    /// connection has been replaced by a reconnect or the host is
+    /// currently disconnected.
     pub async fn dispatch(
         &self,
         channel: ahp_types::common::Uri,
@@ -365,7 +386,8 @@ impl HostClientHandle {
     }
 
     /// Issue an arbitrary JSON-RPC request through this connection,
-    /// refusing if the connection has been replaced by a reconnect.
+    /// refusing if the connection has been replaced by a reconnect or the
+    /// host is currently disconnected.
     pub async fn request<P, R>(&self, method: &str, params: P) -> Result<R, HostError>
     where
         P: serde::Serialize,
@@ -376,7 +398,10 @@ impl HostClientHandle {
     }
 
     /// Borrow the underlying [`Client`] for advanced use. The caller is
-    /// responsible for not holding it past the next reconnect.
+    /// responsible for not holding it past the next reconnect. This does
+    /// not run [`Self::check_alive`], so the returned `Client` may
+    /// already be shut down after a transport drop; requests on it then
+    /// fail with [`ClientError::Shutdown`].
     pub fn raw_client(&self) -> &Client {
         &self.client
     }
