@@ -8,7 +8,7 @@ import type { URI } from '../../types/common/state.js';
 import type { AgentInfo } from '../../types/channels-root/state.js';
 import type { TerminalInfo } from '../../types/channels-terminal/state.js';
 import type { SessionSummary } from '../../types/channels-session/state.js';
-import type { AutomationCapabilities } from '../../types/common/commands.js';
+import type { AutomationCapabilities, SubscribeResult } from '../../types/common/commands.js';
 import type { ClientEvent, SubscriptionEvent } from '../events.js';
 import { AhpClientError } from '../error.js';
 import type { ClientIdStore } from './client-id-store.js';
@@ -211,6 +211,13 @@ export type HostEvent =
       readonly hostId: HostId;
       /** Generation the new connection lives on. */
       readonly generation: number;
+    }
+  | {
+      readonly type: 'resubscribed';
+      readonly hostId: HostId;
+      readonly channel: URI;
+      readonly generation: number;
+      readonly result: SubscribeResult;
     }
   | { readonly type: 'removed'; readonly hostId: HostId };
 

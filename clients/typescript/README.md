@@ -225,13 +225,17 @@ for await (const event of multi.events()) {
 
 Each host runs its own reconnect supervisor with the configured
 `ReconnectPolicy` (defaults to exponential backoff from 250 ms to 30 s
-with 25 % jitter), re-subscribes to known URIs after reconnects, and
-mirrors root state plus a session-summary cache so `MultiHostClient
-.aggregatedSessions()` and `aggregatedAgents()` are snapshot reads,
-not fan-out subscriptions. Every successful (re)connect bumps a per-
-host `generation` counter; `HostClientHandle`s minted at an earlier
-generation throw `HostReconnectedError` instead of silently writing to
-the new connection.
+with 25 % jitter), re-subscribes to known URIs after reconnects (a URI
+subscribed with a `view` is subscribed again with its options rather
+than through the handshake), and mirrors root state plus a
+session-summary cache so `MultiHostClient.aggregatedSessions()` and
+`aggregatedAgents()` are snapshot reads, not fan-out subscriptions.
+Every successful (re)connect bumps a per-host `generation` counter;
+`HostClientHandle`s minted at an earlier generation throw
+`HostReconnectedError` instead of silently writing to the new
+connection. Each URI subscribed again with a `view` emits a
+`resubscribed` host event carrying its fresh `SubscribeResult`, so a
+mirror can reseed that channel before `connected` fires.
 
 Persistent `clientId`s are pluggable via the `ClientIdStore`
 interface. The default `InMemoryClientIdStore` is session-stable;
