@@ -1,0 +1,7 @@
+{
+  "type": "added",
+  "message": "Add optional `_meta` to `ChatInputRequest` and the `chat/inputCompleted` action so hosts and clients can attach provider-specific context to an input request and to its completion.",
+  "issues": [
+    763
+  ]
+}

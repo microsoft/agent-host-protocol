@@ -674,6 +674,8 @@ export interface ChatInputRequest {
   questions?: ChatInputQuestion[];
   /** Current draft or submitted answers, keyed by question ID */
   answers?: Record<string, ChatInputAnswer>;
+  /** Additional provider-specific metadata for this input request. */
+  _meta?: Record<string, unknown>;
 }
 
 /**

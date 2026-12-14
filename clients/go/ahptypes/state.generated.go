@@ -2419,6 +2419,8 @@ type ChatInputRequest struct {
 	Questions []ChatInputQuestion `json:"questions,omitempty"`
 	// Current draft or submitted answers, keyed by question ID
 	Answers map[string]ChatInputAnswer `json:"answers,omitempty"`
+	// Additional provider-specific metadata for this input request.
+	Meta map[string]json.RawMessage `json:"_meta,omitempty"`
 }
 
 // A zero-based position within a textual document.

@@ -15,6 +15,7 @@ InputRequestResponsePart {
     url?: URI
     questions?: ChatInputQuestion[]
     answers?: Record<string, ChatInputAnswer>
+    _meta?: Record<string, unknown>
   }
   response?: 'accept' | 'decline' | 'cancel'
 }

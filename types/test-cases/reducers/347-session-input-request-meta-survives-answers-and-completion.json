@@ -1,0 +1,120 @@
+{
+  "description": "session input request _meta survives answer changes and completion, while _meta on chat/inputCompleted is not recorded in state",
+  "reducer": "chat",
+  "initial": {
+    "turns": [],
+    "activeTurn": {
+      "id": "turn-1",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "message": {
+        "text": "Set up",
+        "origin": {
+          "kind": "user"
+        }
+      },
+      "responseParts": [],
+      "usage": null
+    },
+    "resource": "copilot:/test-session",
+    "title": "Test Session",
+    "status": 8,
+    "modifiedAt": "1970-01-01T00:00:01.000Z"
+  },
+  "actions": [
+    {
+      "type": "chat/inputRequested",
+      "request": {
+        "id": "ask-1",
+        "message": "Which package manager?",
+        "questions": [
+          {
+            "id": "pm",
+            "kind": "text",
+            "message": "Package manager",
+            "required": true
+          }
+        ],
+        "_meta": {
+          "example.purpose": "askUser"
+        }
+      }
+    },
+    {
+      "type": "chat/inputAnswerChanged",
+      "requestId": "ask-1",
+      "questionId": "pm",
+      "answer": {
+        "state": "draft",
+        "value": {
+          "kind": "text",
+          "value": "pnpm"
+        }
+      }
+    },
+    {
+      "type": "chat/inputCompleted",
+      "requestId": "ask-1",
+      "response": "accept",
+      "answers": {
+        "pm": {
+          "state": "submitted",
+          "value": {
+            "kind": "text",
+            "value": "pnpm"
+          }
+        }
+      },
+      "_meta": {
+        "example.responseSource": "human"
+      }
+    }
+  ],
+  "expected": {
+    "turns": [],
+    "activeTurn": {
+      "id": "turn-1",
+      "startedAt": "1970-01-01T00:00:01.000Z",
+      "message": {
+        "text": "Set up",
+        "origin": {
+          "kind": "user"
+        }
+      },
+      "responseParts": [
+        {
+          "kind": "inputRequest",
+          "request": {
+            "id": "ask-1",
+            "message": "Which package manager?",
+            "questions": [
+              {
+                "id": "pm",
+                "kind": "text",
+                "message": "Package manager",
+                "required": true
+              }
+            ],
+            "_meta": {
+              "example.purpose": "askUser"
+            },
+            "answers": {
+              "pm": {
+                "state": "submitted",
+                "value": {
+                  "kind": "text",
+                  "value": "pnpm"
+                }
+              }
+            }
+          },
+          "response": "accept"
+        }
+      ],
+      "usage": null
+    },
+    "resource": "copilot:/test-session",
+    "title": "Test Session",
+    "status": 8,
+    "modifiedAt": "1970-01-01T00:00:01.000Z"
+  }
+}
