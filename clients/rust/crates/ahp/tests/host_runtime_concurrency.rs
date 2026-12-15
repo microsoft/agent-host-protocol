@@ -16,6 +16,8 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
+/// Mirrors the runtime's private bound.
+const MAX_CONCURRENT_SUBSCRIBES: usize = 8;
 const QUIET: Duration = Duration::from_millis(300);
 
 struct Wire {
@@ -282,15 +284,27 @@ async fn abandoned_subscribes_are_not_sent() {
     let (harness, mut peer) = Harness::connect().await;
     let held = harness.subscribe("ahp-chat:/held");
     let request_held = peer.expect_subscribe("ahp-chat:/held").await;
+    // Queued behind the same channel.
     harness.abandoned_subscribe("ahp-chat:/held").await;
+
+    let mut tasks = Vec::new();
+    let mut requests = Vec::new();
+    for i in 1..MAX_CONCURRENT_SUBSCRIBES {
+        let uri = format!("ahp-chat:/{i}");
+        tasks.push(harness.subscribe(&uri));
+        requests.push(peer.expect_subscribe(&uri).await);
+    }
+    // Queued behind the concurrency bound.
+    harness.abandoned_subscribe("ahp-chat:/queued").await;
 
     peer.reply(&request_held, json!({})).await;
     assert_eq!(finished(held).await, Ok(()));
+    peer.reply(&requests[0], json!({})).await;
     let after = harness.subscribe("ahp-chat:/after");
     // Only the live caller reaches the host.
     peer.expect_subscribe("ahp-chat:/after").await;
     assert!(peer.try_next(QUIET).await.is_none());
-    drop(after);
+    drop((after, tasks));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -385,5 +399,138 @@ async fn manual_reconnect_waits_for_the_running_subscribe_and_keeps_later_comman
             Ok(()),
             "drop_connection={drop_connection}"
         );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn slow_subscribe_does_not_hold_up_other_channels_or_events() {
+    let (mut harness, mut peer) = Harness::connect().await;
+    let a = harness.subscribe("ahp-chat:/a");
+    let request_a = peer.expect_subscribe("ahp-chat:/a").await;
+
+    let b = harness.subscribe("ahp-session:/b");
+    let request_b = peer.expect_subscribe("ahp-session:/b").await;
+    peer.reply(&request_b, json!({})).await;
+    assert_eq!(finished(b).await, Ok(()));
+    peer.push_action(1).await;
+    assert_eq!(harness.fan_out_count().await, 1);
+
+    peer.reply(&request_a, json!({})).await;
+    assert_eq!(finished(a).await, Ok(()));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn subscribes_in_flight_are_bounded() {
+    let (harness, mut peer) = Harness::connect().await;
+    let mut tasks = Vec::new();
+    let mut requests = Vec::new();
+    for i in 0..MAX_CONCURRENT_SUBSCRIBES {
+        let uri = format!("ahp-chat:/{i}");
+        tasks.push(harness.subscribe(&uri));
+        requests.push(peer.expect_subscribe(&uri).await);
+    }
+    let extra = harness.subscribe("ahp-chat:/extra");
+    assert!(peer.try_next(QUIET).await.is_none(), "bound exceeded");
+
+    peer.reply(&requests[0], json!({})).await;
+    let request_extra = peer.expect_subscribe("ahp-chat:/extra").await;
+    for request in requests.iter().skip(1).chain([&request_extra]) {
+        peer.reply(request, json!({})).await;
+    }
+    for task in tasks.into_iter().chain([extra]) {
+        assert_eq!(finished(task).await, Ok(()));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn ops_on_one_channel_keep_their_order() {
+    let (harness, mut peer) = Harness::connect().await;
+    let first = harness.subscribe("ahp-chat:/x");
+    let request_first = peer.expect_subscribe("ahp-chat:/x").await;
+    let unsubscribe = {
+        let (multi, host) = (harness.multi.clone(), harness.host.clone());
+        tokio::spawn(async move { multi.unsubscribe(&host, "ahp-chat:/x".to_string()).await })
+    };
+    settle().await;
+    let second = harness.subscribe("ahp-chat:/x");
+    assert!(peer.try_next(QUIET).await.is_none(), "overtook subscribe");
+    assert!(!unsubscribe.is_finished());
+
+    peer.reply(&request_first, json!({})).await;
+    assert_eq!(finished(first).await, Ok(()));
+    let unsubscribe_message = peer.next().await;
+    assert_eq!(unsubscribe_message["method"], "unsubscribe");
+    assert_eq!(unsubscribe_message["params"]["channel"], "ahp-chat:/x");
+    assert!(unsubscribe.await.unwrap().is_ok());
+    let request_second = peer.expect_subscribe("ahp-chat:/x").await;
+    peer.reply(&request_second, json!({})).await;
+    assert_eq!(finished(second).await, Ok(()));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn dispatch_waits_for_earlier_subscribes_and_holds_later_ones() {
+    let (harness, mut peer) = Harness::connect().await;
+    let a = harness.subscribe("ahp-chat:/a");
+    let request_a = peer.expect_subscribe("ahp-chat:/a").await;
+    // Queued behind a when the dispatch arrives.
+    let a_again = harness.subscribe("ahp-chat:/a");
+    settle().await;
+    let c = harness.subscribe("ahp-chat:/c");
+    let request_c = peer.expect_subscribe("ahp-chat:/c").await;
+    let dispatch = harness.dispatch();
+    settle().await;
+    let b = harness.subscribe("ahp-chat:/b");
+    assert!(peer.try_next(QUIET).await.is_none(), "dispatch overtook");
+
+    peer.reply(&request_a, json!({})).await;
+    assert_eq!(finished(a).await, Ok(()));
+    let request_a_again = peer.expect_subscribe("ahp-chat:/a").await;
+    peer.reply(&request_c, json!({})).await;
+    assert_eq!(finished(c).await, Ok(()));
+    assert!(peer.try_next(QUIET).await.is_none(), "a still running");
+    peer.reply(&request_a_again, json!({})).await;
+    assert_eq!(finished(a_again).await, Ok(()));
+    assert_eq!(peer.next().await["method"], "dispatchAction");
+    assert_eq!(finished(dispatch).await, Ok(()));
+    let request_b = peer.expect_subscribe("ahp-chat:/b").await;
+    peer.reply(&request_b, json!({})).await;
+    assert_eq!(finished(b).await, Ok(()));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn pending_work_fails_with_the_connection_instead_of_running_on_the_next() {
+    let (mut harness, mut peer) = Harness::connect().await;
+    let kept = harness.subscribe("ahp-session:/kept");
+    let request = peer.expect_subscribe("ahp-session:/kept").await;
+    peer.reply(&request, json!({})).await;
+    assert_eq!(finished(kept).await, Ok(()));
+
+    for round in 0..5 {
+        let first = format!("ahp-chat:/r{round}-0");
+        let mut tasks = vec![harness.subscribe(&first)];
+        peer.expect_subscribe(&first).await;
+        // Queued behind the running subscribe on the same channel.
+        tasks.push(harness.subscribe(&first));
+        settle().await;
+        for i in 1..MAX_CONCURRENT_SUBSCRIBES {
+            let uri = format!("ahp-chat:/r{round}-{i}");
+            tasks.push(harness.subscribe(&uri));
+            peer.expect_subscribe(&uri).await;
+        }
+        // Queued behind the bound.
+        tasks.push(harness.subscribe(&format!("ahp-chat:/q{round}")));
+        settle().await;
+
+        drop(peer);
+        for task in tasks {
+            assert!(finished(task).await.is_err(), "round {round}");
+        }
+        let (next_peer, replayed) = harness.accept().await;
+        peer = next_peer;
+        assert!(
+            peer.try_next(QUIET).await.is_none(),
+            "round {round}: old work ran on the new connection"
+        );
+        assert!(replayed.contains("ahp-session:/kept"), "round {round}");
     }
 }
