@@ -41,6 +41,8 @@ Snapshots are immutable. To observe changes, listen to the connection-event stre
 
 Each host runs in its own internal task, a `HostRuntime`, that owns the current `Client`, retries the configured `ReconnectPolicy`, and re-subscribes to known URIs across reconnects.
 
+Commands still pending when a connection drops don't run on the next connection: a pending `subscribe` or `dispatch` fails, though the `subscribe` may still be replayed when the host reconnects. Commands sent after a `reconnect_host` call run on the new connection.
+
 Every successful reconnect bumps a per-host **generation** counter. Any `HostClientHandle` you obtained from a previous connection refuses to dispatch on the new one and returns `HostError::HostReconnected`; request a fresh handle in that case. This prevents subtle bugs where a handle held across a reconnect silently writes to a different connection.
 
 ## Stable `clientId` per host
