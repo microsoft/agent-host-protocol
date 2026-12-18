@@ -244,9 +244,9 @@ impl MultiHostClient {
         }
     }
 
-    /// Trigger a manual reconnect for `id`. Cancels the current
-    /// connection (or pending backoff sleep) and immediately attempts a
-    /// fresh connect.
+    /// Trigger a manual reconnect for `id`. Once subscribes already running
+    /// finish, cancels the current connection (or pending backoff sleep) and
+    /// immediately attempts a fresh connect.
     pub async fn reconnect_host(&self, id: &HostId) -> Result<(), HostError> {
         let tx = self
             .inner

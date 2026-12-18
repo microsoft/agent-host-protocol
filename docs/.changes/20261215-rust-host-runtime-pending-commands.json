@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Rust `MultiHostClient` losing host events while a `subscribe` waits for its snapshot, sending subscribes whose caller already gave up, running commands left pending by a dropped connection on the next connection, and making `remove_host` wait for a running `subscribe`.",
+  "targets": ["rust"]
+}

@@ -1,0 +1,5 @@
+{
+  "type": "changed",
+  "message": "Rust `MultiHostClient` now runs up to 8 subscribes per host at once, so one slow snapshot no longer holds up subscribes to other channels. Operations on the same channel keep their call order, and `dispatch` and `reconnect_host` still wait for earlier subscribes.",
+  "targets": ["rust"]
+}

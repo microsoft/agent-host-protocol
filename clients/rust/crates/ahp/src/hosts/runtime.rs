@@ -5,7 +5,7 @@
 //! commands over an mpsc channel from [`super::MultiHostClient`] and
 //! forwards inbound events to the multi-host fan-in broadcasts.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -16,7 +16,7 @@ use ahp_types::commands::{
 use ahp_types::common::{Uri, ROOT_RESOURCE_URI};
 use ahp_types::state::{RootState, SessionSummary, SnapshotState};
 use tokio::sync::{broadcast, mpsc, oneshot, Notify};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinError, JoinHandle, JoinSet};
 
 use crate::reducers::{apply_action_to_root, ReduceOutcome};
 use crate::{Client, ClientError, ClientEvent, DispatchHandle, StreamReceive, SubscriptionEvent};
@@ -44,6 +44,43 @@ pub(super) enum HostCommand {
         reply: oneshot::Sender<Result<DispatchHandle, HostError>>,
     },
 }
+
+/// Subscribes one connection may have in flight. Each waits for a snapshot,
+/// so running them one at a time lets a slow one hold up every later command.
+const MAX_CONCURRENT_SUBSCRIBES: usize = 8;
+
+type SubscribeReply = oneshot::Sender<Result<SubscribeResult, HostError>>;
+type UnsubscribeReply = oneshot::Sender<Result<(), HostError>>;
+
+/// A subscribe or unsubscribe for one channel.
+enum ChannelOp {
+    Subscribe(SubscribeReply),
+    Unsubscribe(UnsubscribeReply),
+}
+
+impl ChannelOp {
+    fn into_command(self, uri: String) -> HostCommand {
+        match self {
+            ChannelOp::Subscribe(reply) => HostCommand::Subscribe { uri, reply },
+            ChannelOp::Unsubscribe(reply) => HostCommand::Unsubscribe { uri, reply },
+        }
+    }
+}
+
+/// Subscribes running on the current connection.
+///
+/// They run off the select loop so inbound events keep flowing while they
+/// wait for snapshots. A channel with a running subscribe queues later ops
+/// for that channel behind it, so each channel still sees its ops in
+/// arrival order; `queued` has an entry exactly for those channels.
+#[derive(Default)]
+struct ChannelOps {
+    tasks: JoinSet<FinishedSubscribe>,
+    queued: HashMap<String, VecDeque<ChannelOp>>,
+}
+
+/// A subscribe task's channel, caller and result.
+type FinishedSubscribe = (String, SubscribeReply, Result<SubscribeResult, HostError>);
 
 /// Inbox handle exposed to the multi-host facade.
 pub(super) struct HostHandleTx {
@@ -485,9 +522,21 @@ impl HostRuntime {
     }
 
     async fn run_connection(&mut self, mut events: crate::ClientEventStream) -> InnerOutcome {
-        loop {
+        let mut ops = ChannelOps::default();
+        // A dispatch or reconnect waits for every earlier subscribe, as it did
+        // when commands ran one at a time, and holds back later commands.
+        let mut barrier: Option<HostCommand> = None;
+        let outcome = loop {
+            if ops.tasks.is_empty() {
+                if let Some(command) = barrier.take() {
+                    if self.run_command(&mut ops, command).await {
+                        break InnerOutcome::ManualReconnect;
+                    }
+                }
+            }
+            let accepting = barrier.is_none() && ops.tasks.len() < MAX_CONCURRENT_SUBSCRIBES;
             tokio::select! {
-                _ = self.shutdown_signal.notified() => return InnerOutcome::Shutdown,
+                _ = self.shutdown_signal.notified() => break InnerOutcome::Shutdown,
                 ev = events.recv_loss_aware() => match ev {
                     StreamReceive::Event(event) => {
                         self.handle_event(event).await;
@@ -506,29 +555,207 @@ impl HostRuntime {
                             skipped,
                         });
                     }
-                    StreamReceive::Closed => return InnerOutcome::Disconnected,
+                    StreamReceive::Closed => break InnerOutcome::Disconnected,
                 },
-                cmd = self.cmd_rx.recv() => match cmd {
-                    None => return InnerOutcome::Shutdown,
-                    Some(HostCommand::Reconnect { reply }) => {
-                        let _ = reply.send(());
-                        return InnerOutcome::ManualReconnect;
+                Some(done) = ops.tasks.join_next(), if !ops.tasks.is_empty() => {
+                    if let Some(uri) = self.finish_subscribe(done).await {
+                        self.start_queued(&mut ops, uri).await;
                     }
-                    Some(HostCommand::Subscribe { uri, reply }) => {
-                        let result = self.handle_subscribe(uri).await;
-                        let _ = reply.send(result);
-                    }
-                    Some(HostCommand::Unsubscribe { uri, reply }) => {
-                        let result = self.handle_unsubscribe(uri).await;
-                        let _ = reply.send(result);
-                    }
-                    Some(HostCommand::Dispatch { channel, action, reply }) => {
-                        let result = self.handle_dispatch(channel, *action).await;
-                        let _ = reply.send(result);
+                }
+                cmd = self.cmd_rx.recv(), if accepting => match cmd {
+                    None => break InnerOutcome::Shutdown,
+                    Some(
+                        command @ (HostCommand::Reconnect { .. } | HostCommand::Dispatch { .. }),
+                    ) => barrier = Some(command),
+                    Some(command) => {
+                        self.run_command(&mut ops, command).await;
                     }
                 },
             }
+        };
+        self.end_connection(ops, barrier, outcome).await
+    }
+
+    /// Run `command` on the live connection. Returns whether it was a
+    /// reconnect request, which it acknowledges.
+    async fn run_command(&self, ops: &mut ChannelOps, command: HostCommand) -> bool {
+        match command {
+            HostCommand::Reconnect { reply } => {
+                let _ = reply.send(());
+                return true;
+            }
+            HostCommand::Subscribe { uri, reply } => {
+                self.run_channel_op(ops, uri, ChannelOp::Subscribe(reply))
+                    .await;
+            }
+            HostCommand::Unsubscribe { uri, reply } => {
+                self.run_channel_op(ops, uri, ChannelOp::Unsubscribe(reply))
+                    .await;
+            }
+            HostCommand::Dispatch {
+                channel,
+                action,
+                reply,
+            } => {
+                let result = self.handle_dispatch(channel, *action).await;
+                let _ = reply.send(result);
+            }
         }
+        false
+    }
+
+    async fn run_channel_op(&self, ops: &mut ChannelOps, uri: String, op: ChannelOp) {
+        if let Some(queue) = ops.queued.get_mut(&uri) {
+            // Callers retrying after a timeout would otherwise pile up here.
+            queue.retain(|op| !matches!(op, ChannelOp::Subscribe(reply) if reply.is_closed()));
+            queue.push_back(op);
+        } else if self.start_channel_op(ops, &uri, op).await {
+            ops.queued.insert(uri, VecDeque::new());
+        }
+    }
+
+    /// Start `op`, returning whether it left a subscribe running on `uri`.
+    /// A subscribe whose caller gave up while it waited its turn is skipped.
+    /// Unsubscribes always run: dropping one would leave a subscription
+    /// tracked for replay that its caller wanted gone.
+    async fn start_channel_op(&self, ops: &mut ChannelOps, uri: &str, op: ChannelOp) -> bool {
+        match op {
+            ChannelOp::Subscribe(reply) => {
+                if reply.is_closed() {
+                    return false;
+                }
+                let client = { self.shared.lock().await.current_client.clone() };
+                let Some(client) = client else {
+                    let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
+                    return false;
+                };
+                let params = SubscribeParams {
+                    channel: uri.to_string(),
+                    meta: None,
+                    delivery: None,
+                    view: None,
+                    flow_control: None,
+                };
+                let uri = uri.to_string();
+                ops.tasks.spawn(async move {
+                    let result = client.request("subscribe", params).await;
+                    (uri, reply, result.map_err(HostError::Client))
+                });
+                true
+            }
+            ChannelOp::Unsubscribe(reply) => {
+                let result = self.handle_unsubscribe(uri.to_string()).await;
+                let _ = reply.send(result);
+                false
+            }
+        }
+    }
+
+    /// Answer a finished subscribe and return its channel. A task that
+    /// panicked has dropped its caller; its channel stays blocked until the
+    /// connection ends.
+    async fn finish_subscribe(&self, done: Result<FinishedSubscribe, JoinError>) -> Option<String> {
+        let (uri, reply, result) = done.ok()?;
+        if result.is_ok() {
+            self.track_subscription(&uri).await;
+        }
+        let _ = reply.send(result);
+        Some(uri)
+    }
+
+    /// Start the ops queued on `uri` until one leaves a subscribe running.
+    async fn start_queued(&self, ops: &mut ChannelOps, uri: String) {
+        let mut queue = ops.queued.remove(&uri).unwrap_or_default();
+        while let Some(op) = queue.pop_front() {
+            if self.start_channel_op(ops, &uri, op).await {
+                ops.queued.insert(uri, queue);
+                break;
+            }
+        }
+    }
+
+    /// Track a subscription so reconnect can replay it, and make sure local
+    /// broadcasts exist so per-URI listeners don't miss events.
+    async fn track_subscription(&self, uri: &str) {
+        let client = {
+            let mut state = self.shared.lock().await;
+            if !state.subscriptions.iter().any(|u| u == uri) {
+                state.subscriptions.push(uri.to_string());
+            }
+            state.current_client.clone()
+        };
+        if let Some(client) = client {
+            let _ = client.attach_subscription(uri).await;
+        }
+    }
+
+    /// If the connection dropped, settle the running subscribes and answer
+    /// the commands still pending as if they arrived while disconnected, so
+    /// none of them runs on the next connection. Commands queued behind a
+    /// manual reconnect are meant for the next connection, so that reconnect
+    /// turns the disconnect into a manual one and leaves them queued.
+    /// Otherwise dropping `ops` aborts the subscribes and fails their callers.
+    async fn end_connection(
+        &mut self,
+        mut ops: ChannelOps,
+        barrier: Option<HostCommand>,
+        outcome: InnerOutcome,
+    ) -> InnerOutcome {
+        if !matches!(outcome, InnerOutcome::Disconnected) {
+            return outcome;
+        }
+        // The client failed the requests it had sent before closing, so this
+        // mostly keeps replies that beat the close. A request sent during
+        // teardown still waits for its timeout, as it did inline.
+        while let Some(done) = ops.tasks.join_next().await {
+            self.finish_subscribe(done).await;
+        }
+        for (uri, queue) in ops.queued {
+            for op in queue {
+                self.answer_while_disconnected(op.into_command(uri.clone()))
+                    .await;
+            }
+        }
+        let mut next = barrier;
+        while let Some(command) = next.take().or_else(|| self.cmd_rx.try_recv().ok()) {
+            if self.answer_while_disconnected(command).await {
+                return InnerOutcome::ManualReconnect;
+            }
+        }
+        outcome
+    }
+
+    /// Answer a command received with no live connection. Returns whether it
+    /// was a reconnect request, which it acknowledges.
+    async fn answer_while_disconnected(&self, command: HostCommand) -> bool {
+        match command {
+            HostCommand::Reconnect { reply } => {
+                let _ = reply.send(());
+                return true;
+            }
+            HostCommand::Subscribe { uri, reply } => {
+                // Defer to next connect; remember the URI so we resubscribe,
+                // unless the caller has given up.
+                if !reply.is_closed() {
+                    let mut state = self.shared.lock().await;
+                    if !state.subscriptions.contains(&uri) {
+                        state.subscriptions.push(uri.clone());
+                    }
+                }
+                let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
+            }
+            HostCommand::Unsubscribe { uri, reply } => {
+                {
+                    let mut state = self.shared.lock().await;
+                    state.subscriptions.retain(|u| u != &uri);
+                }
+                let _ = reply.send(Ok(()));
+            }
+            HostCommand::Dispatch { reply, .. } => {
+                let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
+            }
+        }
+        false
     }
 
     async fn wait_for_manual_reconnect_or_shutdown(&mut self) -> bool {
@@ -537,29 +764,10 @@ impl HostRuntime {
                 _ = self.shutdown_signal.notified() => return false,
                 cmd = self.cmd_rx.recv() => match cmd {
                     None => return false,
-                    Some(HostCommand::Reconnect { reply }) => {
-                        let _ = reply.send(());
-                        return true;
-                    }
-                    Some(HostCommand::Subscribe { uri, reply }) => {
-                        // Defer to next connect; remember the URI so we resubscribe.
-                        {
-                            let mut state = self.shared.lock().await;
-                            if !state.subscriptions.contains(&uri) {
-                                state.subscriptions.push(uri.clone());
-                            }
+                    Some(command) => {
+                        if self.answer_while_disconnected(command).await {
+                            return true;
                         }
-                        let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
-                    }
-                    Some(HostCommand::Unsubscribe { uri, reply }) => {
-                        {
-                            let mut state = self.shared.lock().await;
-                            state.subscriptions.retain(|u| u != &uri);
-                        }
-                        let _ = reply.send(Ok(()));
-                    }
-                    Some(HostCommand::Dispatch { reply, .. }) => {
-                        let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
                     }
                 },
             }
@@ -580,28 +788,10 @@ impl HostRuntime {
                 _ = &mut sleep => return SleepOutcome::Elapsed,
                 cmd = self.cmd_rx.recv() => match cmd {
                     None => return SleepOutcome::Shutdown,
-                    Some(HostCommand::Reconnect { reply }) => {
-                        let _ = reply.send(());
-                        return SleepOutcome::ManualReconnect;
-                    }
-                    Some(HostCommand::Subscribe { uri, reply }) => {
-                        {
-                            let mut state = self.shared.lock().await;
-                            if !state.subscriptions.contains(&uri) {
-                                state.subscriptions.push(uri.clone());
-                            }
+                    Some(command) => {
+                        if self.answer_while_disconnected(command).await {
+                            return SleepOutcome::ManualReconnect;
                         }
-                        let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
-                    }
-                    Some(HostCommand::Unsubscribe { uri, reply }) => {
-                        {
-                            let mut state = self.shared.lock().await;
-                            state.subscriptions.retain(|u| u != &uri);
-                        }
-                        let _ = reply.send(Ok(()));
-                    }
-                    Some(HostCommand::Dispatch { reply, .. }) => {
-                        let _ = reply.send(Err(HostError::HostShutDown(self.config.id.clone())));
                     }
                 },
             }
@@ -664,39 +854,6 @@ impl HostRuntime {
             // to the per-resource event stream and run the reducers
             // themselves.
         }
-    }
-
-    async fn handle_subscribe(&self, uri: String) -> Result<SubscribeResult, HostError> {
-        let client = self
-            .shared
-            .lock()
-            .await
-            .current_client
-            .clone()
-            .ok_or_else(|| HostError::HostShutDown(self.config.id.clone()))?;
-        let result: SubscribeResult = client
-            .request(
-                "subscribe",
-                SubscribeParams {
-                    channel: uri.clone(),
-                    meta: None,
-                    delivery: None,
-                    view: None,
-                    flow_control: None,
-                },
-            )
-            .await
-            .map_err(HostError::Client)?;
-        // Track subscription so reconnect can replay it.
-        {
-            let mut state = self.shared.lock().await;
-            if !state.subscriptions.contains(&uri) {
-                state.subscriptions.push(uri.clone());
-            }
-        }
-        // Make sure local broadcasts exist so per-URI listeners don't miss events.
-        let _ = client.attach_subscription(&uri).await;
-        Ok(result)
     }
 
     async fn handle_unsubscribe(&self, uri: String) -> Result<(), HostError> {
