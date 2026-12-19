@@ -40,6 +40,22 @@
     "url": "https://github.com/microsoft/agent-host-protocol/issues"
   },
   "homepage": "https://github.com/microsoft/agent-host-protocol#readme",
+  "packageManager": "npm@11.21.3",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.23.0"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": "^11.21.3"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.21.5": true,
+    "esbuild@0.27.4": true,
+    "fsevents@2.3.3": true
+  },
   "devDependencies": {
     "@types/node": "^25.5.0",
     "@types/ws": "^8.18.1",

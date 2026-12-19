@@ -52,6 +52,11 @@ extends:
         # Generated wire types and the compiled `dist/` are both required by
         # the package's `files` field, so they must exist before `npm pack`.
         buildSteps:
+          - task: UseNode@1
+            inputs:
+              version: '24.23.0'
+            displayName: Set up Node.js 24
+
           - script: npm ci
             displayName: 📦 Install root dependencies
 
@@ -123,7 +128,7 @@ extends:
         testPlatforms:
           - name: Linux
             nodeVersions:
-              - 22.x
+              - 24.23.0
 
         # Runs on each test platform job.
         testSteps:

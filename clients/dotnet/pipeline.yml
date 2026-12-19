@@ -45,7 +45,7 @@ extends:
     dotnetVersions:
       - 8.0.x
       - 10.0.x
-    nodeVersion: 22.x
+    nodeVersion: 24.23.0
     contentSigningFolder: $(Build.SourcesDirectory)/clients/dotnet/src
     contentSigningPattern: "**/bin/Release/**/Microsoft.AgentHostProtocol*.dll"
     strongNameSigning:

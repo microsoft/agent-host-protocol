@@ -63,6 +63,11 @@ extends:
       - name: Linux
 
     buildSteps:
+      - task: UseNode@1
+        inputs:
+          version: '24.23.0'
+        displayName: Set up Node.js 24
+
       - script: npm ci
         displayName: 📦 Install root dependencies
 
