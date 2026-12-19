@@ -31,6 +31,8 @@ against them.
 
 ## Local dev loop
 
+Repository npm tooling requires Node.js 24.23.0 and npm 11.21.3.
+
 ```bash
 npm install                      # install root tooling
 npm run generate                 # regenerate every client + schemas

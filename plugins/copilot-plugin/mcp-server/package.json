@@ -4,6 +4,10 @@
   "description": "MCP server providing WebSocket connectivity to an Agent Host Protocol server",
   "main": "src/index.ts",
   "type": "module",
+  "engines": {
+    "node": "^24.23.0",
+    "npm": "^11.21.3"
+  },
   "packageManager": "npm@11.21.3",
   "devEngines": {
     "runtime": {
@@ -20,6 +24,7 @@
     "fsevents@2.3.3": true
   },
   "scripts": {
+    "preinstall": "node ../../../clients/typescript/scripts/check-toolchain.mjs",
     "start": "tsx src/index.ts"
   },
   "dependencies": {

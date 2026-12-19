@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "preinstall": "node clients/typescript/scripts/check-toolchain.mjs",
     "dev": "tsx scripts/dev.ts",
     "generate": "tsx scripts/generate.ts",
     "generate:docs": "tsx scripts/generate.ts --docs",
@@ -40,6 +41,10 @@
     "url": "https://github.com/microsoft/agent-host-protocol/issues"
   },
   "homepage": "https://github.com/microsoft/agent-host-protocol#readme",
+  "engines": {
+    "node": "^24.23.0",
+    "npm": "^11.21.3"
+  },
   "packageManager": "npm@11.21.3",
   "devEngines": {
     "runtime": {

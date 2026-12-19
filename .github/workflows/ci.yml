@@ -214,6 +214,14 @@ jobs:
         working-directory: clients/typescript
         run: npm run build
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Test TypeScript client on Node.js 22
+        working-directory: clients/typescript
+        run: node --test --import tsx test/*.test.ts
+
   go:
     runs-on: ubuntu-24.04
     defaults:
