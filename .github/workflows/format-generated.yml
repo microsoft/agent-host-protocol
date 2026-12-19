@@ -23,20 +23,19 @@ on:
   workflow_dispatch:
 
 permissions:
-  # Required so the final step can push the formatting commit back to the
-  # branch using the built-in GITHUB_TOKEN.
-  contents: write
+  contents: read
 
 jobs:
   format:
-    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Check out the branch the workflow was dispatched against and keep
-          # the token credentials so the commit step can push back to it.
+          # Check out the branch the workflow was dispatched against.
           ref: ${{ github.ref_name }}
-          persist-credentials: true
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -66,13 +65,24 @@ jobs:
       # Commit the formatted output only if regeneration actually changed
       # something — otherwise the workflow is a no-op and exits cleanly.
       - name: Commit formatted sources
+        id: commit
         run: |
           if git diff --quiet -- clients/rust clients/go; then
             echo "No changes — generated Rust/Go sources are already formatted and up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add clients/rust clients/go
           git commit -m "chore: format generated Rust and Go sources"
-          git push origin HEAD:${{ github.ref_name }}
+
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Push formatted sources
+        if: steps.commit.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh auth setup-git --hostname github.com
+          git push origin "HEAD:$GITHUB_REF_NAME"
