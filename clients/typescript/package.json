@@ -6,7 +6,6 @@
   "engines": {
     "node": ">=21"
   },
-  "packageManager": "npm@11.21.3",
   "devEngines": {
     "runtime": {
       "name": "node",
@@ -42,7 +41,6 @@
   "files": [
     "dist",
     "src",
-    "scripts/check-toolchain.mjs",
     "README.md"
   ],
   "main": "./dist/types/index.js",
@@ -66,7 +64,6 @@
     }
   },
   "scripts": {
-    "preinstall": "node scripts/check-toolchain.mjs",
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --import tsx test/*.test.ts",
