@@ -4,6 +4,20 @@
   "description": "MCP server providing WebSocket connectivity to an Agent Host Protocol server",
   "main": "src/index.ts",
   "type": "module",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.23.0"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": "^11.21.3"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true,
+    "fsevents@2.3.3": true
+  },
   "scripts": {
     "start": "tsx src/index.ts"
   },

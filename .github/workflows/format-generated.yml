@@ -23,24 +23,23 @@ on:
   workflow_dispatch:
 
 permissions:
-  # Required so the final step can push the formatting commit back to the
-  # branch using the built-in GITHUB_TOKEN.
-  contents: write
+  contents: read
 
 jobs:
   format:
-    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.patch.outputs.changed }}
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Check out the branch the workflow was dispatched against and keep
-          # the token credentials so the commit step can push back to it.
+          # Check out the branch the workflow was dispatched against.
           ref: ${{ github.ref_name }}
-          persist-credentials: true
+          persist-credentials: false
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
@@ -63,16 +62,52 @@ jobs:
       - name: Regenerate and format Go module
         run: npm run generate:go
 
-      # Commit the formatted output only if regeneration actually changed
-      # something — otherwise the workflow is a no-op and exits cleanly.
-      - name: Commit formatted sources
+      - name: Create generated-sources patch
+        id: patch
         run: |
+          git add --intent-to-add -- clients/rust clients/go
           if git diff --quiet -- clients/rust clients/go; then
             echo "No changes — generated Rust/Go sources are already formatted and up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add clients/rust clients/go
-          git commit -m "chore: format generated Rust and Go sources"
-          git push origin HEAD:${{ github.ref_name }}
+          git diff --binary -- clients/rust clients/go > "$RUNNER_TEMP/generated.patch"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload generated-sources patch
+        if: steps.patch.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: generated-sources-patch
+          path: ${{ runner.temp }}/generated.patch
+          if-no-files-found: error
+          retention-days: 1
+
+  push:
+    needs: format
+    if: needs.format.outputs.changed == 'true'
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Apply and push formatted sources
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          artifact_dir="$RUNNER_TEMP/generated-sources"
+          repo_dir="$RUNNER_TEMP/repo"
+
+          gh run download "$GITHUB_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name generated-sources-patch \
+            --dir "$artifact_dir"
+          gh auth setup-git --hostname github.com
+          git clone --single-branch --branch "$GITHUB_REF_NAME" \
+            "https://github.com/$GITHUB_REPOSITORY.git" "$repo_dir"
+          git -C "$repo_dir" apply --index "$artifact_dir/generated.patch"
+          git -C "$repo_dir" config user.name "github-actions[bot]"
+          git -C "$repo_dir" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "$repo_dir" commit -m "chore: format generated Rust and Go sources"
+          git -C "$repo_dir" push origin "HEAD:$GITHUB_REF_NAME"

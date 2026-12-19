@@ -3,6 +3,23 @@
   "version": "1.1.0",
   "description": "TypeScript client for the Agent Host Protocol (AHP).",
   "type": "module",
+  "engines": {
+    "node": ">=21"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^24.23.0"
+    },
+    "packageManager": {
+      "name": "npm",
+      "version": "^11.21.3"
+    }
+  },
+  "allowScripts": {
+    "esbuild@0.28.1": true,
+    "fsevents@2.3.3": true
+  },
   "license": "MIT",
   "author": "Microsoft Corporation",
   "homepage": "https://microsoft.github.io/agent-host-protocol/",

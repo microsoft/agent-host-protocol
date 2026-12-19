@@ -38,6 +38,8 @@ extends:
     npmPackages:
       - name: agent-host-protocol
         workingDirectory: clients/typescript
+        nodeVersion: 24.23.0
+        publishNpmVersion: 11.21.3
         ghCreateTag: false
         # Always publish: the only entry points to this pipeline are
         # `typescript/v*` tag pushes and manual ADO UI runs.
@@ -123,7 +125,7 @@ extends:
         testPlatforms:
           - name: Linux
             nodeVersions:
-              - 22.x
+              - 24.23.0
 
         # Runs on each test platform job.
         testSteps:
@@ -147,6 +149,11 @@ extends:
             workingDirectory: clients/typescript
             displayName: ✅ Typecheck client
 
-          - script: npm test
+          - task: UseNode@1
+            inputs:
+              version: '22.x'
+            displayName: Set up Node.js 22 for compatibility test
+
+          - script: node --test --import tsx test/*.test.ts
             workingDirectory: clients/typescript
-            displayName: 🧪 Test client
+            displayName: 🧪 Test client on Node.js 22
