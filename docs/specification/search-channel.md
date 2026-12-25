@@ -182,7 +182,7 @@ sequenceDiagram
     H-->>C: action search/resultsChanged (append)
     C->>H: dispatchAction search/queryChanged { query: { text: "parseConfig", ... } }
     H-->>C: action search/queryChanged (lifecycle: pending)
-    H-->>C: action search/resultsChanged { replace: true } (old results that still match; lifecycle: running)
+    H-->>C: action search/resultsChanged { replace: true } (old results that still match#59; lifecycle: running)
     H-->>C: action search/resultsChanged (append)
     H-->>C: action search/lifecycleChanged { status: "completed", reason: "exhausted" }
     C->>H: unsubscribe { channel: "ahp-search:/q1" }
