@@ -26,6 +26,9 @@ jobs:
 
       - run: npm run typecheck
 
+      - name: Check Mermaid diagrams parse
+        uses: jasonworden/mermaid-lint-action@2d000e1499185fc65d0f3cda77fd94b391367beb # v1.5.0
+
       - run: npm test
 
       # The check job covers the cross-cutting verifications that don't
