@@ -1,0 +1,28 @@
+{
+  "name": "mcp-server-customization-empty-children",
+  "group": "A",
+  "description": "An empty `children` array means the MCP server was queried and serves no skills. It is not the same as an absent `children`, so it keeps its presence through decode and re-encode.",
+  "type": "Customization",
+  "input": {
+    "type": "mcpServer",
+    "id": "mcp-1",
+    "uri": "file:///workspace/.mcp.json",
+    "name": "Docs server",
+    "state": {
+      "kind": "ready"
+    },
+    "children": []
+  },
+  "acceptableOutputs": [
+    {
+      "type": "mcpServer",
+      "id": "mcp-1",
+      "uri": "file:///workspace/.mcp.json",
+      "name": "Docs server",
+      "state": {
+        "kind": "ready"
+      },
+      "children": []
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "name": "directory-customization-empty-children",
+  "group": "A",
+  "description": "An empty `children` array means the host parsed the directory and it contributes nothing. It is not the same as an absent `children`, so it keeps its presence through decode and re-encode.",
+  "type": "Customization",
+  "input": {
+    "type": "directory",
+    "id": "dir-1",
+    "uri": "file:///workspace/.github/skills",
+    "name": "Workspace skills",
+    "enabled": true,
+    "contents": "skill",
+    "writable": true,
+    "children": []
+  },
+  "acceptableOutputs": [
+    {
+      "type": "directory",
+      "id": "dir-1",
+      "uri": "file:///workspace/.github/skills",
+      "name": "Workspace skills",
+      "enabled": true,
+      "contents": "skill",
+      "writable": true,
+      "children": []
+    }
+  ]
+}

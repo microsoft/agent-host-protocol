@@ -362,9 +362,9 @@ func childCustomizationID(c ahptypes.ChildCustomization) (string, bool) {
 func containerChildren(c *ahptypes.Customization) *[]ahptypes.ChildCustomization {
 	switch v := c.Value.(type) {
 	case *ahptypes.PluginCustomization:
-		return &v.Children
+		return v.Children
 	case *ahptypes.DirectoryCustomization:
-		return &v.Children
+		return v.Children
 	}
 	return nil
 }
@@ -418,10 +418,14 @@ func applyChildEnablement(c *ahptypes.ChildCustomization, enablement []ahptypes.
 }
 
 func toggleMcpServerSkill(server *ahptypes.McpServerCustomization, id string, enablement []ahptypes.CustomizationEnablement) bool {
-	for i := range server.Children {
-		if server.Children[i].Id == id {
+	if server.Children == nil {
+		return false
+	}
+	skills := *server.Children
+	for i := range skills {
+		if skills[i].Id == id {
 			enabled := effectiveEnablement(enablement)
-			server.Children[i].Enabled = &enabled
+			skills[i].Enabled = &enabled
 			return true
 		}
 	}
