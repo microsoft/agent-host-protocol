@@ -3507,8 +3507,8 @@ type PluginCustomization struct {
 	// Absent means the host has not parsed this container yet. An empty
 	// array means the host parsed the container and it contributes
 	// nothing.
-	Children []ChildCustomization `json:"children,omitempty"`
-	Type     CustomizationType    `json:"type"`
+	Children *[]ChildCustomization `json:"children,omitempty"`
+	Type     CustomizationType     `json:"type"`
 	// Explicit enablement decisions. See {@link McpServerCustomization.enablement}.
 	Enablement []CustomizationEnablement `json:"enablement,omitempty"`
 	// Version of the plugin, sourced from the
@@ -3580,8 +3580,8 @@ type ClientPluginCustomization struct {
 	// Absent means the host has not parsed this container yet. An empty
 	// array means the host parsed the container and it contributes
 	// nothing.
-	Children []ChildCustomization `json:"children,omitempty"`
-	Type     CustomizationType    `json:"type"`
+	Children *[]ChildCustomization `json:"children,omitempty"`
+	Type     CustomizationType     `json:"type"`
 	// Explicit enablement decisions. See {@link McpServerCustomization.enablement}.
 	Enablement []CustomizationEnablement `json:"enablement,omitempty"`
 	// Version of the plugin, sourced from the
@@ -3664,8 +3664,8 @@ type DirectoryCustomization struct {
 	// Absent means the host has not parsed this container yet. An empty
 	// array means the host parsed the container and it contributes
 	// nothing.
-	Children []ChildCustomization `json:"children,omitempty"`
-	Type     CustomizationType    `json:"type"`
+	Children *[]ChildCustomization `json:"children,omitempty"`
+	Type     CustomizationType     `json:"type"`
 	// Whether this container is currently enabled.
 	Enabled bool `json:"enabled"`
 	// Which child customization type this directory holds.
@@ -4110,7 +4110,7 @@ type McpServerCustomization struct {
 	// A skill's effective enabled state is the server's effective enabled
 	// value and `(skill.enabled ?? true)`. A skill is turned on or off by id
 	// with [`session/customizationToggled`](/reference/session#sessioncustomizationtoggledaction).
-	Children []SkillCustomization `json:"children,omitempty"`
+	Children *[]SkillCustomization `json:"children,omitempty"`
 	// Extra contains unrecognized wire members retained for full-object edits.
 	Extra map[string]json.RawMessage `json:"-"`
 }

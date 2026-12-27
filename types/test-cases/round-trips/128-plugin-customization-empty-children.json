@@ -1,0 +1,22 @@
+{
+  "name": "plugin-customization-empty-children",
+  "group": "A",
+  "description": "An empty `children` array means the host parsed the plugin and it contributes nothing. It is not the same as an absent `children`, so it keeps its presence through decode and re-encode.",
+  "type": "Customization",
+  "input": {
+    "type": "plugin",
+    "id": "plugin-1",
+    "uri": "file:///plugins/empty",
+    "name": "Empty plugin",
+    "children": []
+  },
+  "acceptableOutputs": [
+    {
+      "type": "plugin",
+      "id": "plugin-1",
+      "uri": "file:///plugins/empty",
+      "name": "Empty plugin",
+      "children": []
+    }
+  ]
+}

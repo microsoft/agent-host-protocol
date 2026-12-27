@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Go serialization of an empty customization `children` list by generating pointer-to-slice fields, so `[]` (discovered, contributes nothing) is preserved on the wire instead of being dropped by `omitempty` and read as not discovered yet. When upgrading, change slice-valued `Children` initializers to pointers.",
+  "targets": ["go"]
+}

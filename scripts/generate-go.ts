@@ -368,6 +368,7 @@ function extractProps(iface: InterfaceDeclaration, project: Project): GoProp[] {
       || ((iface.getName() === 'AutomationDefinition' || iface.getName() === 'AutomationDefinitionPatch')
         && tsName === 'disableConditions')
       || (tsName === 'backgroundWork' && iface.getName() === 'ChatState')
+      || (tsName === 'children' && iface.getName().endsWith('Customization'))
       || /^Record<string,\s*never>(?:\s*\|\s*undefined)?$/.test(tsType);
     if (optional && !alreadyPointer && (presenceSensitiveCollection || (!goType.startsWith('[]') && !goType.startsWith('map[')))) {
       goType = `*${goType}`;

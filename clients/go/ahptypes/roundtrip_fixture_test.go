@@ -196,6 +196,68 @@ func TestOptionalCollectionOmission(t *testing.T) {
 	}
 }
 
+func TestCustomizationChildrenPresence(t *testing.T) {
+	children := []ChildCustomization{}
+	skills := []SkillCustomization{}
+	cases := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{
+			name:  "undiscovered plugin children",
+			value: PluginCustomization{Id: "p", Type: CustomizationTypePlugin},
+			want:  `{"id":"p","uri":"","name":"","type":"plugin"}`,
+		},
+		{
+			name:  "empty plugin children",
+			value: PluginCustomization{Id: "p", Type: CustomizationTypePlugin, Children: &children},
+			want:  `{"id":"p","uri":"","name":"","type":"plugin","children":[]}`,
+		},
+		{
+			name:  "undiscovered client plugin children",
+			value: ClientPluginCustomization{Id: "p", Type: CustomizationTypePlugin},
+			want:  `{"id":"p","uri":"","name":"","type":"plugin"}`,
+		},
+		{
+			name:  "empty client plugin children",
+			value: ClientPluginCustomization{Id: "p", Type: CustomizationTypePlugin, Children: &children},
+			want:  `{"id":"p","uri":"","name":"","type":"plugin","children":[]}`,
+		},
+		{
+			name:  "undiscovered directory children",
+			value: DirectoryCustomization{Id: "d", Type: CustomizationTypeDirectory, Contents: CustomizationTypeSkill},
+			want:  `{"id":"d","uri":"","name":"","type":"directory","enabled":false,"contents":"skill","writable":false}`,
+		},
+		{
+			name:  "empty directory children",
+			value: DirectoryCustomization{Id: "d", Type: CustomizationTypeDirectory, Contents: CustomizationTypeSkill, Children: &children},
+			want:  `{"id":"d","uri":"","name":"","type":"directory","enabled":false,"contents":"skill","writable":false,"children":[]}`,
+		},
+		{
+			name:  "undiscovered MCP server skills",
+			value: McpServerCustomization{Id: "m", Type: CustomizationTypeMcpServer, State: McpServerState{Value: &McpServerReadyState{Kind: McpServerStatusReady}}},
+			want:  `{"id":"m","uri":"","name":"","type":"mcpServer","state":{"kind":"ready"}}`,
+		},
+		{
+			name:  "empty MCP server skills",
+			value: McpServerCustomization{Id: "m", Type: CustomizationTypeMcpServer, State: McpServerState{Value: &McpServerReadyState{Kind: McpServerStatusReady}}, Children: &skills},
+			want:  `{"id":"m","uri":"","name":"","type":"mcpServer","state":{"kind":"ready"},"children":[]}`,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := json.Marshal(tc.value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !canonicalJSONEqualRaw(t, tc.name, string(data), tc.want) {
+				t.Fatalf("children presence changed: got %s, want %s", data, tc.want)
+			}
+		})
+	}
+}
+
 func runRoundTripFixture(t *testing.T, name string, raw []byte) {
 	t.Helper()
 

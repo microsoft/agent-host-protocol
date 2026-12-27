@@ -84,7 +84,24 @@ capabilities := ahptypes.ClientCapabilities{
 }
 ```
 
-This applies to `ClientCapabilities.McpApps`, `ChangesetCapabilities.Review`, and `AhpMcpUiHostCapabilities.Logging`, which previously lost empty objects through `omitempty`. When upgrading, change map-valued initializers for these fields to pointers. Other optional maps and slices still omit nil or empty values.
+This applies to `ClientCapabilities.McpApps`, `ChangesetCapabilities.Review`, and `AhpMcpUiHostCapabilities.Logging`, which previously lost empty objects through `omitempty`. When upgrading, change map-valued initializers for these fields to pointers. Other optional maps and slices still omit nil or empty values, unless noted below.
+
+### Customization children
+
+`Children` on `PluginCustomization`, `ClientPluginCustomization`, `DirectoryCustomization`, and `McpServerCustomization` is a pointer to a slice, because the protocol gives an empty list its own meaning. `nil` omits the field (the host has not discovered the children yet), and a non-nil pointer to an empty slice encodes `[]` (the host looked and found none):
+
+```go
+children := []ahptypes.ChildCustomization{}
+plugin := ahptypes.PluginCustomization{
+    Id:       "plugin-1",
+    Uri:      "file:///plugins/empty",
+    Name:     "Empty plugin",
+    Type:     ahptypes.CustomizationTypePlugin,
+    Children: &children,
+}
+```
+
+When upgrading, change slice-valued initializers for these fields to pointers, and check for `nil` before you read the list.
 
 ## Releasing
 
