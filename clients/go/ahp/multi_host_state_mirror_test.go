@@ -109,3 +109,27 @@ func TestMultiHostStateMirrorDropResourceRemovesAutomationCatalogue(t *testing.T
 		t.Error("automation run for dropped resource was retained")
 	}
 }
+
+func TestMultiHostStateMirrorDropResourceRemovesRoot(t *testing.T) {
+	mirror := NewMultiHostStateMirror()
+	rootA := ahptypes.RootState{Agents: []ahptypes.AgentInfo{{Provider: "provider-a", DisplayName: "Agent A"}}}
+	rootB := ahptypes.RootState{Agents: []ahptypes.AgentInfo{{Provider: "provider-b", DisplayName: "Agent B"}}}
+	sessionURI := ahptypes.URI("ahp-session:/s1")
+
+	mirror.PutRoot("host-a", rootA)
+	mirror.PutRoot("host-b", rootB)
+	mirror.PutSession("host-a", sessionURI, ahptypes.SessionState{})
+
+	mirror.DropResource("host-a", ahptypes.RootResourceURI)
+
+	if _, ok := mirror.Root("host-a"); ok {
+		t.Error("root snapshot for dropped resource was retained")
+	}
+	gotB, ok := mirror.Root("host-b")
+	if !ok || !reflect.DeepEqual(gotB, rootB) {
+		t.Error("root snapshot for other host was affected")
+	}
+	if _, ok := mirror.Session("host-a", sessionURI); !ok {
+		t.Error("unrelated resource on same host was removed")
+	}
+}

@@ -23,16 +23,19 @@ export const PROTOCOL_VERSION = '1.2.0';
  * first** so a server picking the first acceptable entry honors the
  * client's preference (see [versioning](../../docs/specification/versioning.md)).
  *
- * These are released compatibility baselines, independent of the current
- * development {@link PROTOCOL_VERSION}. Hosts accept client-offered versions
- * in the caret-compatible range of either baseline.
+ * The first entry MUST equal {@link PROTOCOL_VERSION} so clients negotiate
+ * actions introduced in the current version, followed by earlier supported
+ * versions in strictly descending SemVer order. Hosts accept client-offered
+ * versions in the caret-compatible range of any listed entry.
  *
- * Every generated client (Rust, Kotlin, Swift) re-exports this constant
- * verbatim. The TypeScript client consumes it directly. The per-client
- * `release-metadata.json` files are validated against this list by
- * `scripts/verify-release-metadata.ts`.
+ * Every generated client (Rust, Kotlin, Swift, Go, .NET) re-exports this
+ * constant verbatim. The TypeScript client consumes it directly. The
+ * per-client `release-metadata.json` files are validated against this list
+ * by `scripts/verify-release-metadata.ts`.
  */
 export const SUPPORTED_PROTOCOL_VERSIONS: readonly string[] = Object.freeze([
+  '1.2.0',
+  '1.1.0',
   '1.0.0',
   '0.9.0',
 ]);
@@ -129,6 +132,7 @@ export const ACTION_INTRODUCED_IN: { readonly [K in StateAction['type']]: string
   [ActionType.SessionIsArchivedChanged]: '0.1.0',
   [ActionType.SessionActivityChanged]: '0.1.0',
   [ActionType.SessionChangesetsChanged]: '0.2.0',
+  [ActionType.SessionRepositoriesChanged]: '1.2.0',
   [ActionType.SessionConfigChanged]: '0.1.0',
   [ActionType.SessionMetaChanged]: '0.1.0',
   [ActionType.ChatTurnStarted]: '0.4.0',
@@ -152,6 +156,7 @@ export const ACTION_INTRODUCED_IN: { readonly [K in StateAction['type']]: string
   [ActionType.ChatBackgroundWorkRemoved]: '0.9.0',
   [ActionType.ChatMovableChanged]: '0.9.0',
   [ActionType.ChatChangesetsChanged]: '0.9.0',
+  [ActionType.ChatRepositoriesChanged]: '1.2.0',
   [ActionType.ChatCanvasesChanged]: '0.10.0',
   [ActionType.CanvasStateChanged]: '0.10.0',
   [ActionType.ChatWorkingDirectorySet]: '0.7.0',

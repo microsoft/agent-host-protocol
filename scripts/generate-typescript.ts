@@ -57,16 +57,15 @@ function rmDirContents(dir: string): void {
 
 /**
  * Returns true if this source file should be emitted into the generated
- * TypeScript client. Excludes test files and test-case fixtures so the
- * published client mirrors what the rest of the toolchain treats as
- * protocol code.
+ * TypeScript client. Excludes test files, test-case fixtures, and protocol
+ * extensions so the published client mirrors only canonical protocol code.
  */
 function shouldEmit(sf: SourceFile, typesDir: string): boolean {
   const rel = path.relative(typesDir, sf.getFilePath());
   if (rel.startsWith('..')) return false;
   if (rel.endsWith('.test.ts')) return false;
   const segments = rel.split(path.sep);
-  if (segments[0] === 'test-cases') return false;
+  if (segments[0] === 'test-cases' || segments[0] === 'extensions') return false;
   return true;
 }
 

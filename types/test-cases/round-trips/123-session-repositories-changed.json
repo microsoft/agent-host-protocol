@@ -1,0 +1,34 @@
+{
+  "name": "session-repositories-changed",
+  "group": "A",
+  "description": "A session/repositoriesChanged action carries Repository entries (id and root) in host order, and decodes and re-encodes unchanged.",
+  "type": "StateAction",
+  "input": {
+    "type": "session/repositoriesChanged",
+    "repositories": [
+      {
+        "id": "r1",
+        "root": "file:///workspace/app"
+      },
+      {
+        "id": "r3",
+        "root": "file:///workspace/.worktrees/docs"
+      }
+    ]
+  },
+  "acceptableOutputs": [
+    {
+      "type": "session/repositoriesChanged",
+      "repositories": [
+        {
+          "id": "r1",
+          "root": "file:///workspace/app"
+        },
+        {
+          "id": "r3",
+          "root": "file:///workspace/.worktrees/docs"
+        }
+      ]
+    }
+  ]
+}

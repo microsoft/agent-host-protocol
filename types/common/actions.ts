@@ -47,6 +47,7 @@ import type {
   SessionIsArchivedChangedAction,
   SessionActivityChangedAction,
   SessionChangesetsChangedAction,
+  SessionRepositoriesChangedAction,
   SessionConfigChangedAction,
   SessionMetaChangedAction,
 } from '../channels-session/actions.js';
@@ -73,6 +74,7 @@ import type {
   ChatBackgroundWorkRemovedAction,
   ChatMovableChangedAction,
   ChatChangesetsChangedAction,
+  ChatRepositoriesChangedAction,
   ChatCanvasesChangedAction,
   ChatWorkingDirectorySetAction,
   ChatWorkingDirectoryRemovedAction,
@@ -192,6 +194,7 @@ export const enum ActionType {
   ChatBackgroundWorkRemoved = 'chat/backgroundWorkRemoved',
   ChatMovableChanged = 'chat/movableChanged',
   ChatChangesetsChanged = 'chat/changesetsChanged',
+  ChatRepositoriesChanged = 'chat/repositoriesChanged',
   ChatCanvasesChanged = 'chat/canvasesChanged',
   CanvasStateChanged = 'canvas/stateChanged',
   ChatWorkingDirectorySet = 'chat/workingDirectorySet',
@@ -233,6 +236,7 @@ export const enum ActionType {
   SessionIsArchivedChanged = 'session/isArchivedChanged',
   SessionActivityChanged = 'session/activityChanged',
   SessionChangesetsChanged = 'session/changesetsChanged',
+  SessionRepositoriesChanged = 'session/repositoriesChanged',
   SessionConfigChanged = 'session/configChanged',
   SessionMetaChanged = 'session/metaChanged',
   ChangesetStatusChanged = 'changeset/statusChanged',
@@ -348,6 +352,7 @@ export type StateAction =
   | SessionIsArchivedChangedAction
   | SessionActivityChangedAction
   | SessionChangesetsChangedAction
+  | SessionRepositoriesChangedAction
   | SessionConfigChangedAction
   | SessionMetaChangedAction
   | ChatTurnStartedAction
@@ -371,6 +376,7 @@ export type StateAction =
   | ChatBackgroundWorkRemovedAction
   | ChatMovableChangedAction
   | ChatChangesetsChangedAction
+  | ChatRepositoriesChangedAction
   | ChatCanvasesChangedAction
   | CanvasStateChangedAction
   | ChatWorkingDirectorySetAction

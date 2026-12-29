@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Swift `MultiHostClient` stream and shutdown lifecycle: return immediately finished streams from `events()`/`hostEvents()` after `shutdown()`, synchronously register internal listeners in `hostSnapshots(host:)`/`sessionSummaries(host:)` (with `defer { cont.finish() }`) so immediate host removal or client deallocation cannot leave streams hanging, and await full teardown across concurrent `shutdown()` callers.",
+  "targets": ["swift"]
+}

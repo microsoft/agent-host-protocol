@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix TypeScript `AsyncBroadcastQueue` pending `next()` resolution on `return()`, concurrent `next()` queueing, closed-reader detachment, and `WebSocketTransport.recv()` delivery of frames buffered before an abnormal close.",
+  "targets": ["typescript"]
+}

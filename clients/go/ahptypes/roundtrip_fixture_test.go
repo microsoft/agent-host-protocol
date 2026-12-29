@@ -330,6 +330,14 @@ func decodeAndReencode(t *testing.T, name, typ, inputJSON string) string {
 		var v FetchDeferredTurnsParams
 		dec(&v)
 		return enc(&v)
+	case "ValidateAutomationParams":
+		var v ValidateAutomationParams
+		dec(&v)
+		return enc(&v)
+	case "ValidateAutomationResult":
+		var v ValidateAutomationResult
+		dec(&v)
+		return enc(&v)
 	case "ChatSource":
 		var v ChatSource
 		dec(&v)
@@ -484,7 +492,8 @@ func TestProtocolVersionConstants(t *testing.T) {
 		t.Errorf("SupportedProtocolVersions() must be non-empty")
 	}
 
-	if len(supported) != 2 || supported[0] != "1.0.0" || supported[1] != "0.9.0" {
-		t.Errorf("unexpected released compatibility baselines: %v", supported)
+	if len(supported) > 0 && supported[0] != ProtocolVersion {
+		t.Errorf("first SupportedProtocolVersions entry %q must equal ProtocolVersion %q",
+			supported[0], ProtocolVersion)
 	}
 }

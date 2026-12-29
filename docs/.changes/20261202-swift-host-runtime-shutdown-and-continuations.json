@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Prevent Swift HostRuntime shutdown deadlocks on zero-delay reconnect policies and reject post-shutdown/queued commands instead of leaking continuations.",
+  "targets": [
+    "swift"
+  ]
+}

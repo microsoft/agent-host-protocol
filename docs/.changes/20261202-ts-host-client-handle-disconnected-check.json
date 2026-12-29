@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Throw `HostNotConnectedError` from TypeScript `HostClientHandle.checkAlive()` (and `dispatch()`, `request()`, and `rawClient()`) when the host's active client has been cleared on disconnect before a reconnect advances the generation.",
+  "targets": ["typescript"]
+}

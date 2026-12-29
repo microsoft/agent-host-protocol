@@ -122,13 +122,51 @@ pub struct ClientEvent {
     pub event: SubscriptionEvent,
 }
 
+/// Outcome of a loss-aware receive on a broadcast-backed event stream.
+///
+/// Returned by [`ClientEventStream::recv_loss_aware`],
+/// [`SessionSubscription::recv_loss_aware`],
+/// [`crate::hosts::HostSubscriptionStream::recv_loss_aware`], and
+/// [`crate::hosts::HostEventStream::recv_loss_aware`].
+///
+/// Unlike `recv()`, which silently skips lagged gaps, `recv_loss_aware()`
+/// surfaces local ring-buffer overruns so consumers maintaining cached state
+/// can mark their local replica stale and re-sync from a fresh snapshot.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamReceive<T> {
+    /// The next retained event in order.
+    Event(T),
+    /// This receiver lagged behind the sender and missed `skipped` events.
+    ///
+    /// The receiver's cursor has advanced to the oldest retained event,
+    /// which the next receive call will yield.
+    Lagged {
+        /// Number of events skipped by this receiver since its last receive.
+        skipped: u64,
+    },
+    /// The underlying stream closed cleanly (for example, because the client
+    /// shut down or the transport disconnected).
+    Closed,
+}
+
+pub(crate) async fn recv_broadcast_loss_aware<T: Clone>(
+    rx: &mut broadcast::Receiver<T>,
+) -> StreamReceive<T> {
+    match rx.recv().await {
+        Ok(ev) => StreamReceive::Event(ev),
+        Err(broadcast::error::RecvError::Lagged(skipped)) => StreamReceive::Lagged { skipped },
+        Err(broadcast::error::RecvError::Closed) => StreamReceive::Closed,
+    }
+}
+
 /// Stream of every inbound event from a single [`Client`].
 ///
 /// Returned by [`Client::events`]. Each call returns a fresh receiver
 /// with its own cursor — multiple consumers can listen independently.
 /// Slow consumers that lag behind
-/// [`ClientConfig::subscription_buffer`] events skip the gap and keep
-/// going, matching [`SessionSubscription`] semantics.
+/// [`ClientConfig::subscription_buffer`] events skip the gap when using
+/// [`Self::recv`], or can observe the skipped count explicitly via
+/// [`Self::recv_loss_aware`], matching [`SessionSubscription`] semantics.
 pub struct ClientEventStream {
     rx: broadcast::Receiver<ClientEvent>,
 }
@@ -136,14 +174,26 @@ pub struct ClientEventStream {
 impl ClientEventStream {
     /// Await the next event. Returns `None` when the client has shut
     /// down (the underlying broadcast channel has closed).
+    ///
+    /// Lagged gaps are silently skipped; use [`Self::recv_loss_aware`] if you
+    /// need to detect local event loss and re-sync cached state.
     pub async fn recv(&mut self) -> Option<ClientEvent> {
         loop {
-            match self.rx.recv().await {
-                Ok(ev) => return Some(ev),
-                Err(broadcast::error::RecvError::Closed) => return None,
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+            match self.recv_loss_aware().await {
+                StreamReceive::Event(ev) => return Some(ev),
+                StreamReceive::Lagged { .. } => continue,
+                StreamReceive::Closed => return None,
             }
         }
+    }
+
+    /// Await the next event, explicitly surfacing local broadcast lag and
+    /// stream closure.
+    ///
+    /// This method is cancel-safe: dropping the returned future before it
+    /// completes leaves the receiver cursor untouched.
+    pub async fn recv_loss_aware(&mut self) -> StreamReceive<ClientEvent> {
+        recv_broadcast_loss_aware(&mut self.rx).await
     }
 }
 
@@ -163,17 +213,26 @@ impl SessionSubscription {
 
     /// Await the next event on this subscription. Returns `None` when the
     /// client has shut down.
+    ///
+    /// Lagged gaps are silently skipped; use [`Self::recv_loss_aware`] if you
+    /// need to detect local event loss and re-sync cached state.
     pub async fn recv(&mut self) -> Option<SubscriptionEvent> {
         loop {
-            match self.rx.recv().await {
-                Ok(ev) => return Some(ev),
-                Err(broadcast::error::RecvError::Closed) => return None,
-                // Slow consumer: skip the gap and keep going. Callers
-                // that need strict ordering should use a tighter buffer
-                // or their own backpressure.
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+            match self.recv_loss_aware().await {
+                StreamReceive::Event(ev) => return Some(ev),
+                StreamReceive::Lagged { .. } => continue,
+                StreamReceive::Closed => return None,
             }
         }
+    }
+
+    /// Await the next event on this subscription, explicitly surfacing local
+    /// broadcast lag and stream closure.
+    ///
+    /// This method is cancel-safe: dropping the returned future before it
+    /// completes leaves the receiver cursor untouched.
+    pub async fn recv_loss_aware(&mut self) -> StreamReceive<SubscriptionEvent> {
+        recv_broadcast_loss_aware(&mut self.rx).await
     }
 }
 

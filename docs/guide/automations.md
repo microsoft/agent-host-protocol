@@ -41,6 +41,7 @@ AutomationCapabilities {
     previousSession?: {}
     chat?: {}
   }
+  validate?: {}
 }
 ```
 
@@ -52,9 +53,10 @@ fields describe optional features and restrictions; clients use each
 automation's `operations` to determine which definition actions are currently
 allowed.
 
-`create`, `oneTime`, `runCancellation`, and `customizations` are presence capabilities: an empty object means
-the feature is supported, and absence means it is not. The object shape leaves
-room for future feature-specific options without changing capability detection.
+`create`, `oneTime`, `runCancellation`, `customizations`, and `validate` are
+presence capabilities: an empty object means the feature is supported, and
+absence means it is not. The object shape leaves room for future
+feature-specific options without changing capability detection.
 
 `targets` describes the [run targets](#run-targets) a definition may use.
 `newSession` is always supported. `targets.previousSession` and
@@ -558,6 +560,51 @@ replacement array. `null` is not a clear value. Clearing the conditions does
 not itself re-enable an automation; change `enabled` explicitly to do that.
 Create and update requests containing duplicate kinds are rejected without
 changing the definition or scheduled-run count.
+
+## Validating definitions
+
+When `InitializeResult.automations.validate` is present, clients can validate
+and normalize a prospective definition before saving it by calling
+`validateAutomation` on `ahp-automations://`:
+
+```typescript
+{
+  channel: 'ahp-automations://'
+  definition: AutomationDefinition
+  automation?: URI // omit when validating a new automation
+}
+
+// result
+{
+  definition: AutomationDefinition // normalized as the host would store it
+  problems: [
+    {
+      path?: string          // optional RFC 6901 JSON Pointer into definition
+      message: StringOrMarkdown
+      severity: 'error' | 'warning'
+    }
+  ]
+}
+```
+
+- **No side effects.** Validation persists nothing, captures no
+  [customizations](#customizations), and creates no runs.
+- **Same checks as create and update.** Hosts should apply the same
+  normalization (such as refreshing event-trigger titles and descriptions or
+  setting `target.session`) and validation rules they run for
+  `automation/createRequested` and `automation/updateRequested`. A definition
+  with no `error` problems should be accepted unless underlying state changes
+  before the action arrives.
+- **Field- and definition-level problems.** `path` is an RFC 6901 JSON Pointer
+  into the returned `definition` (for example `"/triggers/0/config/labels"`).
+  Omit `path` when a finding applies to the definition as a whole rather than
+  a single field. `message` is a `StringOrMarkdown` so hosts can format rich
+  guidance. `severity` is non-exhaustive: `error` means the host would reject
+  the definition, while `warning` means the host would accept it.
+- **Editing an existing automation.** Supply `automation` when validating edits
+  to an existing entry so the host can evaluate update-specific rules (such as
+  preserving unchanged captured customizations). If the referenced automation
+  does not exist, the host returns `NotFound`.
 
 ## Creating, updating, and removing
 

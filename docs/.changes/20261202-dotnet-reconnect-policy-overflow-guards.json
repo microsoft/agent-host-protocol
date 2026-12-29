@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Prevent integer overflow, NaN/Infinity propagation, and O(attempt) stalls in .NET ReconnectPolicy.BackoffFor, and clamp MultiHostClient reconnect timer delays to the cross-TFM timer ceiling.",
+  "targets": [
+    "dotnet"
+  ]
+}

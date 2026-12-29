@@ -93,6 +93,7 @@ export default withMermaid(defineConfigWithTheme<DocThemeConfig>({
             { text: 'Authentication', link: '/specification/authentication' },
             { text: 'MCP Channel', link: '/specification/mcp-channel' },
             { text: 'Versioning', link: '/specification/versioning' },
+            { text: 'Extensions', link: '/specification/extensions' },
           ],
         },
         {

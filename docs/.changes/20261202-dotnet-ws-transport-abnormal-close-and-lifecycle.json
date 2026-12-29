@@ -1,0 +1,7 @@
+{
+  "type": "fixed",
+  "message": "Surface abnormal WebSocket close status codes as IOException, cap per-connection receive buffer growth at 1 MiB, and make CloseAsync/DisposeAsync safe against concurrent sends and repeat calls in .NET WebSocketTransport.",
+  "targets": [
+    "dotnet"
+  ]
+}

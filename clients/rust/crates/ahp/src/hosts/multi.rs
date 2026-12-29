@@ -404,6 +404,9 @@ impl MultiHostClient {
             .get(id)
             .map(|e| e.shared.clone())?;
         let state = shared.lock().await;
+        if state.shut_down {
+            return None;
+        }
         let client = state.current_client.clone()?;
         Some(HostClientHandle {
             host_id: id.clone(),
@@ -635,5 +638,69 @@ impl HostState {
     /// Convenience: is the host in a terminal failure state?
     pub fn is_failed(&self) -> bool {
         matches!(self, HostState::Failed { .. })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::hosts::ReconnectPolicy;
+    use crate::transport::BoxedTransport;
+    use crate::{Transport, TransportError, TransportMessage};
+    use std::future::Future;
+    use std::pin::Pin;
+
+    struct IdleTransport;
+
+    impl Transport for IdleTransport {
+        async fn send(&mut self, _msg: TransportMessage) -> Result<(), TransportError> {
+            Err(TransportError::Closed)
+        }
+
+        async fn recv(&mut self) -> Result<Option<TransportMessage>, TransportError> {
+            Ok(None)
+        }
+    }
+
+    fn disabled_config(id: &str) -> HostConfig {
+        HostConfig::new(id, id, |_| {
+            Box::pin(async { Ok(BoxedTransport::new(IdleTransport)) })
+                as Pin<Box<dyn Future<Output = Result<BoxedTransport, TransportError>> + Send>>
+        })
+        .with_reconnect_policy(ReconnectPolicy::disabled())
+    }
+
+    #[tokio::test]
+    async fn client_returns_none_when_host_is_marked_shut_down() {
+        let multi = MultiHostClient::new();
+        let host_id = HostId::new("shutting-down");
+        multi
+            .add_host(disabled_config("shutting-down"))
+            .await
+            .unwrap();
+
+        let shared = multi
+            .inner
+            .hosts
+            .read()
+            .await
+            .get(&host_id)
+            .unwrap()
+            .shared
+            .clone();
+        let dummy_client = crate::Client::connect(IdleTransport, crate::ClientConfig::default())
+            .await
+            .unwrap();
+        {
+            let mut state = shared.lock().await;
+            state.current_client = Some(dummy_client.clone());
+            state.shut_down = true;
+        }
+
+        assert!(multi.client(&host_id).await.is_none());
+
+        dummy_client.shutdown().await;
+        multi.remove_host(&host_id).await.unwrap();
     }
 }

@@ -17,6 +17,8 @@ for install snippets and per-language entry points.
 - **[VS Code](https://github.com/microsoft/vscode)** — VS Code includes Agent Sessions client code for working with AHP hosts.
 - **[ahpc](https://github.com/softov/ahpc)** — A terminal client for AHP: commands, an interactive chat TUI, and a tool server that lets an agent elsewhere drive the sessions on a host.
 - **[WeChat AHP](https://github.com/formulahendry/vscode-wechat-ahp)** — A VS Code extension for continuing an existing local Agent Host conversation from WeChat and receiving completed text replies.
+- **[Hostline](https://github.com/GreenJeans/ahp-android-client)** — A native Android and iOS client for watching sessions, approving tool calls, and steering agents from your phone.
+- **[ahp-devtunnel-cli](https://github.com/GreenJeans/ahp-devtunnel-cli)** — A headless CLI for AHP hosts over VS Code Dev Tunnels: read-tier by default, with writes gated by a flag file, session allowlist, and a sha256 ticket of the exact text.
 
 ## Servers
 
@@ -26,3 +28,4 @@ for install snippets and per-language entry points.
 - **[hydra-ahp](https://github.com/smagnuso/hydra-ahp)** — An open-source AHP host for [Hydra](https://github.com/smagnuso/hydra-acp), a multi-client ACP session daemon, exposing Hydra sessions to AHP clients such as VS Code's agent UI.
 - **[AHP-ACP Gateway](https://github.com/formulahendry/ahp-acp-gateway)** — A universal AHP WebSocket host that runs configured ACP agents, with persistent sessions, replay and reconnect, permissions, and cancellation.
 - **[AgentConnect](https://github.com/agentconnect-md/agentconnect)** — An open-source multi-agent platform that brings Claude Code, Codex and other ACP agents into Slack, Telegram, Discord and webchat, and serves each agent as an AHP 1.0 host over WebSocket.
+- **[go-ahp](https://github.com/gosuda/go-ahp)**: An open-source Go library for building AHP 1.1 hosts. It keeps the root, session and chat state with the official Go client's types and reducers, orders every action under one `serverSeq`, replays or sends snapshots on reconnect, and serves WebSocket. Includes `ahp-echo`, a demo host.

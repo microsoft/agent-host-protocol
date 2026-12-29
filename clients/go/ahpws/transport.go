@@ -20,7 +20,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"sync"
+	"sync/atomic"
 
 	"github.com/coder/websocket"
 
@@ -53,7 +56,9 @@ const defaultReadLimit int64 = 32 * 1024 * 1024
 // [github.com/coder/websocket.Conn]. Use [Connect] to dial or
 // [FromConn] to wrap an existing connection.
 type Transport struct {
-	conn *websocket.Conn
+	conn      *websocket.Conn
+	closeOnce sync.Once
+	closed    atomic.Bool
 }
 
 // Connect dials the given URL and returns a ready-to-use
@@ -95,6 +100,9 @@ func FromConn(conn *websocket.Conn) *Transport {
 // [ahp.NewTextMessage] / [ahp.NewParsedMessage] payloads, binary
 // frames for [ahp.NewBinaryMessage] payloads.
 func (t *Transport) Send(ctx context.Context, m ahp.TransportMessage) error {
+	if t.closed.Load() {
+		return fmt.Errorf("ahpws: %w", ahp.ErrClosed)
+	}
 	data, isBinary, err := m.Bytes()
 	if err != nil {
 		return err
@@ -104,21 +112,37 @@ func (t *Transport) Send(ctx context.Context, m ahp.TransportMessage) error {
 		frame = websocket.MessageBinary
 	}
 	if err := t.conn.Write(ctx, frame, data); err != nil {
+		if t.closed.Load() {
+			return fmt.Errorf("ahpws: %w", ahp.ErrClosed)
+		}
+		if isCleanCloseStatus(websocket.CloseStatus(err)) {
+			t.closed.Store(true)
+			return fmt.Errorf("ahpws: %w", ahp.ErrClosed)
+		}
 		return fmt.Errorf("ahpws: write: %w", err)
 	}
 	return nil
 }
 
 // Recv blocks for the next inbound message. Returns a wrapped
-// [ahp.ErrClosed] when the remote half cleanly closes the connection.
+// [ahp.ErrClosed] when the transport is closed locally or when the
+// remote half cleanly closes the connection; abnormal close codes
+// preserve the underlying close error.
 func (t *Transport) Recv(ctx context.Context) (ahp.TransportMessage, error) {
+	if t.closed.Load() {
+		return ahp.TransportMessage{}, fmt.Errorf("ahpws: %w", ahp.ErrClosed)
+	}
 	for {
 		mt, data, err := t.conn.Read(ctx)
 		if err != nil {
+			if t.closed.Load() {
+				return ahp.TransportMessage{}, fmt.Errorf("ahpws: %w", ahp.ErrClosed)
+			}
 			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 				return ahp.TransportMessage{}, err
 			}
-			if websocket.CloseStatus(err) != -1 {
+			if isCleanCloseStatus(websocket.CloseStatus(err)) {
+				t.closed.Store(true)
 				return ahp.TransportMessage{}, fmt.Errorf("ahpws: %w", ahp.ErrClosed)
 			}
 			return ahp.TransportMessage{}, fmt.Errorf("ahpws: read: %w", err)
@@ -134,8 +158,28 @@ func (t *Transport) Recv(ctx context.Context) (ahp.TransportMessage, error) {
 	}
 }
 
-// Close performs a graceful WebSocket close. Subsequent
-// [Transport.Recv] calls return [ahp.ErrClosed].
+// Close performs a graceful, idempotent WebSocket close. Subsequent
+// [Transport.Recv] and [Transport.Send] calls return a wrapped
+// [ahp.ErrClosed].
 func (t *Transport) Close(_ context.Context) error {
-	return t.conn.Close(websocket.StatusNormalClosure, "")
+	var err error
+	t.closeOnce.Do(func() {
+		t.closed.Store(true)
+		err = t.conn.Close(websocket.StatusNormalClosure, "")
+		if errors.Is(err, net.ErrClosed) || websocket.CloseStatus(err) != -1 {
+			err = nil
+		}
+	})
+	return err
+}
+
+func isCleanCloseStatus(status websocket.StatusCode) bool {
+	switch status {
+	case websocket.StatusNormalClosure,
+		websocket.StatusGoingAway,
+		websocket.StatusNoStatusRcvd:
+		return true
+	default:
+		return false
+	}
 }

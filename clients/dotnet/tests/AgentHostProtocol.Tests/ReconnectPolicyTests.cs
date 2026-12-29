@@ -132,4 +132,78 @@ public sealed class ReconnectPolicyTests
         Assert.Equal(TimeSpan.Zero, p.BackoffFor(5));
         Assert.Equal(TimeSpan.Zero, p.BackoffFor(100));
     }
+
+    [Fact]
+    public void UnboundedMaxBackoff_ClampsToTimeSpanMaxValueWithoutOverflow()
+    {
+        var p = new ReconnectPolicy
+        {
+            InitialBackoff = TimeSpan.FromSeconds(1),
+            MaxBackoff = TimeSpan.Zero,
+            BackoffMultiplier = 2.0,
+        };
+
+        Assert.True(p.BackoffFor(40) > TimeSpan.Zero);
+        Assert.Equal(TimeSpan.MaxValue, p.BackoffFor(41));
+        Assert.Equal(TimeSpan.MaxValue, p.BackoffFor(uint.MaxValue));
+    }
+
+    [Theory]
+    [InlineData(double.NaN, 5u, 2)]
+    [InlineData(double.NegativeInfinity, 5u, 2)]
+    [InlineData(double.PositiveInfinity, 1u, 2)]
+    [InlineData(double.PositiveInfinity, 2u, 30)]
+    public void NonFiniteBackoffMultiplier_IsBounded(double multiplier, uint attempt, int expectedSeconds)
+    {
+        var policy = new ReconnectPolicy
+        {
+            InitialBackoff = TimeSpan.FromSeconds(2),
+            MaxBackoff = TimeSpan.FromSeconds(30),
+            BackoffMultiplier = multiplier,
+        };
+        Assert.Equal(TimeSpan.FromSeconds(expectedSeconds), policy.BackoffFor(attempt));
+    }
+
+    [Fact]
+    public void InfiniteMultiplierWithoutMaximum_ClampsToTimeSpanMaxValue()
+    {
+        var policy = new ReconnectPolicy
+        {
+            InitialBackoff = TimeSpan.FromSeconds(2),
+            MaxBackoff = TimeSpan.Zero,
+            BackoffMultiplier = double.PositiveInfinity,
+        };
+        Assert.Equal(TimeSpan.MaxValue, policy.BackoffFor(2));
+    }
+
+    [Fact]
+    public void ConstantMultiplier_HugeAttempt_ReturnsImmediately()
+    {
+        var p = new ReconnectPolicy
+        {
+            InitialBackoff = TimeSpan.FromSeconds(3),
+            MaxBackoff = TimeSpan.Zero,
+            BackoffMultiplier = 1.0,
+        };
+
+        Assert.Equal(TimeSpan.FromSeconds(3), p.BackoffFor(uint.MaxValue));
+    }
+
+    [Fact]
+    public void JitterNearTimeSpanMaxValue_NeverOverflowsOrGoesNegative()
+    {
+        var p = new ReconnectPolicy
+        {
+            InitialBackoff = TimeSpan.MaxValue,
+            MaxBackoff = TimeSpan.Zero,
+            BackoffMultiplier = 2.0,
+            Jitter = 1.0,
+        };
+
+        for (var i = 0; i < 1000; i++)
+        {
+            var d = p.BackoffFor(2);
+            Assert.InRange(d, TimeSpan.Zero, TimeSpan.MaxValue);
+        }
+    }
 }

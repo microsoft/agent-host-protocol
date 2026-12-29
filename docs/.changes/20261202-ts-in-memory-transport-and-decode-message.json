@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix TypeScript `InMemoryTransport` close/waiter semantics (return `null` on repeated `recv()` after peer close, reject `send()` after peer close, clear unread frames on local `close()`, and queue concurrent `recv()` waiters in FIFO order) and validate in `decodeMessage()` that parsed JSON payloads are objects so non-object JSON frames do not crash `AhpClient`.",
+  "targets": ["typescript"]
+}

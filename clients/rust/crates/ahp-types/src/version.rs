@@ -8,12 +8,12 @@
 pub const PROTOCOL_VERSION: &str = "1.2.0";
 
 /// Every protocol version this crate is willing to negotiate, ordered
-/// most-preferred-first, independently of the development [`PROTOCOL_VERSION`].
+/// most-preferred-first, with [`PROTOCOL_VERSION`] first.
 ///
 /// Consumers building `InitializeParams` should pass this slice (or a
 /// derived `Vec<String>`) so the same client binary can fall back to
 /// older protocol versions if the host doesn't accept the newest one.
-pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["1.0.0", "0.9.0"];
+pub const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &["1.2.0", "1.1.0", "1.0.0", "0.9.0"];
 
 /// Select the highest offered version in a supported caret range.
 /// None means the host must send UnsupportedProtocolVersion and close.

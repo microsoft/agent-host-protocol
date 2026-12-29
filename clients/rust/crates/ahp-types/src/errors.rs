@@ -59,6 +59,8 @@ pub mod ahp_error_codes {
     pub const TCP_CONNECTION_OPEN_FAILED: i32 = -32012;
     /// A request or turn needs a registered model source that can't serve it.
     pub const MODEL_SOURCE_UNAVAILABLE: i32 = -32013;
+    /// A changeset URI names a repository that the owning session or chat doesn't list.
+    pub const REPOSITORY_NOT_FOUND: i32 = -32014;
 }
 
 /// Type alias: AHP application error code.

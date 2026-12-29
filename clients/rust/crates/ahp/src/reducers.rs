@@ -857,6 +857,10 @@ pub fn apply_action_to_session(state: &mut SessionState, action: &StateAction) -
             state.changesets = a.changesets.clone();
             ReduceOutcome::Applied
         }
+        StateAction::SessionRepositoriesChanged(a) => {
+            state.repositories = a.repositories.clone();
+            ReduceOutcome::Applied
+        }
         StateAction::SessionConfigChanged(a) => {
             let Some(config) = state.config.as_mut() else {
                 return ReduceOutcome::NoOp;
@@ -1242,6 +1246,10 @@ pub fn apply_action_to_chat(state: &mut ChatState, action: &StateAction) -> Redu
         }
         StateAction::ChatChangesetsChanged(a) => {
             state.changesets = a.changesets.clone();
+            ReduceOutcome::Applied
+        }
+        StateAction::ChatRepositoriesChanged(a) => {
+            state.repositories = a.repositories.clone();
             ReduceOutcome::Applied
         }
         StateAction::ChatCanvasesChanged(a) => {
@@ -2440,6 +2448,7 @@ mod tests {
             config: None,
             customizations: None,
             changesets: None,
+            repositories: None,
             input_needed: None,
             meta: None,
         }
@@ -2460,6 +2469,7 @@ mod tests {
             provider: None,
             working_directories: None,
             changesets: None,
+            repositories: None,
             canvases: None,
             config: None,
             turns: Vec::new(),

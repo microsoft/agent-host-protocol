@@ -1,0 +1,76 @@
+{
+  "name": "validate-automation-params",
+  "group": "A",
+  "description": "ValidateAutomationParams preserves channel, prospective definition, and optional existing automation resource URI.",
+  "type": "ValidateAutomationParams",
+  "input": {
+    "channel": "ahp-automations://",
+    "automation": "ahp-automation:/triage",
+    "definition": {
+      "title": "PR triage",
+      "message": {
+        "text": "Review incoming pull requests",
+        "origin": {
+          "kind": "automation"
+        }
+      },
+      "session": {
+        "provider": "copilot"
+      },
+      "enabled": true,
+      "triggers": [
+        {
+          "id": "pr-events",
+          "kind": "event",
+          "type": "github",
+          "title": "GitHub",
+          "events": [
+            {
+              "id": "pull_request.opened",
+              "title": "Pull request opened"
+            }
+          ],
+          "config": {
+            "labels": ["needs-triage"]
+          }
+        }
+      ]
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "channel": "ahp-automations://",
+      "automation": "ahp-automation:/triage",
+      "definition": {
+        "title": "PR triage",
+        "message": {
+          "text": "Review incoming pull requests",
+          "origin": {
+            "kind": "automation"
+          }
+        },
+        "session": {
+          "provider": "copilot"
+        },
+        "enabled": true,
+        "triggers": [
+          {
+            "id": "pr-events",
+            "kind": "event",
+            "type": "github",
+            "title": "GitHub",
+            "events": [
+              {
+                "id": "pull_request.opened",
+                "title": "Pull request opened"
+              }
+            ],
+            "config": {
+              "labels": ["needs-triage"]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

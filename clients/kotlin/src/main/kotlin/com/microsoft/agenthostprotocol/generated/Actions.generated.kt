@@ -59,6 +59,7 @@ value class ActionType(val rawValue: String) {
         val CHAT_BACKGROUND_WORK_REMOVED: ActionType = ActionType("chat/backgroundWorkRemoved")
         val CHAT_MOVABLE_CHANGED: ActionType = ActionType("chat/movableChanged")
         val CHAT_CHANGESETS_CHANGED: ActionType = ActionType("chat/changesetsChanged")
+        val CHAT_REPOSITORIES_CHANGED: ActionType = ActionType("chat/repositoriesChanged")
         val CHAT_CANVASES_CHANGED: ActionType = ActionType("chat/canvasesChanged")
         val CANVAS_STATE_CHANGED: ActionType = ActionType("canvas/stateChanged")
         val CHAT_WORKING_DIRECTORY_SET: ActionType = ActionType("chat/workingDirectorySet")
@@ -100,6 +101,7 @@ value class ActionType(val rawValue: String) {
         val SESSION_IS_ARCHIVED_CHANGED: ActionType = ActionType("session/isArchivedChanged")
         val SESSION_ACTIVITY_CHANGED: ActionType = ActionType("session/activityChanged")
         val SESSION_CHANGESETS_CHANGED: ActionType = ActionType("session/changesetsChanged")
+        val SESSION_REPOSITORIES_CHANGED: ActionType = ActionType("session/repositoriesChanged")
         val SESSION_CONFIG_CHANGED: ActionType = ActionType("session/configChanged")
         val SESSION_META_CHANGED: ActionType = ActionType("session/metaChanged")
         val CHANGESET_STATUS_CHANGED: ActionType = ActionType("changeset/statusChanged")
@@ -794,6 +796,27 @@ data class ChatChangesetsChangedAction(
     val changesets: List<Changeset>? = null
 )
 
+/**
+ * The {@link Repository | repositories} this chat's effective working
+ * directories contain changed. Replaces
+ * {@link ChatState.repositories | `state.repositories`} entirely
+ * (full-replacement semantics), so the host can also reorder the list. Set
+ * to `undefined` when the host stops reporting repositories.
+ *
+ * Every entry MUST also be in the owning session's
+ * {@link SessionState.repositories | `repositories`}, with the same id.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class ChatRepositoriesChangedAction(
+    val type: ActionType,
+    /**
+     * New repository list, or `undefined` to clear it.
+     */
+    val repositories: List<Repository>? = null
+)
+
 @Serializable
 data class ChatCanvasesChangedAction(
     val type: ActionType,
@@ -915,6 +938,23 @@ data class SessionChangesetsChangedAction(
      * New catalogue, or `undefined` to clear it
      */
     val changesets: List<Changeset>? = null
+)
+
+/**
+ * The {@link Repository | repositories} this session works in changed.
+ * Replaces {@link SessionState.repositories | `state.repositories`} entirely
+ * (full-replacement semantics), so the host can also reorder the list. Set
+ * to `undefined` when the host stops reporting repositories.
+ *
+ * Stability: 1.0 - Early development.
+ */
+@Serializable
+data class SessionRepositoriesChangedAction(
+    val type: ActionType,
+    /**
+     * New repository list, or `undefined` to clear it.
+     */
+    val repositories: List<Repository>? = null
 )
 
 @Serializable
@@ -1995,6 +2035,7 @@ sealed interface StateAction
 @JvmInline value class StateActionChatBackgroundWorkRemoved(val value: ChatBackgroundWorkRemovedAction) : StateAction
 @JvmInline value class StateActionChatMovableChanged(val value: ChatMovableChangedAction) : StateAction
 @JvmInline value class StateActionChatChangesetsChanged(val value: ChatChangesetsChangedAction) : StateAction
+@JvmInline value class StateActionChatRepositoriesChanged(val value: ChatRepositoriesChangedAction) : StateAction
 @JvmInline value class StateActionChatCanvasesChanged(val value: ChatCanvasesChangedAction) : StateAction
 @JvmInline value class StateActionCanvasStateChanged(val value: CanvasStateChangedAction) : StateAction
 @JvmInline value class StateActionSessionTitleChanged(val value: SessionTitleChangedAction) : StateAction
@@ -2004,6 +2045,7 @@ sealed interface StateAction
 @JvmInline value class StateActionSessionIsArchivedChanged(val value: SessionIsArchivedChangedAction) : StateAction
 @JvmInline value class StateActionSessionActivityChanged(val value: SessionActivityChangedAction) : StateAction
 @JvmInline value class StateActionSessionChangesetsChanged(val value: SessionChangesetsChangedAction) : StateAction
+@JvmInline value class StateActionSessionRepositoriesChanged(val value: SessionRepositoriesChangedAction) : StateAction
 @JvmInline value class StateActionSessionServerToolsChanged(val value: SessionServerToolsChangedAction) : StateAction
 @JvmInline value class StateActionSessionActiveClientSet(val value: SessionActiveClientSetAction) : StateAction
 @JvmInline value class StateActionSessionActiveClientRemoved(val value: SessionActiveClientRemovedAction) : StateAction
@@ -2125,6 +2167,7 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             "chat/backgroundWorkRemoved" -> StateActionChatBackgroundWorkRemoved(input.json.decodeFromJsonElement(ChatBackgroundWorkRemovedAction.serializer(), element))
             "chat/movableChanged" -> StateActionChatMovableChanged(input.json.decodeFromJsonElement(ChatMovableChangedAction.serializer(), element))
             "chat/changesetsChanged" -> StateActionChatChangesetsChanged(input.json.decodeFromJsonElement(ChatChangesetsChangedAction.serializer(), element))
+            "chat/repositoriesChanged" -> StateActionChatRepositoriesChanged(input.json.decodeFromJsonElement(ChatRepositoriesChangedAction.serializer(), element))
             "chat/canvasesChanged" -> StateActionChatCanvasesChanged(input.json.decodeFromJsonElement(ChatCanvasesChangedAction.serializer(), element))
             "canvas/stateChanged" -> StateActionCanvasStateChanged(input.json.decodeFromJsonElement(CanvasStateChangedAction.serializer(), element))
             "session/titleChanged" -> StateActionSessionTitleChanged(input.json.decodeFromJsonElement(SessionTitleChangedAction.serializer(), element))
@@ -2134,6 +2177,7 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             "session/isArchivedChanged" -> StateActionSessionIsArchivedChanged(input.json.decodeFromJsonElement(SessionIsArchivedChangedAction.serializer(), element))
             "session/activityChanged" -> StateActionSessionActivityChanged(input.json.decodeFromJsonElement(SessionActivityChangedAction.serializer(), element))
             "session/changesetsChanged" -> StateActionSessionChangesetsChanged(input.json.decodeFromJsonElement(SessionChangesetsChangedAction.serializer(), element))
+            "session/repositoriesChanged" -> StateActionSessionRepositoriesChanged(input.json.decodeFromJsonElement(SessionRepositoriesChangedAction.serializer(), element))
             "session/serverToolsChanged" -> StateActionSessionServerToolsChanged(input.json.decodeFromJsonElement(SessionServerToolsChangedAction.serializer(), element))
             "session/activeClientSet" -> StateActionSessionActiveClientSet(input.json.decodeFromJsonElement(SessionActiveClientSetAction.serializer(), element))
             "session/activeClientRemoved" -> StateActionSessionActiveClientRemoved(input.json.decodeFromJsonElement(SessionActiveClientRemovedAction.serializer(), element))
@@ -2248,6 +2292,7 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             is StateActionChatBackgroundWorkRemoved -> output.json.encodeToJsonElement(ChatBackgroundWorkRemovedAction.serializer(), value.value)
             is StateActionChatMovableChanged -> output.json.encodeToJsonElement(ChatMovableChangedAction.serializer(), value.value)
             is StateActionChatChangesetsChanged -> output.json.encodeToJsonElement(ChatChangesetsChangedAction.serializer(), value.value)
+            is StateActionChatRepositoriesChanged -> output.json.encodeToJsonElement(ChatRepositoriesChangedAction.serializer(), value.value)
             is StateActionChatCanvasesChanged -> output.json.encodeToJsonElement(ChatCanvasesChangedAction.serializer(), value.value)
             is StateActionCanvasStateChanged -> output.json.encodeToJsonElement(CanvasStateChangedAction.serializer(), value.value)
             is StateActionSessionTitleChanged -> output.json.encodeToJsonElement(SessionTitleChangedAction.serializer(), value.value)
@@ -2257,6 +2302,7 @@ internal object StateActionSerializer : KSerializer<StateAction> {
             is StateActionSessionIsArchivedChanged -> output.json.encodeToJsonElement(SessionIsArchivedChangedAction.serializer(), value.value)
             is StateActionSessionActivityChanged -> output.json.encodeToJsonElement(SessionActivityChangedAction.serializer(), value.value)
             is StateActionSessionChangesetsChanged -> output.json.encodeToJsonElement(SessionChangesetsChangedAction.serializer(), value.value)
+            is StateActionSessionRepositoriesChanged -> output.json.encodeToJsonElement(SessionRepositoriesChangedAction.serializer(), value.value)
             is StateActionSessionServerToolsChanged -> output.json.encodeToJsonElement(SessionServerToolsChangedAction.serializer(), value.value)
             is StateActionSessionActiveClientSet -> output.json.encodeToJsonElement(SessionActiveClientSetAction.serializer(), value.value)
             is StateActionSessionActiveClientRemoved -> output.json.encodeToJsonElement(SessionActiveClientRemovedAction.serializer(), value.value)

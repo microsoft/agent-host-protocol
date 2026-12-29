@@ -868,3 +868,107 @@ describe('`T | undefined` properties are not schema-required', () => {
     });
   }
 });
+
+describe('JSON Schema generator edge-case validation', () => {
+  function generateStateSchema(source: string): Record<string, unknown> {
+    const project = new Project({ useInMemoryFileSystem: true });
+    project.createSourceFile('/types/common/state.ts', source);
+    const outDir = mkdtempSync(resolve(tmpdir(), 'ahp-schema-edge-'));
+    try {
+      generateJsonSchemas(project, outDir);
+      return JSON.parse(readFileSync(resolve(outDir, 'state.schema.json'), 'utf-8'));
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  }
+
+  it('preserves parenthesized union branches like (A | B) | (C | D) instead of stripping mismatched outer parens', () => {
+    const schema = generateStateSchema(`
+      export interface Example {
+        value: (string | number) | (boolean | null);
+      }
+    `);
+    const defs = schema.$defs as Record<string, { properties: Record<string, Record<string, unknown>> }>;
+    const valueSchema = defs.Example.properties.value;
+    assert.deepEqual(valueSchema.oneOf, [
+      { oneOf: [{ type: 'string' }, { type: 'number' }] },
+      { oneOf: [{ type: 'boolean' }, { type: 'null' }] },
+    ]);
+  });
+
+  it('rejects empty, duplicate, and inverted numeric constraint tags', () => {
+    assert.throws(
+      () =>
+        generateStateSchema(`
+          export interface EmptyMin {
+            /** @minimum */
+            count: number;
+          }
+        `),
+      /invalid @minimum/,
+    );
+    assert.throws(
+      () =>
+        generateStateSchema(`
+          export interface DuplicateMin {
+            /**
+             * @minimum 1
+             * @minimum 2
+             */
+            count: number;
+          }
+        `),
+      /duplicate @minimum/,
+    );
+    assert.throws(
+      () =>
+        generateStateSchema(`
+          export interface InvertedBounds {
+            /**
+             * @minimum 10
+             * @maximum 5
+             */
+            count: number;
+          }
+        `),
+      /@minimum \(10\) greater than @maximum \(5\)/,
+    );
+    assert.throws(
+      () =>
+        generateStateSchema(`
+          export interface DuplicateUnique {
+            /**
+             * @uniqueItemsBy kind
+             * @uniqueItemsBy kind
+             */
+            items: Array<{ kind: 'a' } | { kind: 'b' }>;
+          }
+        `),
+      /duplicate @uniqueItemsBy/,
+    );
+  });
+
+  it('ignores leading @module JSDoc when documenting enums and tolerates cyclic interface extends', () => {
+    const schema = generateStateSchema(`
+      /**
+       * Module banner that must not leak into enum descriptions.
+       * @module common/state
+       */
+      /** Actual enum summary. @exhaustive */
+      export enum Mode {
+        Fast = 'fast',
+        Safe = 'safe',
+      }
+      export interface CycleA extends CycleB {
+        a: Mode;
+      }
+      export interface CycleB extends CycleA {
+        b: string;
+      }
+    `);
+    const defs = schema.$defs as Record<string, Record<string, unknown>>;
+    assert.equal(defs.Mode.description, 'Actual enum summary.');
+    const cycleAProps = Object.keys(defs.CycleA.properties as Record<string, unknown>).sort();
+    assert.deepEqual(cycleAProps, ['a', 'b']);
+  });
+});

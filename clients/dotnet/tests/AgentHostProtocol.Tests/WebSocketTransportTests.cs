@@ -326,4 +326,92 @@ public sealed class WebSocketTransportTests
             async () => await transport.ReceiveAsync(TestContext.Current.CancellationToken));
         Assert.IsType<WebSocketException>(ex.InnerException);
     }
+
+    private sealed class ScriptedCloseWebSocket(WebSocketCloseStatus? status, string? description) : WebSocket
+    {
+        private bool _disposed;
+        public override WebSocketCloseStatus? CloseStatus => status;
+        public override string? CloseStatusDescription => description;
+        public override WebSocketState State => _disposed ? throw new ObjectDisposedException(nameof(ScriptedCloseWebSocket)) : WebSocketState.Open;
+        public override string? SubProtocol => null;
+
+        public override void Abort() { }
+        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override void Dispose() => _disposed = true;
+        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken) =>
+            Task.FromResult(new WebSocketReceiveResult(0, WebSocketMessageType.Close, endOfMessage: true, status, description));
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    private sealed class FragmentedLargeFrameWebSocket(int totalBytes) : WebSocket
+    {
+        private int _remaining = totalBytes;
+        public override WebSocketCloseStatus? CloseStatus => null;
+        public override string? CloseStatusDescription => null;
+        public override WebSocketState State => WebSocketState.Open;
+        public override string? SubProtocol => null;
+
+        public override void Abort() { }
+        public override Task CloseAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override Task CloseOutputAsync(WebSocketCloseStatus closeStatus, string? statusDescription, CancellationToken cancellationToken) => Task.CompletedTask;
+        public override void Dispose() { }
+        public override Task<WebSocketReceiveResult> ReceiveAsync(ArraySegment<byte> buffer, CancellationToken cancellationToken)
+        {
+            int count = Math.Min(buffer.Count, _remaining);
+            Array.Fill(buffer.Array!, (byte)'a', buffer.Offset, count);
+            _remaining -= count;
+            return Task.FromResult(new WebSocketReceiveResult(count, WebSocketMessageType.Text, endOfMessage: _remaining == 0));
+        }
+        public override Task SendAsync(ArraySegment<byte> buffer, WebSocketMessageType messageType, bool endOfMessage, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task WsTransport_AbnormalCloseStatusFrame_RaisesIOException()
+    {
+        await using var transport = new WebSocketTransport(
+            new ScriptedCloseWebSocket(WebSocketCloseStatus.InternalServerError, "server crashed"),
+            maxMessageBytes: 1024);
+
+        var ex = await Assert.ThrowsAsync<IOException>(
+            async () => await transport.ReceiveAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("1011", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("server crashed", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WsTransport_EndpointUnavailableCloseStatus_ThrowsTransportClosedException()
+    {
+        await using var transport = new WebSocketTransport(
+            new ScriptedCloseWebSocket(WebSocketCloseStatus.EndpointUnavailable, "going away"),
+            maxMessageBytes: 1024);
+
+        await Assert.ThrowsAsync<TransportClosedException>(
+            async () => await transport.ReceiveAsync(TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task WsTransport_CloseAsyncAfterDispose_IsIdempotentNoOp()
+    {
+        var transport = new WebSocketTransport(
+            new ScriptedCloseWebSocket(WebSocketCloseStatus.NormalClosure, ""),
+            maxMessageBytes: 1024);
+
+        await transport.DisposeAsync();
+        await transport.CloseAsync(TestContext.Current.CancellationToken);
+        await transport.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task WsTransport_ReceiveBufferGrowth_CapsAtMaxReceiveBufferBytes()
+    {
+        const int messageBytes = 3 * 1024 * 1024;
+        await using var transport = new WebSocketTransport(
+            new FragmentedLargeFrameWebSocket(messageBytes),
+            maxMessageBytes: 4 * 1024 * 1024);
+
+        var msg = await transport.ReceiveAsync(TestContext.Current.CancellationToken);
+        Assert.Equal(messageBytes, msg.Text!.Length);
+        Assert.Equal(WebSocketTransport.MaxReceiveBufferBytes, transport.ReceiveBufferLength);
+    }
 }

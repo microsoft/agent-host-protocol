@@ -32,7 +32,8 @@ use ahp_types::{
         AuthenticateParams, ChangesetOperationTarget, ChatSource, CreateChatParams,
         CreateTcpConnectionParams, FetchDeferredTurnsParams, Implementation, InitializeParams,
         InitializeResult, ReconnectParams, ReconnectResult, ResourceListResult, ResourceReadParams,
-        ResourceReadResult, SubscribeParams, SubscribeResult,
+        ResourceReadResult, SubscribeParams, SubscribeResult, ValidateAutomationParams,
+        ValidateAutomationResult,
     },
     common::StringOrMarkdown,
     messages::JsonRpcMessage,
@@ -234,6 +235,8 @@ fn decode_and_reencode(file: &str, type_name: &str, input_json: &str) -> Result<
         "InitializeResult" => round_trip!(InitializeResult),
         "CreateChatParams" => round_trip!(CreateChatParams),
         "FetchDeferredTurnsParams" => round_trip!(FetchDeferredTurnsParams),
+        "ValidateAutomationParams" => round_trip!(ValidateAutomationParams),
+        "ValidateAutomationResult" => round_trip!(ValidateAutomationResult),
         "ChatSource" => round_trip!(ChatSource),
         "Snapshot" => round_trip!(Snapshot),
         "SubscribeParams" => round_trip!(SubscribeParams),
@@ -322,5 +325,9 @@ fn protocol_version_constants() {
         !supported.is_empty(),
         "SUPPORTED_PROTOCOL_VERSIONS must be non-empty"
     );
-    assert_eq!(supported, &["1.0.0", "0.9.0"]);
+    assert_eq!(
+        supported[0], PROTOCOL_VERSION,
+        "first SUPPORTED_PROTOCOL_VERSIONS entry {:?} must equal PROTOCOL_VERSION {:?}",
+        supported[0], PROTOCOL_VERSION
+    );
 }

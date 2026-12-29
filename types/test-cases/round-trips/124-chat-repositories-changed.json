@@ -1,0 +1,26 @@
+{
+  "name": "chat-repositories-changed",
+  "group": "A",
+  "description": "A chat/repositoriesChanged action carries the chat's subset of the session's repositories, and decodes and re-encodes unchanged.",
+  "type": "StateAction",
+  "input": {
+    "type": "chat/repositoriesChanged",
+    "repositories": [
+      {
+        "id": "r3",
+        "root": "file:///workspace/.worktrees/docs"
+      }
+    ]
+  },
+  "acceptableOutputs": [
+    {
+      "type": "chat/repositoriesChanged",
+      "repositories": [
+        {
+          "id": "r3",
+          "root": "file:///workspace/.worktrees/docs"
+        }
+      ]
+    }
+  ]
+}

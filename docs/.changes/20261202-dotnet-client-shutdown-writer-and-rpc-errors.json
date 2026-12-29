@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix .NET `AhpClient` post-shutdown stream handles (`AttachSubscription`, `CreateEventStream`, `CreateStateChangeStream` now return already-closed handles without leaking registry entries), drain queued outbound sends when the writer exits, wait for full teardown across concurrent `ShutdownAsync`/`DisposeAsync` calls, forward `AhpRpcException.ErrorData` in server-request error replies, and map malformed `resource*` params to JSON-RPC `InvalidParams` (-32602).",
+  "targets": ["dotnet"]
+}

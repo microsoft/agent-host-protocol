@@ -15,24 +15,33 @@
 import { ActionType, type ActionEnvelope } from '../types/common/actions.js';
 import type { Snapshot, URI } from '../types/common/state.js';
 import type {
-  ChangesetAction,
+  AnnotationsAction,
   AutomationAction,
   AutomationRunAction,
+  ChangesetAction,
+  ChatAction,
+  ResourceWatchAction,
   RootAction,
   SearchAction,
   SessionAction,
   TerminalAction,
 } from '../types/action-origin.generated.js';
+import type { AnnotationsState } from '../types/channels-annotations/state.js';
 import type { ChangesetState } from '../types/channels-changeset/state.js';
+import type { ChatState } from '../types/channels-chat/state.js';
 import type { CanvasState } from '../types/channels-canvas/state.js';
+import type { ResourceWatchState } from '../types/channels-resource-watch/state.js';
 import type { RootState } from '../types/channels-root/state.js';
 import type { SessionState } from '../types/channels-session/state.js';
 import type { TerminalState } from '../types/channels-terminal/state.js';
 import type { AutomationEntry, AutomationState } from '../types/channels-automation/state.js';
 import type { AutomationRunState } from '../types/channels-automation-run/state.js';
 import type { SearchState } from '../types/channels-search/state.js';
+import { annotationsReducer } from '../types/channels-annotations/reducer.js';
 import { changesetReducer } from '../types/channels-changeset/reducer.js';
+import { chatReducer } from '../types/channels-chat/reducer.js';
 import { canvasReducer } from '../types/channels-canvas/reducer.js';
+import { resourceWatchReducer } from '../types/channels-resource-watch/reducer.js';
 import { rootReducer } from '../types/channels-root/reducer.js';
 import { sessionReducer } from '../types/channels-session/reducer.js';
 import { terminalReducer } from '../types/channels-terminal/reducer.js';
@@ -51,9 +60,12 @@ const INITIAL_AUTOMATION_CATALOG: AutomationState = { entries: [] };
 export class AhpStateMirror {
   private rootState: RootState = INITIAL_ROOT;
   private readonly sessionsMap = new Map<URI, SessionState>();
+  private readonly chatsMap = new Map<URI, ChatState>();
   private readonly canvasesMap = new Map<URI, CanvasState>();
   private readonly terminalsMap = new Map<URI, TerminalState>();
   private readonly changesetsMap = new Map<URI, ChangesetState>();
+  private readonly annotationsMap = new Map<URI, AnnotationsState>();
+  private readonly resourceWatchesMap = new Map<URI, ResourceWatchState>();
   private automationCatalogState: AutomationState = INITIAL_AUTOMATION_CATALOG;
   private readonly automationsMap = new Map<URI, AutomationEntry>();
   private readonly automationRunsMap = new Map<URI, AutomationRunState>();
@@ -69,6 +81,11 @@ export class AhpStateMirror {
     return this.sessionsMap;
   }
 
+  /** All known chats keyed by URI. */
+  get chats(): ReadonlyMap<URI, ChatState> {
+    return this.chatsMap;
+  }
+
   /** All known live canvases keyed by their channel URI. */
   get canvases(): ReadonlyMap<URI, CanvasState> {
     return this.canvasesMap;
@@ -82,6 +99,16 @@ export class AhpStateMirror {
   /** All known changesets keyed by URI. */
   get changesets(): ReadonlyMap<URI, ChangesetState> {
     return this.changesetsMap;
+  }
+
+  /** All known annotations channels keyed by URI. */
+  get annotations(): ReadonlyMap<URI, AnnotationsState> {
+    return this.annotationsMap;
+  }
+
+  /** All known resource watches keyed by URI. */
+  get resourceWatches(): ReadonlyMap<URI, ResourceWatchState> {
+    return this.resourceWatchesMap;
   }
 
   /** Current automation catalogue state. */
@@ -109,6 +136,11 @@ export class AhpStateMirror {
     return this.sessionsMap.get(uri);
   }
 
+  /** Look up a chat by URI. */
+  getChat(uri: URI): ChatState | undefined {
+    return this.chatsMap.get(uri);
+  }
+
   getCanvas(uri: URI): CanvasState | undefined {
     return this.canvasesMap.get(uri);
   }
@@ -116,6 +148,16 @@ export class AhpStateMirror {
   /** Look up a terminal by URI. */
   getTerminal(uri: URI): TerminalState | undefined {
     return this.terminalsMap.get(uri);
+  }
+
+  /** Look up an annotations channel by URI. */
+  getAnnotations(uri: URI): AnnotationsState | undefined {
+    return this.annotationsMap.get(uri);
+  }
+
+  /** Look up a resource watch by URI. */
+  getResourceWatch(uri: URI): ResourceWatchState | undefined {
+    return this.resourceWatchesMap.get(uri);
   }
 
   /** Look up a catalogued automation by URI. */
@@ -142,6 +184,10 @@ export class AhpStateMirror {
       this.sessionsMap.set(resource, snapshot.state as SessionState);
       return;
     }
+    if (resource.startsWith('ahp-chat:')) {
+      this.chatsMap.set(resource, snapshot.state as ChatState);
+      return;
+    }
     if (resource.startsWith('ahp-canvas:')) {
       if (!isCanvasState(snapshot.state)) {
         throw new Error('Invalid canvas snapshot state');
@@ -155,6 +201,14 @@ export class AhpStateMirror {
     }
     if (resource.startsWith('ahp-changeset:')) {
       this.changesetsMap.set(resource, snapshot.state as ChangesetState);
+      return;
+    }
+    if (resource.startsWith('ahp-annotations:')) {
+      this.annotationsMap.set(resource, snapshot.state as AnnotationsState);
+      return;
+    }
+    if (resource.startsWith('ahp-resource-watch:')) {
+      this.resourceWatchesMap.set(resource, snapshot.state as ResourceWatchState);
       return;
     }
     if (resource === AUTOMATIONS_URI) {
@@ -194,6 +248,12 @@ export class AhpStateMirror {
       this.sessionsMap.set(channel, sessionReducer(current, action as SessionAction));
       return;
     }
+    if (channel.startsWith('ahp-chat:')) {
+      const current = this.chatsMap.get(channel);
+      if (!current) return;
+      this.chatsMap.set(channel, chatReducer(current, action as ChatAction));
+      return;
+    }
     if (channel.startsWith('ahp-canvas:')) {
       const current = this.canvasesMap.get(channel);
       if (current === undefined || action.type !== ActionType.CanvasStateChanged) return;
@@ -210,6 +270,18 @@ export class AhpStateMirror {
       const current = this.changesetsMap.get(channel);
       if (!current) return;
       this.changesetsMap.set(channel, changesetReducer(current, action as ChangesetAction));
+      return;
+    }
+    if (channel.startsWith('ahp-annotations:')) {
+      const current = this.annotationsMap.get(channel);
+      if (!current) return;
+      this.annotationsMap.set(channel, annotationsReducer(current, action as AnnotationsAction));
+      return;
+    }
+    if (channel.startsWith('ahp-resource-watch:')) {
+      const current = this.resourceWatchesMap.get(channel);
+      if (!current) return;
+      this.resourceWatchesMap.set(channel, resourceWatchReducer(current, action as ResourceWatchAction));
       return;
     }
     if (channel === AUTOMATIONS_URI) {

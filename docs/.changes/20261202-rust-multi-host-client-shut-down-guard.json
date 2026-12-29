@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Rust `MultiHostClient::client()` no longer returns a `HostClientHandle` for a host that is shutting down.",
+  "targets": ["rust"]
+}

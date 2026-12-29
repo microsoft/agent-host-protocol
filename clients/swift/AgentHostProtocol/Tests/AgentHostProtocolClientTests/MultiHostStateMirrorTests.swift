@@ -342,6 +342,63 @@ final class MultiHostStateMirrorTests: XCTestCase {
         XCTAssertNil(roots["alpha"])
         XCTAssertNotNil(roots["beta"])
     }
+
+    func testChangesetActionsUpdateOnlyTargetHost() async {
+        let mirror = MultiHostStateMirror()
+        let resource = "ahp-changeset:/c1"
+        let snapshot = Snapshot(
+            resource: resource,
+            state: .changeset(ChangesetState(status: .computing, files: [])),
+            fromSeq: 1
+        )
+        await mirror.applySnapshot(host: "alpha", snapshot: snapshot)
+        await mirror.applySnapshot(host: "beta", snapshot: snapshot)
+
+        await mirror.apply(host: "alpha", envelope: ActionEnvelope(
+            channel: resource,
+            action: .changesetStatusChanged(ChangesetStatusChangedAction(
+                type: .changesetStatusChanged,
+                status: .ready
+            )),
+            serverSeq: 2
+        ))
+
+        let changesets = await mirror.changesets
+        XCTAssertEqual(changesets[HostedResourceKey(hostId: "alpha", uri: resource)]?.status, .ready)
+        XCTAssertEqual(changesets[HostedResourceKey(hostId: "beta", uri: resource)]?.status, .computing)
+    }
+
+    func testAnnotationsActionsUpdateOnlyTargetHost() async {
+        let mirror = MultiHostStateMirror()
+        let resource = "ahp-annotations:/s1"
+        let snapshot = Snapshot(
+            resource: resource,
+            state: .annotations(AnnotationsState(annotations: [])),
+            fromSeq: 1
+        )
+        await mirror.applySnapshot(host: "alpha", snapshot: snapshot)
+        await mirror.applySnapshot(host: "beta", snapshot: snapshot)
+
+        let annotation = Annotation(
+            id: "ann-1",
+            origin: AnnotationOrigin(session: "ahp-session:/s1"),
+            resource: "file:///workspace/main.swift",
+            resolved: false,
+            entries: [AnnotationEntry(id: "e-1", text: .string("Check this"))]
+        )
+        await mirror.apply(host: "alpha", envelope: ActionEnvelope(
+            channel: resource,
+            action: .annotationsSet(AnnotationsSetAction(
+                type: .annotationsSet,
+                annotation: annotation
+            )),
+            serverSeq: 2
+        ))
+
+        let annotations = await mirror.annotations
+        XCTAssertEqual(annotations[HostedResourceKey(hostId: "alpha", uri: resource)]?.annotations.count, 1)
+        XCTAssertEqual(annotations[HostedResourceKey(hostId: "beta", uri: resource)]?.annotations.count, 0)
+    }
 }
 
 private func makeAutomationDefinition(title: String) -> AutomationDefinition {

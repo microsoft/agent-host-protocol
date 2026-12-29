@@ -666,6 +666,13 @@ func ApplyActionToChat(state *ahptypes.ChatState, action ahptypes.StateAction) R
 			state.Changesets = append([]ahptypes.Changeset(nil), a.Changesets...)
 		}
 		return ReduceOutcomeApplied
+	case *ahptypes.ChatRepositoriesChangedAction:
+		if a.Repositories == nil {
+			state.Repositories = nil
+		} else {
+			state.Repositories = append([]ahptypes.Repository(nil), a.Repositories...)
+		}
+		return ReduceOutcomeApplied
 	case *ahptypes.ChatCanvasesChangedAction:
 		if a.Canvases == nil {
 			state.Canvases = nil
@@ -1046,6 +1053,13 @@ func ApplyActionToSession(state *ahptypes.SessionState, action ahptypes.StateAct
 			state.Changesets = nil
 		} else {
 			state.Changesets = append([]ahptypes.Changeset(nil), a.Changesets...)
+		}
+		return ReduceOutcomeApplied
+	case *ahptypes.SessionRepositoriesChangedAction:
+		if a.Repositories == nil {
+			state.Repositories = nil
+		} else {
+			state.Repositories = append([]ahptypes.Repository(nil), a.Repositories...)
 		}
 		return ReduceOutcomeApplied
 	case *ahptypes.SessionConfigChangedAction:

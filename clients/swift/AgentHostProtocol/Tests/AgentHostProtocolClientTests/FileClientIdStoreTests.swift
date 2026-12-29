@@ -103,4 +103,58 @@ final class FileClientIdStoreTests: XCTestCase {
                            "expected owner-only permissions on the persisted file")
         }
     }
+
+    #if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+    func testTempFileHasOwnerOnlyPermissionsBeforeWritingBytesAndLeavesNoTempFiles() async throws {
+        let observed = ObservedTempFiles()
+        let store = FileClientIdStore(directory: tempDir) { tempURL in
+            let perms = (try? FileManager.default.attributesOfItem(atPath: tempURL.path)[.posixPermissions] as? NSNumber)?.intValue
+            let size = (try? FileManager.default.attributesOfItem(atPath: tempURL.path)[.size] as? NSNumber)?.intValue
+            observed.record(perms: perms, size: size)
+        }
+
+        await store.store("h", clientId: "first-secret-id")
+        await store.store("h", clientId: "second-secret-id")
+
+        let snapshots = observed.snapshots()
+        XCTAssertEqual(snapshots.count, 2)
+        for snapshot in snapshots {
+            XCTAssertEqual(snapshot.perms.map { $0 & 0o777 }, 0o600)
+            XCTAssertEqual(snapshot.size, 0, "temp file must be restricted before writing bytes")
+        }
+
+        let dirAttrs = try FileManager.default.attributesOfItem(atPath: tempDir.path)
+        let dirPerms = try XCTUnwrap(dirAttrs[.posixPermissions] as? NSNumber)
+        XCTAssertEqual(dirPerms.intValue & 0o777, 0o700)
+
+        let entries = try FileManager.default.contentsOfDirectory(atPath: tempDir.path)
+        XCTAssertEqual(entries, ["h.clientid"])
+        let loaded = await store.load("h")
+        XCTAssertEqual(loaded, "second-secret-id")
+    }
+    #endif
 }
+
+#if canImport(Darwin) || canImport(Glibc) || canImport(Musl)
+private final class ObservedTempFiles: @unchecked Sendable {
+    struct Snapshot: Sendable {
+        let perms: Int?
+        let size: Int?
+    }
+
+    private let lock = NSLock()
+    private var items: [Snapshot] = []
+
+    func record(perms: Int?, size: Int?) {
+        lock.lock()
+        defer { lock.unlock() }
+        items.append(Snapshot(perms: perms, size: size))
+    }
+
+    func snapshots() -> [Snapshot] {
+        lock.lock()
+        defer { lock.unlock() }
+        return items
+    }
+}
+#endif

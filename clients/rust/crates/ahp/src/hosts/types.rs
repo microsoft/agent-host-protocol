@@ -337,9 +337,12 @@ impl HostClientHandle {
         self.generation
     }
 
-    /// Validate this handle against the host's current generation.
+    /// Validate this handle against the host's shutdown state and current generation.
     pub async fn check_alive(&self) -> Result<(), HostError> {
         let state = self.shared.lock().await;
+        if state.shut_down {
+            return Err(HostError::HostShutDown(self.host_id.clone()));
+        }
         if state.generation != self.generation {
             return Err(HostError::HostReconnected {
                 host: self.host_id.clone(),
@@ -420,14 +423,26 @@ pub struct HostSubscriptionStream {
 impl HostSubscriptionStream {
     /// Await the next event. Returns `None` when the multi-host client
     /// has been dropped.
+    ///
+    /// Lagged gaps are silently skipped; use [`Self::recv_loss_aware`] if you
+    /// need to detect local event loss and re-sync cached state.
     pub async fn recv(&mut self) -> Option<HostSubscriptionEvent> {
         loop {
-            match self.rx.recv().await {
-                Ok(ev) => return Some(ev),
-                Err(broadcast::error::RecvError::Closed) => return None,
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+            match self.recv_loss_aware().await {
+                crate::StreamReceive::Event(ev) => return Some(ev),
+                crate::StreamReceive::Lagged { .. } => continue,
+                crate::StreamReceive::Closed => return None,
             }
         }
+    }
+
+    /// Await the next event, explicitly surfacing local broadcast lag and
+    /// stream closure.
+    ///
+    /// This method is cancel-safe: dropping the returned future before it
+    /// completes leaves the receiver cursor untouched.
+    pub async fn recv_loss_aware(&mut self) -> crate::StreamReceive<HostSubscriptionEvent> {
+        crate::client::recv_broadcast_loss_aware(&mut self.rx).await
     }
 }
 
@@ -456,6 +471,20 @@ pub enum HostEvent {
         /// Generation the new connection lives on.
         generation: u64,
     },
+    /// The host runtime's internal [`crate::ClientEventStream`] lagged behind
+    /// the underlying client and skipped `skipped` inbound events before
+    /// forwarding them to [`HostSubscriptionStream`].
+    ///
+    /// Consumers maintaining cached state for this host should mark their local
+    /// replica stale and re-sync from a fresh snapshot.
+    EventsLagged {
+        /// Host whose underlying event stream lagged.
+        host_id: HostId,
+        /// Connection generation on which the lag occurred.
+        generation: u64,
+        /// Number of inbound events skipped by the host runtime.
+        skipped: u64,
+    },
     /// A host was removed from the multi-host client.
     Removed {
         /// Host that was removed.
@@ -474,14 +503,26 @@ pub struct HostEventStream {
 impl HostEventStream {
     /// Await the next event. Returns `None` when the multi-host client
     /// has been dropped.
+    ///
+    /// Lagged gaps are silently skipped; use [`Self::recv_loss_aware`] if you
+    /// need to detect local event loss.
     pub async fn recv(&mut self) -> Option<HostEvent> {
         loop {
-            match self.rx.recv().await {
-                Ok(ev) => return Some(ev),
-                Err(broadcast::error::RecvError::Closed) => return None,
-                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+            match self.recv_loss_aware().await {
+                crate::StreamReceive::Event(ev) => return Some(ev),
+                crate::StreamReceive::Lagged { .. } => continue,
+                crate::StreamReceive::Closed => return None,
             }
         }
+    }
+
+    /// Await the next host event, explicitly surfacing local broadcast lag and
+    /// stream closure.
+    ///
+    /// This method is cancel-safe: dropping the returned future before it
+    /// completes leaves the receiver cursor untouched.
+    pub async fn recv_loss_aware(&mut self) -> crate::StreamReceive<HostEvent> {
+        crate::client::recv_broadcast_loss_aware(&mut self.rx).await
     }
 }
 
@@ -554,6 +595,7 @@ pub(super) struct HostInternal {
     pub(super) session_summaries: std::collections::BTreeMap<String, SessionSummary>,
     pub(super) generation: u64,
     pub(super) current_client: Option<Client>,
+    pub(super) shut_down: bool,
 }
 
 impl HostInternal {
@@ -622,4 +664,99 @@ pub(super) fn generate_client_id() -> String {
         u64::from_be_bytes([0, 0, out[10], out[11], out[12], out[13], out[14], out[15]])
             & 0xffff_ffff_ffff,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::StreamReceive;
+
+    #[tokio::test]
+    async fn host_event_stream_recv_loss_aware_reports_lag_retained_and_close() {
+        let (tx, rx) = broadcast::channel(2);
+        let mut stream = HostEventStream { rx };
+        let mut legacy = HostEventStream { rx: tx.subscribe() };
+
+        for i in 1..=4 {
+            let _ = tx.send(HostEvent::Added {
+                host_id: HostId::new(format!("h{i}")),
+            });
+        }
+
+        assert!(matches!(
+            stream.recv_loss_aware().await,
+            StreamReceive::Lagged { skipped: 2 }
+        ));
+        assert!(matches!(
+            stream.recv_loss_aware().await,
+            StreamReceive::Event(HostEvent::Added { ref host_id }) if host_id == &HostId::new("h3")
+        ));
+        assert!(matches!(
+            stream.recv_loss_aware().await,
+            StreamReceive::Event(HostEvent::Added { ref host_id }) if host_id == &HostId::new("h4")
+        ));
+        assert!(matches!(
+            legacy.recv().await,
+            Some(HostEvent::Added { ref host_id }) if host_id == &HostId::new("h3")
+        ));
+        assert!(matches!(
+            legacy.recv().await,
+            Some(HostEvent::Added { ref host_id }) if host_id == &HostId::new("h4")
+        ));
+
+        drop(tx);
+        assert!(matches!(
+            stream.recv_loss_aware().await,
+            StreamReceive::Closed
+        ));
+        assert!(legacy.recv().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn host_subscription_stream_recv_loss_aware_reports_lag_retained_and_close() {
+        let (tx, rx) = broadcast::channel(2);
+        let mut stream = HostSubscriptionStream { rx };
+        let mut legacy = HostSubscriptionStream { rx: tx.subscribe() };
+
+        for i in 1..=4 {
+            let _ = tx.send(HostSubscriptionEvent {
+                host_id: HostId::new(format!("h{i}")),
+                channel: ahp_types::ROOT_RESOURCE_URI.to_string(),
+                event: SubscriptionEvent::SessionRemoved(
+                    ahp_types::notifications::SessionRemovedParams {
+                        channel: ahp_types::ROOT_RESOURCE_URI.to_string(),
+                        session: format!("ahp-session:/s{i}"),
+                    },
+                ),
+            });
+        }
+
+        assert!(matches!(
+            stream.recv_loss_aware().await,
+            StreamReceive::Lagged { skipped: 2 }
+        ));
+        assert!(matches!(
+            stream.recv_loss_aware().await,
+            StreamReceive::Event(ref ev) if ev.host_id == HostId::new("h3")
+        ));
+        assert!(matches!(
+            stream.recv_loss_aware().await,
+            StreamReceive::Event(ref ev) if ev.host_id == HostId::new("h4")
+        ));
+        assert!(matches!(
+            legacy.recv().await,
+            Some(ref ev) if ev.host_id == HostId::new("h3")
+        ));
+        assert!(matches!(
+            legacy.recv().await,
+            Some(ref ev) if ev.host_id == HostId::new("h4")
+        ));
+
+        drop(tx);
+        assert!(matches!(
+            stream.recv_loss_aware().await,
+            StreamReceive::Closed
+        ));
+        assert!(legacy.recv().await.is_none());
+    }
 }

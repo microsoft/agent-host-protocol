@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Preserve `CancellationToken` on `OperationCanceledException` and fast-path pre-canceled/non-cancelable tokens in .NET `TaskCompatibilityExtensions.WaitAsync`.",
+  "targets": ["dotnet"]
+}

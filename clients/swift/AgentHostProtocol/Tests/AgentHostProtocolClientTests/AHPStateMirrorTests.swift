@@ -221,6 +221,55 @@ final class AHPStateMirrorTests: XCTestCase {
         let root = await mirror.rootState
         XCTAssertEqual(root.agents.count, 0)
     }
+
+    func testChangesetActionsUpdateSeededChangeset() async {
+        let mirror = AHPStateMirror()
+        let resource = "ahp-changeset:/c1"
+        let initial = ChangesetState(status: .computing, files: [])
+        await mirror.applySnapshot(Snapshot(resource: resource, state: .changeset(initial), fromSeq: 1))
+
+        await mirror.apply(ActionEnvelope(
+            channel: resource,
+            action: .changesetStatusChanged(ChangesetStatusChangedAction(
+                type: .changesetStatusChanged,
+                status: .ready
+            )),
+            serverSeq: 2
+        ))
+
+        let changesets = await mirror.changesets
+        XCTAssertEqual(changesets[resource]?.status, .ready)
+    }
+
+    func testAnnotationsActionsUpdateSeededAnnotations() async {
+        let mirror = AHPStateMirror()
+        let resource = "ahp-annotations:/s1"
+        await mirror.applySnapshot(Snapshot(
+            resource: resource,
+            state: .annotations(AnnotationsState(annotations: [])),
+            fromSeq: 1
+        ))
+
+        let annotation = Annotation(
+            id: "ann-1",
+            origin: AnnotationOrigin(session: "ahp-session:/s1"),
+            resource: "file:///workspace/main.swift",
+            resolved: false,
+            entries: [AnnotationEntry(id: "e-1", text: .string("Looks good"))]
+        )
+        await mirror.apply(ActionEnvelope(
+            channel: resource,
+            action: .annotationsSet(AnnotationsSetAction(
+                type: .annotationsSet,
+                annotation: annotation
+            )),
+            serverSeq: 2
+        ))
+
+        let annotations = await mirror.annotations
+        XCTAssertEqual(annotations[resource]?.annotations.count, 1)
+        XCTAssertEqual(annotations[resource]?.annotations.first?.id, "ann-1")
+    }
 }
 
 private func makeAutomationEntry(resource: String, title: String) -> AutomationEntry {

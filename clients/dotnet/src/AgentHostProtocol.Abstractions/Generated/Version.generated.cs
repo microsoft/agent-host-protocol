@@ -18,13 +18,15 @@ public static class ProtocolVersion
 
     private static readonly string[] s_supported =
     {
+        "1.2.0",
+        "1.1.0",
         "1.0.0",
         "0.9.0",
     };
 
     /// <summary>
     /// Every protocol version this client is willing to negotiate, ordered
-    /// most-preferred-first, independently of the development <see cref="Current"/>.
+    /// most-preferred-first, with <see cref="Current"/> first.
     /// A fresh copy is returned on every call so callers may mutate it freely.
     /// </summary>
     public static IReadOnlyList<string> Supported => (string[])s_supported.Clone();

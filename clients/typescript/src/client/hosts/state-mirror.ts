@@ -31,24 +31,33 @@
 import { ActionType, type ActionEnvelope } from '../../types/common/actions.js';
 import type { Snapshot, URI } from '../../types/common/state.js';
 import type {
-  ChangesetAction,
+  AnnotationsAction,
   AutomationAction,
   AutomationRunAction,
+  ChangesetAction,
+  ChatAction,
+  ResourceWatchAction,
   RootAction,
   SearchAction,
   SessionAction,
   TerminalAction,
 } from '../../types/action-origin.generated.js';
+import type { AnnotationsState } from '../../types/channels-annotations/state.js';
 import type { ChangesetState } from '../../types/channels-changeset/state.js';
+import type { ChatState } from '../../types/channels-chat/state.js';
 import type { CanvasState } from '../../types/channels-canvas/state.js';
+import type { ResourceWatchState } from '../../types/channels-resource-watch/state.js';
 import type { RootState } from '../../types/channels-root/state.js';
 import type { SessionState } from '../../types/channels-session/state.js';
 import type { TerminalState } from '../../types/channels-terminal/state.js';
 import type { AutomationEntry, AutomationState } from '../../types/channels-automation/state.js';
 import type { AutomationRunState } from '../../types/channels-automation-run/state.js';
 import type { SearchState } from '../../types/channels-search/state.js';
+import { annotationsReducer } from '../../types/channels-annotations/reducer.js';
 import { changesetReducer } from '../../types/channels-changeset/reducer.js';
+import { chatReducer } from '../../types/channels-chat/reducer.js';
 import { canvasReducer } from '../../types/channels-canvas/reducer.js';
+import { resourceWatchReducer } from '../../types/channels-resource-watch/reducer.js';
 import { rootReducer } from '../../types/channels-root/reducer.js';
 import { sessionReducer } from '../../types/channels-session/reducer.js';
 import { terminalReducer } from '../../types/channels-terminal/reducer.js';
@@ -109,9 +118,12 @@ function hostedResourceKeyPrefix(hostId: HostId): string {
 export class MultiHostStateMirror {
   private readonly rootStatesMap = new Map<HostId, RootState>();
   private readonly sessionsMap = new Map<string, SessionState>();
+  private readonly chatsMap = new Map<string, ChatState>();
   private readonly canvasesMap = new Map<string, CanvasState>();
   private readonly terminalsMap = new Map<string, TerminalState>();
   private readonly changesetsMap = new Map<string, ChangesetState>();
+  private readonly annotationsMap = new Map<string, AnnotationsState>();
+  private readonly resourceWatchesMap = new Map<string, ResourceWatchState>();
   private readonly automationCatalogsMap = new Map<HostId, AutomationState>();
   private readonly automationsMap = new Map<string, AutomationEntry>();
   private readonly automationRunsMap = new Map<string, AutomationRunState>();
@@ -127,6 +139,11 @@ export class MultiHostStateMirror {
     return this.sessionsMap;
   }
 
+  /** All known chat states keyed by `hostedResourceKey(hostId, uri)`. */
+  get chats(): ReadonlyMap<string, ChatState> {
+    return this.chatsMap;
+  }
+
   /** Live canvases keyed by `hostedResourceKey(hostId, uri)`. */
   get canvases(): ReadonlyMap<string, CanvasState> {
     return this.canvasesMap;
@@ -140,6 +157,16 @@ export class MultiHostStateMirror {
   /** All known changeset states keyed by `hostedResourceKey(hostId, uri)`. */
   get changesets(): ReadonlyMap<string, ChangesetState> {
     return this.changesetsMap;
+  }
+
+  /** All known annotations channels keyed by `hostedResourceKey(hostId, uri)`. */
+  get annotations(): ReadonlyMap<string, AnnotationsState> {
+    return this.annotationsMap;
+  }
+
+  /** All known resource watches keyed by `hostedResourceKey(hostId, uri)`. */
+  get resourceWatches(): ReadonlyMap<string, ResourceWatchState> {
+    return this.resourceWatchesMap;
   }
 
   /** Automation catalogue state keyed by host. */
@@ -172,6 +199,11 @@ export class MultiHostStateMirror {
     return this.sessionsMap.get(hostedResourceKey(hostId, uri));
   }
 
+  /** Look up a chat by `(hostId, uri)`. */
+  getChat(hostId: HostId, uri: URI): ChatState | undefined {
+    return this.chatsMap.get(hostedResourceKey(hostId, uri));
+  }
+
   getCanvas(hostId: HostId, uri: URI): CanvasState | undefined {
     return this.canvasesMap.get(hostedResourceKey(hostId, uri));
   }
@@ -184,6 +216,16 @@ export class MultiHostStateMirror {
   /** Look up a changeset by `(hostId, uri)`. */
   getChangeset(hostId: HostId, uri: URI): ChangesetState | undefined {
     return this.changesetsMap.get(hostedResourceKey(hostId, uri));
+  }
+
+  /** Look up an annotations channel by `(hostId, uri)`. */
+  getAnnotations(hostId: HostId, uri: URI): AnnotationsState | undefined {
+    return this.annotationsMap.get(hostedResourceKey(hostId, uri));
+  }
+
+  /** Look up a resource watch by `(hostId, uri)`. */
+  getResourceWatch(hostId: HostId, uri: URI): ResourceWatchState | undefined {
+    return this.resourceWatchesMap.get(hostedResourceKey(hostId, uri));
   }
 
   /** Look up a catalogued automation by `(hostId, uri)`. */
@@ -230,6 +272,13 @@ export class MultiHostStateMirror {
       this.sessionsMap.set(key, sessionReducer(current, action as SessionAction));
       return;
     }
+    if (channel.startsWith('ahp-chat:')) {
+      const key = hostedResourceKey(hostId, channel);
+      const current = this.chatsMap.get(key);
+      if (!current) return;
+      this.chatsMap.set(key, chatReducer(current, action as ChatAction));
+      return;
+    }
     if (channel.startsWith('ahp-canvas:')) {
       const key = hostedResourceKey(hostId, channel);
       const current = this.canvasesMap.get(key);
@@ -249,6 +298,20 @@ export class MultiHostStateMirror {
       const current = this.changesetsMap.get(key);
       if (!current) return;
       this.changesetsMap.set(key, changesetReducer(current, action as ChangesetAction));
+      return;
+    }
+    if (channel.startsWith('ahp-annotations:')) {
+      const key = hostedResourceKey(hostId, channel);
+      const current = this.annotationsMap.get(key);
+      if (!current) return;
+      this.annotationsMap.set(key, annotationsReducer(current, action as AnnotationsAction));
+      return;
+    }
+    if (channel.startsWith('ahp-resource-watch:')) {
+      const key = hostedResourceKey(hostId, channel);
+      const current = this.resourceWatchesMap.get(key);
+      if (!current) return;
+      this.resourceWatchesMap.set(key, resourceWatchReducer(current, action as ResourceWatchAction));
       return;
     }
     if (channel === AUTOMATIONS_URI) {
@@ -289,6 +352,10 @@ export class MultiHostStateMirror {
       this.sessionsMap.set(key, snapshot.state as SessionState);
       return;
     }
+    if (resource.startsWith('ahp-chat:')) {
+      this.chatsMap.set(key, snapshot.state as ChatState);
+      return;
+    }
     if (resource.startsWith('ahp-canvas:')) {
       if (!isCanvasState(snapshot.state)) {
         throw new Error('Invalid canvas snapshot state');
@@ -302,6 +369,14 @@ export class MultiHostStateMirror {
     }
     if (resource.startsWith('ahp-changeset:')) {
       this.changesetsMap.set(key, snapshot.state as ChangesetState);
+      return;
+    }
+    if (resource.startsWith('ahp-annotations:')) {
+      this.annotationsMap.set(key, snapshot.state as AnnotationsState);
+      return;
+    }
+    if (resource.startsWith('ahp-resource-watch:')) {
+      this.resourceWatchesMap.set(key, snapshot.state as ResourceWatchState);
       return;
     }
     if (resource === AUTOMATIONS_URI) {
@@ -326,6 +401,9 @@ export class MultiHostStateMirror {
     for (const key of this.sessionsMap.keys()) {
       if (key.startsWith(prefix)) this.sessionsMap.delete(key);
     }
+    for (const key of this.chatsMap.keys()) {
+      if (key.startsWith(prefix)) this.chatsMap.delete(key);
+    }
     for (const key of this.canvasesMap.keys()) {
       if (key.startsWith(prefix)) this.canvasesMap.delete(key);
     }
@@ -334,6 +412,12 @@ export class MultiHostStateMirror {
     }
     for (const key of this.changesetsMap.keys()) {
       if (key.startsWith(prefix)) this.changesetsMap.delete(key);
+    }
+    for (const key of this.annotationsMap.keys()) {
+      if (key.startsWith(prefix)) this.annotationsMap.delete(key);
+    }
+    for (const key of this.resourceWatchesMap.keys()) {
+      if (key.startsWith(prefix)) this.resourceWatchesMap.delete(key);
     }
     for (const key of this.automationsMap.keys()) {
       if (key.startsWith(prefix)) this.automationsMap.delete(key);
@@ -350,9 +434,12 @@ export class MultiHostStateMirror {
   reset(): void {
     this.rootStatesMap.clear();
     this.sessionsMap.clear();
+    this.chatsMap.clear();
     this.canvasesMap.clear();
     this.terminalsMap.clear();
     this.changesetsMap.clear();
+    this.annotationsMap.clear();
+    this.resourceWatchesMap.clear();
     this.automationCatalogsMap.clear();
     this.automationsMap.clear();
     this.automationRunsMap.clear();

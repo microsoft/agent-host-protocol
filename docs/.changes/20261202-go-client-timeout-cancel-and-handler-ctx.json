@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Apply `DefaultRequestTimeout` before sending in Go `Client.Request`, short-circuit pre-cancelled contexts before enqueueing outbound frames, and cancel `SetResourceRequestHandlers` contexts when the client shuts down.",
+  "targets": ["go"]
+}

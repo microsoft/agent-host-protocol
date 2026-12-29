@@ -1,0 +1,16 @@
+{
+  "type": "added",
+  "message": "Add the side-effect-free `validateAutomation` command (advertised by `AutomationCapabilities.validate`) so editors can preview normalized automation definitions and surface field- or definition-level errors and warnings before saving.",
+  "details": [
+    "```ts",
+    "const { definition, problems } = await client.request('validateAutomation', {",
+    "  channel: 'ahp-automations://',",
+    "  automation: existingResource,",
+    "  definition: draftDefinition,",
+    "});",
+    "// problems: { path?: string; message: StringOrMarkdown; severity: AutomationProblemSeverity }[]",
+    "```",
+    "Read more in [Automations — Validating definitions](https://microsoft.github.io/agent-host-protocol/guide/automations#validating-definitions)."
+  ],
+  "issues": [577]
+}

@@ -83,7 +83,8 @@ type _ExpectedCommands =
   | 'invokeChangesetOperation'
   | 'listAutomationTriggerDefinitions'
   | 'runAutomation'
-  | 'fetchAutomationRuns';
+  | 'fetchAutomationRuns'
+  | 'validateAutomation';
 
 /** All methods annotated `@messageType Notification` (client → server). */
 type _ExpectedClientNotifications =

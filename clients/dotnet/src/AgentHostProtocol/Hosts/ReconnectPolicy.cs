@@ -63,28 +63,41 @@ public sealed class ReconnectPolicy
         InitialBackoff = TimeSpan.Zero,
     };
 
+    /// <summary>
+    /// Largest single timer delay accepted across all supported target frameworks
+    /// (<c>netstandard2.0</c> and <c>net8.0</c>, matching <see cref="int.MaxValue"/> ms ≈ 24.85 days).
+    /// </summary>
+    internal static readonly TimeSpan MaxTimerDelay = TimeSpan.FromMilliseconds(int.MaxValue);
+
     /// <summary>Computes the wait before attempt number <paramref name="attempt"/> (1-based).</summary>
     internal TimeSpan BackoffFor(uint attempt)
     {
         if (IsDisabled) return TimeSpan.Zero;
-        var b = (double)InitialBackoff.Ticks;
-        var mult = BackoffMultiplier <= 0 ? 1.0 : BackoffMultiplier;
-        for (uint i = 1; i < attempt; i++)
+
+        var limit = MaxBackoff > TimeSpan.Zero ? MaxBackoff : TimeSpan.MaxValue;
+        var mult = double.IsNaN(BackoffMultiplier) || BackoffMultiplier <= 0.0
+            ? 1.0
+            : BackoffMultiplier;
+
+        double b = InitialBackoff.Ticks;
+        if (attempt > 1)
         {
-            b *= mult;
-            if (MaxBackoff > TimeSpan.Zero && b >= MaxBackoff.Ticks)
+            if (double.IsPositiveInfinity(mult))
             {
-                b = MaxBackoff.Ticks;
-                break;
+                b = double.PositiveInfinity;
+            }
+            else if (mult != 1.0)
+            {
+                b *= Math.Pow(mult, attempt - 1);
             }
         }
-        var result = TimeSpan.FromTicks((long)b);
-        if (MaxBackoff > TimeSpan.Zero && result > MaxBackoff) result = MaxBackoff;
+
+        var result = ClampedTicksToTimeSpan(b, limit);
 
         if (Jitter > 0)
         {
             // Symmetric jitter: result * (1 ± Jitter), never negative and never
-            // above MaxBackoff.
+            // above MaxBackoff (or TimeSpan.MaxValue when unbounded).
             var j = Compatibility.Clamp(Jitter, 0.0, 1.0);
             double sample;
             lock (RandomSource)
@@ -92,11 +105,18 @@ public sealed class ReconnectPolicy
                 sample = RandomSource.NextDouble();
             }
             var factor = 1.0 + (sample * 2.0 - 1.0) * j;
-            var ticks = Math.Max(0L, (long)(result.Ticks * factor));
-            result = TimeSpan.FromTicks(ticks);
-            if (MaxBackoff > TimeSpan.Zero && result > MaxBackoff) result = MaxBackoff;
+            result = ClampedTicksToTimeSpan(result.Ticks * factor, limit);
         }
 
         return result;
+    }
+
+    private static TimeSpan ClampedTicksToTimeSpan(double ticks, TimeSpan limit)
+    {
+        if (double.IsNaN(ticks) || ticks <= 0.0) return TimeSpan.Zero;
+        // (double)long.MaxValue rounds up to 2^63, which overflows (long) on x64.
+        if (double.IsPositiveInfinity(ticks) || ticks >= (double)long.MaxValue) return limit;
+        var result = TimeSpan.FromTicks((long)ticks);
+        return result > limit ? limit : result;
     }
 }

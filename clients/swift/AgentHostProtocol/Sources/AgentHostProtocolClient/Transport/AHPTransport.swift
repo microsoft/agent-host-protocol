@@ -42,7 +42,11 @@ extension JsonRpcMessage: Codable {
             // Response (success or error).
             if let error = try container.decodeIfPresent(JsonRpcError.self, forKey: .error) {
                 self = .errorResponse(id: id, error: error)
-            } else if let result = try container.decodeIfPresent(AnyCodable.self, forKey: .result) {
+            } else if container.contains(.result) {
+                // Use `decode` rather than `decodeIfPresent` so a valid JSON-RPC 2.0
+                // `"result": null` response decodes as `AnyCodable(NSNull())` instead
+                // of being treated as a missing result key.
+                let result = try container.decode(AnyCodable.self, forKey: .result)
                 self = .successResponse(id: id, result: result)
             } else {
                 throw DecodingError.dataCorruptedError(

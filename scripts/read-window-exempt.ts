@@ -16,8 +16,12 @@ import { PROTOCOL_SOURCE_DIRS, findProtocolSourceFiles } from './find-protocol-s
 
 const TAG = 'windowExempt';
 
+function declarationDocs(node: InterfaceDeclaration) {
+  return node.getJsDocs().filter(doc => !doc.getTags().some(tag => tag.getTagName() === 'module'));
+}
+
 function tagValues(node: InterfaceDeclaration, name: string): string[] {
-  return node.getJsDocs()
+  return declarationDocs(node)
     .flatMap(doc => doc.getTags())
     .filter(tag => tag.getTagName() === name)
     .map(tag => tag.getCommentText()?.trim() ?? '');
@@ -25,8 +29,9 @@ function tagValues(node: InterfaceDeclaration, name: string): string[] {
 
 /**
  * Returns the `@method` names of every `@windowExempt` declaration, sorted.
- * Throws if the tag has a value, appears more than once, or is on a
- * declaration that is not a notification.
+ * Throws if the tag has a value, appears more than once, is on a declaration
+ * that is not a single-`@method` notification, or duplicates another
+ * `@windowExempt` `@method`.
  */
 export function readWindowExemptMethods(project: Project): string[] {
   const methods = new Set<string>();
@@ -40,10 +45,14 @@ export function readWindowExemptMethods(project: Project): string[] {
       if (exempt.length > 1 || exempt[0] !== '') {
         throw new Error(`${name}: @${TAG} must appear once, without a value`);
       }
-      const [method] = tagValues(iface, 'method');
-      const [messageType] = tagValues(iface, 'messageType');
-      if (!method || messageType !== 'Notification') {
-        throw new Error(`${name}: @${TAG} is only valid on a notification with a @method`);
+      const methodTags = tagValues(iface, 'method');
+      const messageTypes = tagValues(iface, 'messageType');
+      if (methodTags.length !== 1 || !methodTags[0] || messageTypes.length !== 1 || messageTypes[0] !== 'Notification') {
+        throw new Error(`${name}: @${TAG} is only valid on a notification with a single @method`);
+      }
+      const [method] = methodTags;
+      if (methods.has(method)) {
+        throw new Error(`${name}: duplicate @${TAG} @method '${method}'`);
       }
       methods.add(method);
     }

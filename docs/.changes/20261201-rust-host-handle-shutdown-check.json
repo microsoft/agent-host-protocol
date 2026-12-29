@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Track host shutdown state in `HostClientHandle::check_alive` so handles return `HostError::HostShutDown` after `MultiHostClient::remove_host` or runtime exit.",
+  "targets": ["rust"]
+}

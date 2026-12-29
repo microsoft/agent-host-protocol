@@ -138,6 +138,15 @@ itself changes, the server dispatches
 [`chat/changesetsChanged`](/reference/chat#chatchangesetschangedaction), which
 fully replaces the catalogue or clears it when `changesets` is absent.
 
+[`ChatState.repositories`](/reference/chat#chatstate) lists the owning session's
+[`repositories`](/reference/session#sessionstate) that the chat's effective
+working directories contain, with the same ids. A client that declared
+`repositoryChangesets` expands the chat's repository-scoped templates with
+these ids; see
+[Repository-scoped changesets](/guide/changesets#repository-scoped-changesets).
+The server replaces the list with
+[`chat/repositoriesChanged`](/reference/chat#chatrepositorieschangedaction).
+
 ### Per-chat configuration
 
 [`ChatState.config`](/reference/chat#chatstate) holds the chat's own values for

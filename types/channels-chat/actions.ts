@@ -7,7 +7,7 @@
 import { ActionType } from '../common/actions.js';
 import type { StringOrMarkdown, FileEditCollection, UsageInfo, URI } from '../common/state.js';
 import type { CanvasReference } from '../channels-canvas/state.js';
-import type { Changeset } from '../channels-changeset/state.js';
+import type { Changeset, Repository } from '../channels-changeset/state.js';
 import type { McpAuthRequirement, SessionConfigSchema } from '../channels-session/state.js';
 import type {
   BackgroundWork,
@@ -615,6 +615,26 @@ export interface ChatChangesetsChangedAction {
 }
 
 /**
+ * The {@link Repository | repositories} this chat's effective working
+ * directories contain changed. Replaces
+ * {@link ChatState.repositories | `state.repositories`} entirely
+ * (full-replacement semantics), so the host can also reorder the list. Set
+ * to `undefined` when the host stops reporting repositories.
+ *
+ * Every entry MUST also be in the owning session's
+ * {@link SessionState.repositories | `repositories`}, with the same id.
+ *
+ * @category Chat Actions
+ * @version 1
+ * @stability 1.0
+ */
+export interface ChatRepositoriesChangedAction {
+  type: ActionType.ChatRepositoriesChanged;
+  /** New repository list, or `undefined` to clear it. */
+  repositories: Repository[] | undefined;
+}
+
+/**
  * The live canvas channels exposed by this chat changed.
  *
  * Replaces {@link ChatState.canvases | `state.canvases`} entirely. Set to
@@ -1063,6 +1083,7 @@ export type ChatAction =
   | ChatBackgroundWorkRemovedAction
   | ChatMovableChangedAction
   | ChatChangesetsChangedAction
+  | ChatRepositoriesChangedAction
   | ChatCanvasesChangedAction
   | ChatWorkingDirectorySetAction
   | ChatWorkingDirectoryRemovedAction

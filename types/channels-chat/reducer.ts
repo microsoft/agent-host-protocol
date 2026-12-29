@@ -482,6 +482,13 @@ export function chatReducer(state: ChatState, action: ChatAction, log?: (msg: st
         : stateWithoutChangesets;
     }
 
+    case ActionType.ChatRepositoriesChanged: {
+      const { repositories: _omit, ...stateWithoutRepositories } = state;
+      return action.repositories
+        ? { ...stateWithoutRepositories, repositories: action.repositories }
+        : stateWithoutRepositories;
+    }
+
     case ActionType.ChatCanvasesChanged: {
       const { canvases: _omit, ...stateWithoutCanvases } = state;
       return action.canvases

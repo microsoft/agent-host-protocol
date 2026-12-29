@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Guard `isClientDispatchable()` with an own-property boolean check (preventing `Object.prototype` keys or unknown action types from returning truthy/undefined) and prevent `softAssertNever()` from throwing on circular or `BigInt` payloads.",
+  "targets": ["spec", "typescript"]
+}

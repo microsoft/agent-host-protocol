@@ -768,6 +768,9 @@ public static class Reducers
             case SessionChangesetsChangedAction a:
                 state.Changesets = CopyList(a.Changesets);
                 return ReduceOutcome.Applied;
+            case SessionRepositoriesChangedAction a:
+                state.Repositories = CopyList(a.Repositories);
+                return ReduceOutcome.Applied;
             case SessionConfigChangedAction a:
                 if (state.Config is null)
                 {
@@ -1079,6 +1082,9 @@ public static class Reducers
                 return ReduceOutcome.Applied;
             case ChatChangesetsChangedAction a:
                 state.Changesets = CopyList(a.Changesets);
+                return ReduceOutcome.Applied;
+            case ChatRepositoriesChangedAction a:
+                state.Repositories = CopyList(a.Repositories);
                 return ReduceOutcome.Applied;
             case ChatCanvasesChangedAction a:
                 state.Canvases = CopyList(a.Canvases);

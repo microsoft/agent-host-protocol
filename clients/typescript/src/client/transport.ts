@@ -84,25 +84,31 @@ export function encodeMessage(message: JsonRpcMessage): string {
 
 /** Decode an inbound text payload into a {@link ProtocolMessage}. @internal */
 export function decodeMessage(text: string): ProtocolMessage {
+  let parsed: unknown;
   try {
-    return JSON.parse(text) as ProtocolMessage;
+    parsed = JSON.parse(text);
   } catch (cause) {
     throw new TransportError('protocol', `invalid JSON: ${(cause as Error).message}`, { cause });
   }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new TransportError('protocol', 'expected a JSON-RPC object');
+  }
+  return parsed as ProtocolMessage;
 }
 
 // ─── In-memory transport (for tests) ─────────────────────────────────────────
 
 class InMemoryHalf implements AhpTransport {
-  private inbox: Array<TransportFrame | null> = [];
-  private waiter: ((frame: TransportFrame | null) => void) | null = null;
+  private inbox: TransportFrame[] = [];
+  private waiters: Array<(frame: TransportFrame | null) => void> = [];
   private closed = false;
+  private peerClosed = false;
 
   /** @internal */
   peer!: InMemoryHalf;
 
   send(message: JsonRpcMessage | string): void {
-    if (this.closed) {
+    if (this.closed || this.peer.closed) {
       throw new TransportError('closed', 'transport closed');
     }
     const text = typeof message === 'string' ? message : encodeMessage(message);
@@ -110,33 +116,56 @@ class InMemoryHalf implements AhpTransport {
   }
 
   recv(): Promise<TransportFrame | null> {
-    if (this.inbox.length > 0) {
-      return Promise.resolve(this.inbox.shift() ?? null);
-    }
     if (this.closed) {
       return Promise.resolve(null);
     }
+    const frame = this.inbox.shift();
+    if (frame !== undefined) {
+      return Promise.resolve(frame);
+    }
+    if (this.peerClosed) {
+      return Promise.resolve(null);
+    }
     return new Promise(resolve => {
-      this.waiter = resolve;
+      this.waiters.push(resolve);
     });
   }
 
   close(): void {
     if (this.closed) return;
     this.closed = true;
-    // Wake any pending receiver with a clean close, then propagate to the peer.
-    this.deliver(null);
-    this.peer.deliver(null);
+    this.inbox.length = 0;
+    // Wake any pending receivers with a clean close, then propagate to the peer.
+    this.drainWaiters(null);
+    this.peer.markPeerClosed();
   }
 
   /** @internal */
-  private deliver(frame: TransportFrame | null): void {
-    if (this.waiter) {
-      const w = this.waiter;
-      this.waiter = null;
-      w(frame);
+  private deliver(frame: TransportFrame): void {
+    if (this.closed) return;
+    const waiter = this.waiters.shift();
+    if (waiter) {
+      waiter(frame);
     } else {
       this.inbox.push(frame);
+    }
+  }
+
+  /** @internal */
+  private markPeerClosed(): void {
+    if (this.peerClosed) return;
+    this.peerClosed = true;
+    // Only wake parked receivers when no buffered frames remain; otherwise let
+    // recv() drain queued frames first and return null once inbox is empty.
+    if (this.inbox.length === 0) {
+      this.drainWaiters(null);
+    }
+  }
+
+  private drainWaiters(frame: TransportFrame | null): void {
+    const pending = this.waiters.splice(0, this.waiters.length);
+    for (const waiter of pending) {
+      waiter(frame);
     }
   }
 }

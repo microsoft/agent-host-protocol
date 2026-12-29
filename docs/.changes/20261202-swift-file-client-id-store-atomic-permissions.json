@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Eliminate the POSIX permissions race window in Swift `FileClientIdStore` by creating the store directory with `0o700` attributes and writing client IDs through a unique sibling temp file opened with `0o600` mode (`O_CREAT | O_EXCL`) before atomically renaming it into place.",
+  "targets": ["swift"]
+}

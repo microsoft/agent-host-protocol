@@ -24,39 +24,70 @@ internal static class Compatibility
 
 internal static class TaskCompatibilityExtensions
 {
-    public static async Task WaitAsync(this Task task, CancellationToken cancellationToken)
+    public static Task WaitAsync(this Task task, CancellationToken cancellationToken)
     {
-        if (task.IsCompleted)
+        Guard.ThrowIfNull(task, nameof(task));
+        if (task.IsCompleted || !cancellationToken.CanBeCanceled)
         {
-            await task.ConfigureAwait(false);
-            return;
+            return task;
         }
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled(cancellationToken);
+        }
+
+        return WaitCoreAsync(task, cancellationToken);
+    }
+
+    private static async Task WaitCoreAsync(Task task, CancellationToken cancellationToken)
+    {
         var cancellation = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         using (cancellationToken.Register(
-            state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(),
-            cancellation))
+            static state =>
+            {
+                var (tcs, token) = ((TaskCompletionSource<bool>, CancellationToken))state!;
+                tcs.TrySetCanceled(token);
+            },
+            (cancellation, cancellationToken)))
         {
             Task completed = await Task.WhenAny(task, cancellation.Task).ConfigureAwait(false);
             await completed.ConfigureAwait(false);
         }
     }
 
-    public static async Task<T> WaitAsync<T>(
+    public static Task<T> WaitAsync<T>(
         this Task<T> task,
         CancellationToken cancellationToken)
     {
-        if (task.IsCompleted)
+        Guard.ThrowIfNull(task, nameof(task));
+        if (task.IsCompleted || !cancellationToken.CanBeCanceled)
         {
-            return await task.ConfigureAwait(false);
+            return task;
         }
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<T>(cancellationToken);
+        }
+
+        return WaitCoreAsync(task, cancellationToken);
+    }
+
+    private static async Task<T> WaitCoreAsync<T>(
+        Task<T> task,
+        CancellationToken cancellationToken)
+    {
         var cancellation = new TaskCompletionSource<bool>(
             TaskCreationOptions.RunContinuationsAsynchronously);
         using (cancellationToken.Register(
-            state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(),
-            cancellation))
+            static state =>
+            {
+                var (tcs, token) = ((TaskCompletionSource<bool>, CancellationToken))state!;
+                tcs.TrySetCanceled(token);
+            },
+            (cancellation, cancellationToken)))
         {
             Task completed = await Task.WhenAny(task, cancellation.Task).ConfigureAwait(false);
             if (completed != task)

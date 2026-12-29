@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Fix Go `ahp.Client` subscription and event stream cleanup on `Close()`, return already-closed streams after `Shutdown`, and fail in-flight requests deterministically with `ErrShutdown`.",
+  "targets": ["go"]
+}

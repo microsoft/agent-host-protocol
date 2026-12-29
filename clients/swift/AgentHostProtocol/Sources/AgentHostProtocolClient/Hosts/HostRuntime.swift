@@ -40,6 +40,11 @@ internal final class HostRuntime: Sendable {
     /// signals from a previous cycle are filtered out by token mismatch.
     private let signalTokenSource = SignalTokenSource()
 
+    /// Thread-safe shutdown flag so tight zero-backoff reconnect loops and
+    /// in-flight connect attempts observe `shutdown()` promptly without
+    /// cancelling the task (which would skip draining queued continuations).
+    private let shutdownFlag = ShutdownFlag()
+
     init(
         config: HostConfig,
         clientIdStore: ClientIdStore,
@@ -122,7 +127,9 @@ internal final class HostRuntime: Sendable {
     /// observed the request (it cancels any pending backoff sleep).
     func reconnect() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            cmdContinuation.yield(.manualReconnect(reply: continuation))
+            if case .terminated = cmdContinuation.yield(.manualReconnect(reply: continuation)) {
+                continuation.resume(throwing: HostError.hostShutDown(config.id))
+            }
         }
     }
 
@@ -131,7 +138,9 @@ internal final class HostRuntime: Sendable {
     /// the host is disconnected.
     func subscribe(_ uri: String) async throws -> SubscribeResult {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<SubscribeResult, Error>) in
-            cmdContinuation.yield(.subscribe(uri: uri, reply: continuation))
+            if case .terminated = cmdContinuation.yield(.subscribe(uri: uri, reply: continuation)) {
+                continuation.resume(throwing: HostError.hostShutDown(config.id))
+            }
         }
     }
 
@@ -139,7 +148,9 @@ internal final class HostRuntime: Sendable {
     /// to call when disconnected — drops the URI from the replay set.
     func unsubscribe(_ uri: String) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            cmdContinuation.yield(.unsubscribe(uri: uri, reply: continuation))
+            if case .terminated = cmdContinuation.yield(.unsubscribe(uri: uri, reply: continuation)) {
+                continuation.resume(throwing: HostError.hostShutDown(config.id))
+            }
         }
     }
 
@@ -148,7 +159,9 @@ internal final class HostRuntime: Sendable {
     @discardableResult
     func dispatch(_ action: StateAction, channel: String) async throws -> DispatchHandle {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<DispatchHandle, Error>) in
-            cmdContinuation.yield(.dispatch(action: action, channel: channel, clientSeq: nil, reply: continuation))
+            if case .terminated = cmdContinuation.yield(.dispatch(action: action, channel: channel, clientSeq: nil, reply: continuation)) {
+                continuation.resume(throwing: HostError.hostShutDown(config.id))
+            }
         }
     }
 
@@ -158,13 +171,16 @@ internal final class HostRuntime: Sendable {
     @discardableResult
     func dispatch(_ action: StateAction, channel: String, clientSeq: Int) async throws -> DispatchHandle {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<DispatchHandle, Error>) in
-            cmdContinuation.yield(.dispatch(action: action, channel: channel, clientSeq: clientSeq, reply: continuation))
+            if case .terminated = cmdContinuation.yield(.dispatch(action: action, channel: channel, clientSeq: clientSeq, reply: continuation)) {
+                continuation.resume(throwing: HostError.hostShutDown(config.id))
+            }
         }
     }
 
     /// Tear down the supervisor: cancel any in-flight connect/sleep, close
     /// the current `AHPClient` if any, and finish the supervisor task.
     func shutdown() async {
+        shutdownFlag.markShutDown()
         cmdContinuation.yield(.shutdown)
         cmdContinuation.finish()
         await supervisorTask?.value
@@ -186,12 +202,16 @@ internal final class HostRuntime: Sendable {
         // report `.connected` through the entire backoff sleep.
         await transition(to: .connecting, error: nil)
 
-        outer: while true {
+        outer: while !shutdownFlag.isShutDown {
             attempt += 1
 
             // Try to connect. On success we run the connection until it ends.
             do {
                 let streams = try await connectOnce()
+                if shutdownFlag.isShutDown {
+                    await tearDownClient()
+                    break outer
+                }
                 if config.reconnectPolicy.resetOnSuccess {
                     attempt = 0
                 }
@@ -199,7 +219,7 @@ internal final class HostRuntime: Sendable {
                 await tearDownClient()
                 switch outcome {
                 case .shutdown:
-                    return
+                    break outer
                 case .manualReconnect(let reply):
                     reply.resume()
                     attempt = 0
@@ -222,6 +242,9 @@ internal final class HostRuntime: Sendable {
                     )
                 }
             } catch {
+                if shutdownFlag.isShutDown {
+                    break outer
+                }
                 let reason = String(describing: error)
                 await shared.update { $0.lastError = reason }
                 // Failed connect attempt. `attempt` was just bumped at the
@@ -229,19 +252,23 @@ internal final class HostRuntime: Sendable {
                 await transition(to: .reconnecting(attempt: attempt), error: reason)
             }
 
+            if shutdownFlag.isShutDown {
+                break outer
+            }
+
             if config.reconnectPolicy.attemptsExhausted(attempt) {
                 let reason = (await shared.lastError()) ?? "reconnect attempts exhausted"
                 await transition(to: .failed(reason: reason), error: reason)
                 let outcome = await waitForManualReconnectOrShutdown(iter: &iter)
                 switch outcome {
-                case .shutdown: return
+                case .shutdown: break outer
                 case .manualReconnect(let reply):
                     reply.resume()
                     attempt = 0
                     await transition(to: .connecting, error: nil)
                     continue outer
                 case .disconnected:
-                    return
+                    break outer
                 }
             }
 
@@ -249,7 +276,7 @@ internal final class HostRuntime: Sendable {
             let outcome = await sleepOrCommand(delay: delay, iter: &iter)
             switch outcome {
             case .shutdown:
-                return
+                break outer
             case .manualReconnect(let reply):
                 reply.resume()
                 attempt = 0
@@ -260,6 +287,28 @@ internal final class HostRuntime: Sendable {
                 // from the disconnect / failure branch above. The next
                 // iteration runs the actual connect.
                 continue outer
+            }
+        }
+
+        cmdContinuation.finish()
+        await drainPendingCommandsOnShutdown(iter: &iter)
+    }
+
+    private func drainPendingCommandsOnShutdown(
+        iter: inout AsyncStream<HostCommand>.AsyncIterator
+    ) async {
+        while let cmd = await iter.next() {
+            switch cmd {
+            case .shutdown, .connectionEnded, .backoffElapsed:
+                continue
+            case .manualReconnect(let reply):
+                reply.resume(throwing: HostError.hostShutDown(config.id))
+            case .subscribe(_, let reply):
+                reply.resume(throwing: HostError.hostShutDown(config.id))
+            case .unsubscribe(_, let reply):
+                reply.resume(throwing: HostError.hostShutDown(config.id))
+            case .dispatch(_, _, _, let reply):
+                reply.resume(throwing: HostError.hostShutDown(config.id))
             }
         }
     }
@@ -548,8 +597,12 @@ internal final class HostRuntime: Sendable {
         delay: Duration,
         iter: inout AsyncStream<HostCommand>.AsyncIterator
     ) async -> RunOutcome {
-        if delay == .zero {
-            return .disconnected
+        if shutdownFlag.isShutDown {
+            return .shutdown
+        }
+        if delay <= .zero {
+            await Task.yield()
+            return shutdownFlag.isShutDown ? .shutdown : .disconnected
         }
         let cont = cmdContinuation
         let sleepToken = signalTokenSource.next()
@@ -813,6 +866,21 @@ internal final class SignalTokenSource: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         counter &+= 1
         return counter
+    }
+}
+
+private final class ShutdownFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var shutDown = false
+
+    var isShutDown: Bool {
+        lock.lock(); defer { lock.unlock() }
+        return shutDown
+    }
+
+    func markShutDown() {
+        lock.lock(); defer { lock.unlock() }
+        shutDown = true
     }
 }
 

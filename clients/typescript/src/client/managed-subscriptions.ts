@@ -274,7 +274,11 @@ export class ManagedSubscriptionManager {
     try {
       const { result, subscription } = await this.client.subscribe(entry.uri, options);
       if (this.entries.get(entry.uri) !== entry || entry.holders.size === 0) {
-        await subscription.close();
+        try {
+          await subscription.close();
+        } catch {
+          // best-effort teardown
+        }
         return;
       }
       entry.source = subscription;
@@ -283,10 +287,14 @@ export class ManagedSubscriptionManager {
     } catch (cause) {
       if (this.entries.get(entry.uri) !== entry) return;
       this.entries.delete(entry.uri);
+      try {
+        await this.client.unsubscribe(entry.uri);
+      } catch {
+        // best-effort teardown; the original subscribe failure is surfaced via fail()
+      }
       const error = cause instanceof Error ? cause : new Error(String(cause));
       entry.subscription.fail(error);
       entry.events.close();
-      await this.client.unsubscribe(entry.uri);
     }
   }
 
@@ -295,6 +303,8 @@ export class ManagedSubscriptionManager {
       for await (const event of source) {
         entry.events.publish(event);
       }
+    } catch {
+      // Stream failures terminate the managed entry cleanly via finally.
     } finally {
       if (this.entries.get(entry.uri) === entry) {
         this.entries.delete(entry.uri);
@@ -307,8 +317,17 @@ export class ManagedSubscriptionManager {
   private async disposeEntry(entry: Entry, message: string): Promise<void> {
     entry.subscription.close(message);
     entry.events.close();
-    await this.client.unsubscribe(entry.uri);
-    await entry.source?.close();
+    try {
+      await this.client.unsubscribe(entry.uri);
+    } catch {
+      // best-effort teardown
+    } finally {
+      try {
+        await entry.source?.close();
+      } catch {
+        // best-effort teardown
+      }
+    }
   }
 }
 

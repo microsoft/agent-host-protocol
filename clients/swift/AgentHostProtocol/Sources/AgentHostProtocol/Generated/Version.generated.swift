@@ -6,13 +6,14 @@ import Foundation
 public let PROTOCOL_VERSION: String = "1.2.0"
 
 /// Every protocol version this package is willing to negotiate,
-/// ordered most-preferred-first, independently of the development
-/// ``PROTOCOL_VERSION``.
+/// ordered most-preferred-first, with ``PROTOCOL_VERSION`` first.
 ///
 /// Pass this list (or a derived `[String]`) as `protocolVersions` on
 /// `InitializeParams` so the same client binary can fall back to older
 /// protocol versions if the host doesn't accept the newest one.
 public let SUPPORTED_PROTOCOL_VERSIONS: [String] = [
+    "1.2.0",
+    "1.1.0",
     "1.0.0",
     "0.9.0",
 ]

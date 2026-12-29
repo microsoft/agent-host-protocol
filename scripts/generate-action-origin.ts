@@ -7,7 +7,9 @@
 import {
   Project,
   InterfaceDeclaration,
+  Node,
   TypeAliasDeclaration,
+  type TypeNode,
 } from 'ts-morph';
 import fs from 'fs';
 import path from 'path';
@@ -18,6 +20,20 @@ const GENERATED_HEADER = `// Generated from types/actions.ts — do not edit
 `;
 
 type ActionScope = 'root' | 'session' | 'chat' | 'canvas' | 'terminal' | 'changeset' | 'annotations' | 'resourceWatch' | 'search' | 'automation' | 'automationRun';
+
+const CATEGORY_TO_SCOPE = new Map<string, ActionScope>([
+  ['Root Actions', 'root'],
+  ['Session Actions', 'session'],
+  ['Chat Actions', 'chat'],
+  ['Canvas Actions', 'canvas'],
+  ['Terminal Actions', 'terminal'],
+  ['Changeset Actions', 'changeset'],
+  ['Annotations Actions', 'annotations'],
+  ['Resource Watch Actions', 'resourceWatch'],
+  ['Search Actions', 'search'],
+  ['Automation Actions', 'automation'],
+  ['Automation Run Actions', 'automationRun'],
+]);
 
 interface ActionInfo {
   /** The interface name (e.g. 'RootAgentsChangedAction') */
@@ -32,8 +48,12 @@ interface ActionInfo {
   isClientDispatchable: boolean;
 }
 
+function declarationDocs(node: InterfaceDeclaration | TypeAliasDeclaration) {
+  return node.getJsDocs().filter(doc => !doc.getTags().some(tag => tag.getTagName() === 'module'));
+}
+
 function hasJsDocTag(node: InterfaceDeclaration | TypeAliasDeclaration, tagName: string): boolean {
-  for (const doc of node.getJsDocs()) {
+  for (const doc of declarationDocs(node)) {
     for (const tag of doc.getTags()) {
       if (tag.getTagName() === tagName) return true;
     }
@@ -42,7 +62,7 @@ function hasJsDocTag(node: InterfaceDeclaration | TypeAliasDeclaration, tagName:
 }
 
 function getJsDocTag(node: InterfaceDeclaration | TypeAliasDeclaration, tagName: string): string | undefined {
-  for (const doc of node.getJsDocs()) {
+  for (const doc of declarationDocs(node)) {
     for (const tag of doc.getTags()) {
       if (tag.getTagName() === tagName) {
         return tag.getCommentText()?.trim();
@@ -50,6 +70,21 @@ function getJsDocTag(node: InterfaceDeclaration | TypeAliasDeclaration, tagName:
     }
   }
   return undefined;
+}
+
+function extractUnionMemberNames(typeNode: TypeNode): string[] {
+  let current = typeNode;
+  while (Node.isParenthesizedTypeNode(current)) {
+    current = current.getTypeNode();
+  }
+  if (Node.isUnionTypeNode(current)) {
+    return current.getTypeNodes().flatMap(member => extractUnionMemberNames(member));
+  }
+  if (Node.isTypeReference(current)) {
+    return [current.getTypeName().getText()];
+  }
+  const text = current.getText().trim();
+  return text ? [text] : [];
 }
 
 /**
@@ -128,11 +163,10 @@ export function readActionOrigins(project: Project): ActionInfo[] {
   if (!stateActionAlias) {
     throw new Error('StateAction type alias not found in any types/**/actions.ts');
   }
-  const unionText = stateActionAlias.getTypeNodeOrThrow().getText();
-
-  // Extract interface names from the union (e.g. "RootAgentsChangedAction")
+  // Extract interface/type-alias names from the union AST so comments inside
+  // StateAction do not corrupt member names.
   const unionMembers = new Set(
-    unionText.split('|').map(s => s.trim()).filter(s => s.length > 0),
+    extractUnionMemberNames(stateActionAlias.getTypeNodeOrThrow()),
   );
 
   // Collect info for each action interface/type alias in the union
@@ -148,19 +182,15 @@ export function readActionOrigins(project: Project): ActionInfo[] {
       throw new Error(`Could not find declaration for ${name} in any types/**/actions.ts`);
     }
 
-    const category = getJsDocTag(node as any, 'category') || '';
-    const scope: ActionScope = category === 'Root Actions' ? 'root'
-      : category === 'Chat Actions' ? 'chat'
-      : category === 'Canvas Actions' ? 'canvas'
-      : category === 'Terminal Actions' ? 'terminal'
-      : category === 'Changeset Actions' ? 'changeset'
-      : category === 'Annotations Actions' ? 'annotations'
-      : category === 'Resource Watch Actions' ? 'resourceWatch'
-      : category === 'Search Actions' ? 'search'
-      : category === 'Automation Actions' ? 'automation'
-      : category === 'Automation Run Actions' ? 'automationRun'
-      : 'session';
-    const isClientDispatchable = hasJsDocTag(node as any, 'clientDispatchable');
+    const category = getJsDocTag(node, 'category') ?? '';
+    const scope = CATEGORY_TO_SCOPE.get(category);
+    if (!scope) {
+      throw new Error(
+        `Action ${name} has missing or unrecognized @category '${category}'. ` +
+        `Expected one of: ${[...CATEGORY_TO_SCOPE.keys()].join(', ')}.`,
+      );
+    }
+    const isClientDispatchable = hasJsDocTag(node, 'clientDispatchable');
 
     // Resolve the action type discriminant
     let resolved: { actionType: string; enumRef: string } | undefined;

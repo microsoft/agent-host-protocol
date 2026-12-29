@@ -10,6 +10,49 @@ import AgentHostProtocol
 
 final class MultiHostClientTests: XCTestCase {
 
+    private actor ServerSideBox {
+        var serverSide: InMemoryTransport?
+
+        func nextTransport() -> InMemoryTransport {
+            let (client, server) = InMemoryTransport.pair()
+            serverSide = server
+            _ = FakeHost.start(transport: server, state: FakeHostState())
+            return client
+        }
+
+        func closeServer() async {
+            try? await serverSide?.close()
+        }
+    }
+
+    func testHandleInvalidatesOnDisconnectBeforeGenerationChanges() async throws {
+        let box = ServerSideBox()
+        let multi = MultiHostClient()
+        let config = HostConfig(id: "local", label: "Local", transportFactory: { _ in
+            await box.nextTransport()
+        }).withReconnectPolicy(.disabled)
+        _ = try await multi.add(config)
+        await waitForHostState(multi, id: "local") { $0.isConnected }
+        let handleValue = await multi.client(for: "local")
+        let handle = try XCTUnwrap(handleValue)
+
+        await box.closeServer()
+        await waitForHostState(multi, id: "local") { !$0.isConnected }
+        let snapshot = await multi.host("local")
+        XCTAssertEqual(snapshot?.generation, handle.generation)
+        do {
+            try await handle.checkAlive()
+            XCTFail("expected hostShutDown")
+        } catch let error as HostError {
+            guard case .hostShutDown(let id) = error else {
+                XCTFail("unexpected error: \(error)")
+                return
+            }
+            XCTAssertEqual(id, "local")
+        }
+        await multi.shutdown()
+    }
+
     // MARK: - single_constructor_yields_connected_handle
 
     func testSingleConstructorYieldsConnectedHandle() async throws {
@@ -1097,6 +1140,88 @@ final class MultiHostClientTests: XCTestCase {
         await multi.shutdown()
     }
 
+    func testImmediateForeverReconnectShutsDownPromptly() async throws {
+        let attempts = CallCounter()
+        let multi = MultiHostClient()
+        let cfg = HostConfig(id: "spin", label: "Spin") { _ in
+            await attempts.bump()
+            throw AHPClientError.transport(.io("refused"))
+        }.withReconnectPolicy(.immediateForever)
+        try await multi.add(cfg)
+
+        // Wait until at least 3 immediate retries have occurred.
+        let deadline = ContinuousClock.now + .seconds(5)
+        while await attempts.value() < 3 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let seen = await attempts.value()
+        XCTAssertGreaterThanOrEqual(seen, 3)
+
+        // Shutdown must complete promptly instead of deadlocking inside the
+        // zero-delay retry loop.
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            group.addTask { await multi.shutdown() }
+            group.addTask {
+                try await Task.sleep(for: .seconds(5))
+                throw TestTimeoutError()
+            }
+            defer { group.cancelAll() }
+            try await group.next()
+        }
+    }
+
+    func testHostRuntimeCommandsAfterShutdownFailWithoutHanging() async {
+        let runtime = await HostRuntime(
+            config: HostConfig(id: "dead", label: "Dead") { _ in
+                throw AHPClientError.transport(.io("refused"))
+            }.withReconnectPolicy(.disabled),
+            clientIdStore: InMemoryClientIdStore(),
+            fanOut: { _ in },
+            hostEventSink: { _ in }
+        )
+        runtime.start()
+        await runtime.shutdown()
+
+        do {
+            try await runtime.reconnect()
+            XCTFail("Expected HostError.hostShutDown from reconnect()")
+        } catch HostError.hostShutDown(let id) {
+            XCTAssertEqual(id, "dead")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            _ = try await runtime.subscribe("ahp-session:/s1")
+            XCTFail("Expected HostError.hostShutDown from subscribe()")
+        } catch HostError.hostShutDown(let id) {
+            XCTAssertEqual(id, "dead")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        do {
+            try await runtime.unsubscribe("ahp-session:/s1")
+            XCTFail("Expected HostError.hostShutDown from unsubscribe()")
+        } catch HostError.hostShutDown(let id) {
+            XCTAssertEqual(id, "dead")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        let action = StateAction.sessionTitleChanged(
+            SessionTitleChangedAction(type: .sessionTitleChanged, title: "x")
+        )
+        do {
+            _ = try await runtime.dispatch(action, channel: "ahp-session:/s1")
+            XCTFail("Expected HostError.hostShutDown from dispatch()")
+        } catch HostError.hostShutDown(let id) {
+            XCTAssertEqual(id, "dead")
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+    }
+
     // MARK: - Helpers
 
     /// Like `nextWithTimeout` from `AHPClientTestHelpers` but typed for any
@@ -1117,6 +1242,77 @@ final class MultiHostClientTests: XCTestCase {
             defer { group.cancelAll() }
             return try await group.next()!
         }
+    }
+
+    func testEventsAndHostEventsAfterShutdownFinishImmediately() async {
+        let multi = MultiHostClient()
+        await multi.shutdown()
+
+        let subStream = await multi.events()
+        let hostStream = await multi.hostEvents()
+
+        var subCount = 0
+        for await _ in subStream {
+            subCount += 1
+        }
+        var hostCount = 0
+        for await _ in hostStream {
+            hostCount += 1
+        }
+
+        XCTAssertEqual(subCount, 0)
+        XCTAssertEqual(hostCount, 0)
+    }
+
+    func testHostSnapshotsAndSessionSummariesFinishOnImmediateRemove() async throws {
+        let multi = MultiHostClient()
+        let hostId = HostId("immediate-remove-host")
+        let config = HostConfig(
+            id: hostId,
+            label: "Immediate Remove",
+            transportFactory: makeFakeHostFactory(state: FakeHostState())
+        ).withReconnectPolicy(.disabled)
+
+        _ = try await multi.add(config)
+
+        guard let snapshots = await multi.hostSnapshots(host: hostId),
+              let summaries = await multi.sessionSummaries(host: hostId) else {
+            XCTFail("expected snapshot and summary streams for registered host")
+            await multi.shutdown()
+            return
+        }
+
+        // Remove immediately without waiting for the internal watcher Task to
+        // hop back into the actor; both streams must still observe removal and finish.
+        try await multi.remove(hostId)
+
+        for await _ in snapshots {}
+        for await _ in summaries {}
+
+        await multi.shutdown()
+    }
+
+    func testConcurrentShutdownWaitsForFullTeardown() async throws {
+        let multi = MultiHostClient()
+        let hostId = HostId("concurrent-shutdown-host")
+        let config = HostConfig(
+            id: hostId,
+            label: "Concurrent Shutdown",
+            transportFactory: makeFakeHostFactory(state: FakeHostState())
+        ).withReconnectPolicy(.disabled)
+
+        _ = try await multi.add(config)
+        let events = await multi.hostEvents()
+
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask { await multi.shutdown() }
+            group.addTask { await multi.shutdown() }
+        }
+
+        // After both concurrent shutdown() calls return, event streams must already be finished.
+        for await _ in events {}
+        let remaining = await multi.hosts()
+        XCTAssertTrue(remaining.isEmpty)
     }
 }
 

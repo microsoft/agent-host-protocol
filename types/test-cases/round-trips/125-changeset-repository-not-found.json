@@ -1,0 +1,34 @@
+{
+  "name": "changeset-repository-not-found",
+  "group": "A",
+  "description": "A changeset expanded with a repository id the owner doesn't list reports status error with ErrorInfo.errorCode RepositoryNotFound (-32014).",
+  "type": "Snapshot",
+  "input": {
+    "resource": "ahp-changeset:/test-session/branch/r9",
+    "fromSeq": 3,
+    "state": {
+      "status": "error",
+      "error": {
+        "errorType": "repositoryNotFound",
+        "errorCode": -32014,
+        "message": "Repository r9 is not in this session."
+      },
+      "files": []
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "resource": "ahp-changeset:/test-session/branch/r9",
+      "fromSeq": 3,
+      "state": {
+        "status": "error",
+        "error": {
+          "errorType": "repositoryNotFound",
+          "errorCode": -32014,
+          "message": "Repository r9 is not in this session."
+        },
+        "files": []
+      }
+    }
+  ]
+}

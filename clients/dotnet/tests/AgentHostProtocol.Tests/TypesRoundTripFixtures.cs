@@ -65,7 +65,7 @@ public sealed class TypesRoundTripFixtures
             string.IsNullOrWhiteSpace(ProtocolVersion.Current),
             "ProtocolVersion.Current must be non-empty");
         Assert.NotEmpty(ProtocolVersion.Supported);
-        Assert.Equal(new[] { "1.0.0", "0.9.0" }, ProtocolVersion.Supported);
+        Assert.Equal(ProtocolVersion.Current, ProtocolVersion.Supported[0]);
     }
 
     // ── Verifier ──────────────────────────────────────────────────────────
@@ -170,6 +170,10 @@ public sealed class TypesRoundTripFixtures
                 return Wrap(Ser.Deserialize<CreateChatParams>(inputJson));
             case "FetchDeferredTurnsParams":
                 return Wrap(Ser.Deserialize<FetchDeferredTurnsParams>(inputJson));
+            case "ValidateAutomationParams":
+                return Wrap(Ser.Deserialize<ValidateAutomationParams>(inputJson));
+            case "ValidateAutomationResult":
+                return Wrap(Ser.Deserialize<ValidateAutomationResult>(inputJson));
             case "Snapshot":
                 return Wrap(Ser.Deserialize<Snapshot>(inputJson));
             case "SubscribeParams":

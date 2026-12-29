@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Check active connection state in Swift `HostClientHandle.checkAlive()` so handles throw `HostError.hostShutDown` after disconnect, `remove(_:)`, or `shutdown()`.",
+  "targets": ["swift"]
+}

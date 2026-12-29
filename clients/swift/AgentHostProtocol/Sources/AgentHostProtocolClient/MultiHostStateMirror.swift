@@ -105,20 +105,16 @@ public actor MultiHostStateMirror {
             terminals[key] = terminal
             return
         }
-        if changesets[key] != nil {
-            // Changesets are also seeded by `applySnapshot` and currently
-            // mutated only when fresh snapshots arrive.
+        if let changeset = changesets[key] {
+            changesets[key] = changesetReducer(state: changeset, action: action)
             return
         }
-        if annotations[key] != nil {
-            // Annotations are also seeded by `applySnapshot` and currently
-            // mutated only when fresh snapshots arrive.
+        if let annotationState = annotations[key] {
+            annotations[key] = annotationsReducer(state: annotationState, action: action)
             return
         }
-        if resourceWatches[key] != nil {
-            // Resource watches are descriptor-only and never mutated by
-            // actions — `resourceWatch/changed` is an event channel, not
-            // a reducer input. The slot is seeded by `applySnapshot`.
+        if let watch = resourceWatches[key] {
+            resourceWatches[key] = resourceWatchReducer(state: watch, action: action)
             return
         }
         if channel == "ahp-automations://", var catalog = automationCatalogs[host] {

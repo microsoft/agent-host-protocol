@@ -1,0 +1,5 @@
+{
+  "type": "fixed",
+  "message": "Mark Go `ahpws.Transport` closed when the remote peer performs a clean WebSocket close so subsequent `Send` and `Recv` calls consistently return `ahp.ErrClosed`.",
+  "targets": ["go"]
+}

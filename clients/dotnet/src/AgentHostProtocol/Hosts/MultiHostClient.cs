@@ -1293,6 +1293,10 @@ public sealed class MultiHostClient : IMultiHostClient
                 if (!immediate)
                 {
                     var delay = policy.BackoffFor(attempt);
+                    if (delay > ReconnectPolicy.MaxTimerDelay)
+                    {
+                        delay = ReconnectPolicy.MaxTimerDelay;
+                    }
                     backoffTask = TimeProviderCompatibility.DelayAsync(
                         entry.Config.ClientConfig!.TimeProvider,
                         delay,
