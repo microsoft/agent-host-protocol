@@ -100,7 +100,7 @@ sequenceDiagram
     Host->>Client: session/mcpServerStateChanged (starting, blocking: true)
     Client->>Host: session/mcpServerBackgroundRequested { id }
     Note over Client,Host: Reducers set blocking: false
-    Note over Host: Stops waiting on the server; message processing continues
+    Note over Host: Stops waiting on the server#59; message processing continues
     Host->>Client: session/mcpServerStateChanged (ready)
 ```
 
@@ -258,7 +258,7 @@ sequenceDiagram
     participant Client as AHP Client
     participant View
 
-    Note over Host,Client: Session subscription; mcpApp.capabilities visible
+    Note over Host,Client: Session subscription#59; mcpApp.capabilities visible
 
     Host->>Client: toolCallStart (contributor.mcp, _meta.ui.resourceUri)
     Host->>Client: toolCallReady
@@ -279,7 +279,7 @@ sequenceDiagram
     Host->>Client: toolCallComplete (result)
     Client->>View: ui/notifications/tool-result
 
-    Note over View,Server: View now serves a UI; calls into MCP via the client
+    Note over View,Server: View now serves a UI#59; calls into MCP via the client
     View->>Client: tools/call (server tool)
     Client->>Host: mcp:// tools/call
     Host->>Server: tools/call
