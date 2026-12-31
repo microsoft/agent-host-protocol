@@ -1589,6 +1589,10 @@
         "chat": {
           "$ref": "#/$defs/URI",
           "description": "The chat the underlying request lives in. This is the channel a client\ndispatches its response to — it does not need to have subscribed to that\nchat first."
+        },
+        "requestedAt": {
+          "type": "string",
+          "description": "Timestamp when this input request was first raised, as an ISO 8601 string\nin UTC (for example `\"2026-12-23T10:15:30.000Z\"`).\n\nThe host sets it once when the request is raised and keeps it stable for as\nlong as that request stands: re-upserting the entry with\n`session/inputNeededSet` or applying unrelated session updates MUST NOT\nrefresh `requestedAt`. A genuinely new request (a new `id`) gets its own\ntimestamp.\n\nWith it, a client can display how long a standing request has been waiting\nand sort a cross-session \"needs you\" queue by true wait time without using\n{@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated\nsession changes and does not advance when a new request becomes pending.\nOptional so hosts that do not track request timestamps and older clients\nremain compatible; clients that omit it can fall back to tracking local\nfirst-seen times."
         }
       },
       "required": [
@@ -1607,6 +1611,10 @@
         "chat": {
           "$ref": "#/$defs/URI",
           "description": "The chat the underlying request lives in. This is the channel a client\ndispatches its response to — it does not need to have subscribed to that\nchat first."
+        },
+        "requestedAt": {
+          "type": "string",
+          "description": "Timestamp when this input request was first raised, as an ISO 8601 string\nin UTC (for example `\"2026-12-23T10:15:30.000Z\"`).\n\nThe host sets it once when the request is raised and keeps it stable for as\nlong as that request stands: re-upserting the entry with\n`session/inputNeededSet` or applying unrelated session updates MUST NOT\nrefresh `requestedAt`. A genuinely new request (a new `id`) gets its own\ntimestamp.\n\nWith it, a client can display how long a standing request has been waiting\nand sort a cross-session \"needs you\" queue by true wait time without using\n{@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated\nsession changes and does not advance when a new request becomes pending.\nOptional so hosts that do not track request timestamps and older clients\nremain compatible; clients that omit it can fall back to tracking local\nfirst-seen times."
         },
         "kind": {
           "const": "chatInput"
@@ -1634,6 +1642,10 @@
         "chat": {
           "$ref": "#/$defs/URI",
           "description": "The chat the underlying request lives in. This is the channel a client\ndispatches its response to — it does not need to have subscribed to that\nchat first."
+        },
+        "requestedAt": {
+          "type": "string",
+          "description": "Timestamp when this input request was first raised, as an ISO 8601 string\nin UTC (for example `\"2026-12-23T10:15:30.000Z\"`).\n\nThe host sets it once when the request is raised and keeps it stable for as\nlong as that request stands: re-upserting the entry with\n`session/inputNeededSet` or applying unrelated session updates MUST NOT\nrefresh `requestedAt`. A genuinely new request (a new `id`) gets its own\ntimestamp.\n\nWith it, a client can display how long a standing request has been waiting\nand sort a cross-session \"needs you\" queue by true wait time without using\n{@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated\nsession changes and does not advance when a new request becomes pending.\nOptional so hosts that do not track request timestamps and older clients\nremain compatible; clients that omit it can fall back to tracking local\nfirst-seen times."
         },
         "kind": {
           "const": "toolConfirmation"
@@ -1666,6 +1678,10 @@
         "chat": {
           "$ref": "#/$defs/URI",
           "description": "The chat the underlying request lives in. This is the channel a client\ndispatches its response to — it does not need to have subscribed to that\nchat first."
+        },
+        "requestedAt": {
+          "type": "string",
+          "description": "Timestamp when this input request was first raised, as an ISO 8601 string\nin UTC (for example `\"2026-12-23T10:15:30.000Z\"`).\n\nThe host sets it once when the request is raised and keeps it stable for as\nlong as that request stands: re-upserting the entry with\n`session/inputNeededSet` or applying unrelated session updates MUST NOT\nrefresh `requestedAt`. A genuinely new request (a new `id`) gets its own\ntimestamp.\n\nWith it, a client can display how long a standing request has been waiting\nand sort a cross-session \"needs you\" queue by true wait time without using\n{@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated\nsession changes and does not advance when a new request becomes pending.\nOptional so hosts that do not track request timestamps and older clients\nremain compatible; clients that omit it can fall back to tracking local\nfirst-seen times."
         },
         "kind": {
           "const": "toolClientExecution"
@@ -1703,6 +1719,10 @@
         "chat": {
           "$ref": "#/$defs/URI",
           "description": "The chat the underlying request lives in. This is the channel a client\ndispatches its response to — it does not need to have subscribed to that\nchat first."
+        },
+        "requestedAt": {
+          "type": "string",
+          "description": "Timestamp when this input request was first raised, as an ISO 8601 string\nin UTC (for example `\"2026-12-23T10:15:30.000Z\"`).\n\nThe host sets it once when the request is raised and keeps it stable for as\nlong as that request stands: re-upserting the entry with\n`session/inputNeededSet` or applying unrelated session updates MUST NOT\nrefresh `requestedAt`. A genuinely new request (a new `id`) gets its own\ntimestamp.\n\nWith it, a client can display how long a standing request has been waiting\nand sort a cross-session \"needs you\" queue by true wait time without using\n{@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated\nsession changes and does not advance when a new request becomes pending.\nOptional so hosts that do not track request timestamps and older clients\nremain compatible; clients that omit it can fall back to tracking local\nfirst-seen times."
         },
         "kind": {
           "const": "toolAuthentication"

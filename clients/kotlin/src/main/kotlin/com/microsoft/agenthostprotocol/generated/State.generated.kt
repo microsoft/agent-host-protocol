@@ -2937,6 +2937,25 @@ data class SessionChatInputRequest(
      * chat first.
      */
     val chat: String,
+    /**
+     * Timestamp when this input request was first raised, as an ISO 8601 string
+     * in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+     *
+     * The host sets it once when the request is raised and keeps it stable for as
+     * long as that request stands: re-upserting the entry with
+     * `session/inputNeededSet` or applying unrelated session updates MUST NOT
+     * refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+     * timestamp.
+     *
+     * With it, a client can display how long a standing request has been waiting
+     * and sort a cross-session "needs you" queue by true wait time without using
+     * {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+     * session changes and does not advance when a new request becomes pending.
+     * Optional so hosts that do not track request timestamps and older clients
+     * remain compatible; clients that omit it can fall back to tracking local
+     * first-seen times.
+     */
+    val requestedAt: String? = null,
     val kind: SessionInputRequestKind,
     /**
      * The mirrored chat input request.
@@ -2960,6 +2979,25 @@ data class SessionToolConfirmationRequest(
      * chat first.
      */
     val chat: String,
+    /**
+     * Timestamp when this input request was first raised, as an ISO 8601 string
+     * in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+     *
+     * The host sets it once when the request is raised and keeps it stable for as
+     * long as that request stands: re-upserting the entry with
+     * `session/inputNeededSet` or applying unrelated session updates MUST NOT
+     * refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+     * timestamp.
+     *
+     * With it, a client can display how long a standing request has been waiting
+     * and sort a cross-session "needs you" queue by true wait time without using
+     * {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+     * session changes and does not advance when a new request becomes pending.
+     * Optional so hosts that do not track request timestamps and older clients
+     * remain compatible; clients that omit it can fall back to tracking local
+     * first-seen times.
+     */
+    val requestedAt: String? = null,
     val kind: SessionInputRequestKind,
     /**
      * The turn the tool call belongs to.
@@ -2987,6 +3025,25 @@ data class SessionToolClientExecutionRequest(
      * chat first.
      */
     val chat: String,
+    /**
+     * Timestamp when this input request was first raised, as an ISO 8601 string
+     * in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+     *
+     * The host sets it once when the request is raised and keeps it stable for as
+     * long as that request stands: re-upserting the entry with
+     * `session/inputNeededSet` or applying unrelated session updates MUST NOT
+     * refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+     * timestamp.
+     *
+     * With it, a client can display how long a standing request has been waiting
+     * and sort a cross-session "needs you" queue by true wait time without using
+     * {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+     * session changes and does not advance when a new request becomes pending.
+     * Optional so hosts that do not track request timestamps and older clients
+     * remain compatible; clients that omit it can fall back to tracking local
+     * first-seen times.
+     */
+    val requestedAt: String? = null,
     val kind: SessionInputRequestKind,
     /**
      * The turn the tool call belongs to.
@@ -3020,6 +3077,25 @@ data class SessionToolAuthenticationRequest(
      * chat first.
      */
     val chat: String,
+    /**
+     * Timestamp when this input request was first raised, as an ISO 8601 string
+     * in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+     *
+     * The host sets it once when the request is raised and keeps it stable for as
+     * long as that request stands: re-upserting the entry with
+     * `session/inputNeededSet` or applying unrelated session updates MUST NOT
+     * refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+     * timestamp.
+     *
+     * With it, a client can display how long a standing request has been waiting
+     * and sort a cross-session "needs you" queue by true wait time without using
+     * {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+     * session changes and does not advance when a new request becomes pending.
+     * Optional so hosts that do not track request timestamps and older clients
+     * remain compatible; clients that omit it can fall back to tracking local
+     * first-seen times.
+     */
+    val requestedAt: String? = null,
     val kind: SessionInputRequestKind,
     /**
      * The turn the tool call belongs to.

@@ -1,0 +1,5 @@
+{
+  "type": "added",
+  "message": "Add optional `SessionInputRequest.requestedAt` ISO 8601 timestamp so clients can measure and sort standing input requests by when they were raised instead of session `modifiedAt`.",
+  "issues": [793]
+}
