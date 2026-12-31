@@ -658,7 +658,10 @@ function generateCsClass(csName: string, props: CsProp[], opts: StructOpts = {})
       lines.push(`    [JsonPropertyName(${JSON.stringify(p.wireName)})]`);
     }
     let csType = p.csType;
-    if (p.optional) {
+    if (p.wireName === 'structuredContent') {
+      // JsonElement's default is Undefined, distinct from an explicit JSON null.
+      lines.push('    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]');
+    } else if (p.optional) {
       lines.push('    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]');
       csType = `${csType}?`;
     }

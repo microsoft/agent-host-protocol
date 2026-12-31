@@ -1,5 +1,5 @@
 {
-  "description": "tool call result confirmation → pending → approved",
+  "description": "tool call result confirmation preserves an explicit null structured result on approval",
   "reducer": "chat",
   "initial": {
     "turns": [],
@@ -41,7 +41,8 @@
       "toolCallId": "tc-1",
       "result": {
         "success": true,
-        "pastTenseMessage": "Done"
+        "pastTenseMessage": "Done",
+        "structuredContent": null
       },
       "requiresResultConfirmation": true
     },

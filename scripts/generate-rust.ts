@@ -618,6 +618,9 @@ function generateRustStruct(rustName: string, props: RustProp[], opts: StructOpt
       attrs.push('default');
       attrs.push('skip_serializing_if = "Option::is_none"');
     }
+    if (p.wireName === 'structuredContent') {
+      attrs.push('deserialize_with = "crate::common::deserialize_present_json"');
+    }
     if (rustName === 'SessionToolClientExecutionRequest' && p.rustName === 'tool_call') {
       attrs.push('serialize_with = "serialize_running_tool_call"');
       attrs.push('deserialize_with = "deserialize_running_tool_call"');

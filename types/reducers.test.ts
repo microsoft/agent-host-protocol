@@ -101,7 +101,8 @@ function nullToUndefined<T>(value: T): T {
   if (typeof value === 'object') {
     const result: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      result[k] = nullToUndefined(v);
+      // Null is data anywhere in a tool's structured result, including at the root.
+      result[k] = k === 'structuredContent' ? v : nullToUndefined(v);
     }
     return result as T;
   }

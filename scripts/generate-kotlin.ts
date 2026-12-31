@@ -496,6 +496,9 @@ function generateKotlinDataClass(
     if (p.name !== p.wireName) {
       lines.push(`    @SerialName(${JSON.stringify(p.wireName)})`);
     }
+    if (p.wireName === 'structuredContent') {
+      lines.push('    @Serializable(with = OptionalJsonElementSerializer::class)');
+    }
     const defaultVal = p.optional ? ' = null' : '';
     const trailing = idx === props.length - 1 ? '' : ',';
     lines.push(`    val ${p.name}: ${p.type}${defaultVal}${trailing}`);
@@ -1617,6 +1620,7 @@ function generateStateFile(project: Project): string {
     GENERATED_HEADER.replace('package ', '@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\n\npackage '),
     'import kotlinx.serialization.KeepGeneratedSerializer',
     'import kotlinx.serialization.Transient',
+    'import kotlinx.serialization.builtins.nullable',
     'import kotlinx.serialization.json.Json',
     'import com.microsoft.agenthostprotocol.UnknownMembersSerializer\n',
   ];
@@ -1624,6 +1628,12 @@ function generateStateFile(project: Project): string {
   lines.push('// ─── Type Aliases ───────────────────────────────────────────────────────────');
   lines.push('');
   lines.push('typealias URI = String');
+  lines.push('');
+
+  lines.push(`// A present JSON null is JsonNull; only an absent key uses the Kotlin null default.
+internal object OptionalJsonElementSerializer : KSerializer<JsonElement?> by JsonElement.serializer().nullable {
+    override fun deserialize(decoder: Decoder): JsonElement = JsonElement.serializer().deserialize(decoder)
+}`);
   lines.push('');
 
   lines.push('// ─── StringOrMarkdown ───────────────────────────────────────────────────────');

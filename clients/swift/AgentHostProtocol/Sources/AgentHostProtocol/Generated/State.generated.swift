@@ -4742,10 +4742,12 @@ public struct ToolCallResult: Codable, Sendable, Equatable {
     ///
     /// This mirrors the `content` field of MCP `CallToolResult`.
     public var content: [ToolResultContent]?
-    /// Optional structured result object.
+    /// Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-    public var structuredContent: [String: AnyCodable]?
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.
+    public var structuredContent: AnyCodable?
     /// Optional result metadata.
     ///
     /// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -4753,11 +4755,20 @@ public struct ToolCallResult: Codable, Sendable, Equatable {
     /// Error details if the tool failed
     public var error: AnyCodable?
 
+    enum CodingKeys: String, CodingKey {
+        case success
+        case pastTenseMessage
+        case content
+        case structuredContent
+        case resultMetadata
+        case error
+    }
+
     public init(
         success: Bool,
         pastTenseMessage: StringOrMarkdown,
         content: [ToolResultContent]? = nil,
-        structuredContent: [String: AnyCodable]? = nil,
+        structuredContent: AnyCodable? = nil,
         resultMetadata: [String: AnyCodable]? = nil,
         error: AnyCodable? = nil
     ) {
@@ -4767,6 +4778,16 @@ public struct ToolCallResult: Codable, Sendable, Equatable {
         self.structuredContent = structuredContent
         self.resultMetadata = resultMetadata
         self.error = error
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.success = try container.decode(Bool.self, forKey: .success)
+        self.pastTenseMessage = try container.decode(StringOrMarkdown.self, forKey: .pastTenseMessage)
+        self.content = try container.decodeIfPresent([ToolResultContent].self, forKey: .content)
+        self.structuredContent = container.contains(.structuredContent) ? try container.decode(AnyCodable.self, forKey: .structuredContent) : nil
+        self.resultMetadata = try container.decodeIfPresent([String: AnyCodable].self, forKey: .resultMetadata)
+        self.error = try container.decodeIfPresent(AnyCodable.self, forKey: .error)
     }
 }
 
@@ -5117,10 +5138,12 @@ public struct ToolCallPendingResultConfirmationState: Codable, Sendable, Equatab
     ///
     /// This mirrors the `content` field of MCP `CallToolResult`.
     public var content: [ToolResultContent]?
-    /// Optional structured result object.
+    /// Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-    public var structuredContent: [String: AnyCodable]?
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.
+    public var structuredContent: AnyCodable?
     /// Optional result metadata.
     ///
     /// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -5165,7 +5188,7 @@ public struct ToolCallPendingResultConfirmationState: Codable, Sendable, Equatab
         success: Bool,
         pastTenseMessage: StringOrMarkdown,
         content: [ToolResultContent]? = nil,
-        structuredContent: [String: AnyCodable]? = nil,
+        structuredContent: AnyCodable? = nil,
         resultMetadata: [String: AnyCodable]? = nil,
         error: AnyCodable? = nil,
         confirmed: ToolCallConfirmationReason,
@@ -5189,6 +5212,27 @@ public struct ToolCallPendingResultConfirmationState: Codable, Sendable, Equatab
         self.confirmed = confirmed
         self.selectedOption = selectedOption
         self.status = status
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.toolCallId = try container.decode(String.self, forKey: .toolCallId)
+        self.toolName = try container.decode(String.self, forKey: .toolName)
+        self.displayName = try container.decode(String.self, forKey: .displayName)
+        self.intention = try container.decodeIfPresent(String.self, forKey: .intention)
+        self.contributor = try container.decodeIfPresent(ToolCallContributor.self, forKey: .contributor)
+        self.meta = try container.decodeIfPresent([String: AnyCodable].self, forKey: .meta)
+        self.invocationMessage = try container.decode(StringOrMarkdown.self, forKey: .invocationMessage)
+        self.toolInput = try container.decodeIfPresent(ToolInput.self, forKey: .toolInput)
+        self.success = try container.decode(Bool.self, forKey: .success)
+        self.pastTenseMessage = try container.decode(StringOrMarkdown.self, forKey: .pastTenseMessage)
+        self.content = try container.decodeIfPresent([ToolResultContent].self, forKey: .content)
+        self.structuredContent = container.contains(.structuredContent) ? try container.decode(AnyCodable.self, forKey: .structuredContent) : nil
+        self.resultMetadata = try container.decodeIfPresent([String: AnyCodable].self, forKey: .resultMetadata)
+        self.error = try container.decodeIfPresent(AnyCodable.self, forKey: .error)
+        self.confirmed = try container.decode(ToolCallConfirmationReason.self, forKey: .confirmed)
+        self.selectedOption = try container.decodeIfPresent(ConfirmationOption.self, forKey: .selectedOption)
+        self.status = try container.decode(ToolCallStatus.self, forKey: .status)
     }
 }
 
@@ -5226,10 +5270,12 @@ public struct ToolCallCompletedState: Codable, Sendable, Equatable {
     ///
     /// This mirrors the `content` field of MCP `CallToolResult`.
     public var content: [ToolResultContent]?
-    /// Optional structured result object.
+    /// Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-    public var structuredContent: [String: AnyCodable]?
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.
+    public var structuredContent: AnyCodable?
     /// Optional result metadata.
     ///
     /// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -5274,7 +5320,7 @@ public struct ToolCallCompletedState: Codable, Sendable, Equatable {
         success: Bool,
         pastTenseMessage: StringOrMarkdown,
         content: [ToolResultContent]? = nil,
-        structuredContent: [String: AnyCodable]? = nil,
+        structuredContent: AnyCodable? = nil,
         resultMetadata: [String: AnyCodable]? = nil,
         error: AnyCodable? = nil,
         confirmed: ToolCallConfirmationReason,
@@ -5298,6 +5344,27 @@ public struct ToolCallCompletedState: Codable, Sendable, Equatable {
         self.confirmed = confirmed
         self.selectedOption = selectedOption
         self.status = status
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.toolCallId = try container.decode(String.self, forKey: .toolCallId)
+        self.toolName = try container.decode(String.self, forKey: .toolName)
+        self.displayName = try container.decode(String.self, forKey: .displayName)
+        self.intention = try container.decodeIfPresent(String.self, forKey: .intention)
+        self.contributor = try container.decodeIfPresent(ToolCallContributor.self, forKey: .contributor)
+        self.meta = try container.decodeIfPresent([String: AnyCodable].self, forKey: .meta)
+        self.invocationMessage = try container.decode(StringOrMarkdown.self, forKey: .invocationMessage)
+        self.toolInput = try container.decodeIfPresent(ToolInput.self, forKey: .toolInput)
+        self.success = try container.decode(Bool.self, forKey: .success)
+        self.pastTenseMessage = try container.decode(StringOrMarkdown.self, forKey: .pastTenseMessage)
+        self.content = try container.decodeIfPresent([ToolResultContent].self, forKey: .content)
+        self.structuredContent = container.contains(.structuredContent) ? try container.decode(AnyCodable.self, forKey: .structuredContent) : nil
+        self.resultMetadata = try container.decodeIfPresent([String: AnyCodable].self, forKey: .resultMetadata)
+        self.error = try container.decodeIfPresent(AnyCodable.self, forKey: .error)
+        self.confirmed = try container.decode(ToolCallConfirmationReason.self, forKey: .confirmed)
+        self.selectedOption = try container.decodeIfPresent(ConfirmationOption.self, forKey: .selectedOption)
+        self.status = try container.decode(ToolCallStatus.self, forKey: .status)
     }
 }
 
@@ -5456,7 +5523,8 @@ public struct ToolDefinition: Codable, Sendable, Equatable {
     /// Optional because client-provided tools may not have formal schemas.
     /// Mirrors MCP `Tool.inputSchema`.
     public var inputSchema: AnyCodable?
-    /// JSON Schema defining the structure of the tool's output.
+    /// JSON Schema object describing `structuredContent`, which can be any
+    /// JSON value. The default dialect is JSON Schema 2020-12.
     ///
     /// Mirrors MCP `Tool.outputSchema`.
     public var outputSchema: AnyCodable?

@@ -68,9 +68,16 @@ impl From<&str> for StringOrMarkdown {
     }
 }
 
-/// Type alias for a JSON object. Used for `_meta`, `structuredContent`, and
+/// Type alias for a JSON object. Used for `_meta`, `resultMetadata`, and
 /// other `Record<string, unknown>` fields.
 pub type JsonObject = serde_json::Map<String, serde_json::Value>;
 
 /// Opaque JSON value (the Rust counterpart to the TypeScript `unknown` type).
 pub type AnyValue = serde_json::Value;
+
+/// Keep explicit null as `Some(AnyValue::Null)`; `#[serde(default)]` handles missing keys.
+pub(crate) fn deserialize_present_json<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Option<AnyValue>, D::Error> {
+    AnyValue::deserialize(deserializer).map(Some)
+}

@@ -369,7 +369,9 @@ function extractProps(iface: InterfaceDeclaration, project: Project): GoProp[] {
         && tsName === 'disableConditions')
       || (tsName === 'backgroundWork' && iface.getName() === 'ChatState')
       || /^Record<string,\s*never>(?:\s*\|\s*undefined)?$/.test(tsType);
-    if (optional && !alreadyPointer && (presenceSensitiveCollection || (!goType.startsWith('[]') && !goType.startsWith('map[')))) {
+    // A non-pointer RawMessage distinguishes a missing field (nil) from the bytes "null".
+    const nilable = goType.startsWith('[]') || goType.startsWith('map[') || tsName === 'structuredContent';
+    if (optional && !alreadyPointer && (presenceSensitiveCollection || !nilable)) {
       goType = `*${goType}`;
     }
 

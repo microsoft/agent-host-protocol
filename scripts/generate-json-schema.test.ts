@@ -543,6 +543,37 @@ describe('generated JSON schemas', () => {
         }
       });
 
+      it('accepts any JSON value as structured tool content, but not as result metadata', () => {
+        const defs = schema.$defs as Record<string, Record<string, unknown>>;
+        const result = { success: true, pastTenseMessage: 'Done' };
+        const call = { toolCallId: 'tc1', toolName: 'lookup', displayName: 'Lookup', invocationMessage: 'Look up', confirmed: 'not-needed' };
+        assert.equal(schemaAccepts(schema, defs.ToolCallResult, result), true);
+        for (const structuredContent of [{ id: 1 }, [1, null], '', 1.5, false, null]) {
+          const value = { ...result, structuredContent };
+          assert.equal(schemaAccepts(schema, defs.ToolCallResult, value), true, JSON.stringify(value));
+          for (const status of ['pending-result-confirmation', 'completed']) {
+            assert.equal(schemaAccepts(schema, defs.ToolCallState, { ...call, ...value, status }), true, status);
+          }
+        }
+        assert.equal(schemaAccepts(schema, defs.ToolCallResult, { ...result, resultMetadata: [] }), false);
+      });
+
+      it('allows output schema objects describing non-object results without relaxing tool inputs', () => {
+        const defs = schema.$defs as Record<string, Record<string, unknown>>;
+        const tool = { name: 'lookup' };
+        for (const outputSchema of [
+          { type: 'array', items: { type: 'string' } },
+          { anyOf: [{ type: 'number' }, { type: 'null' }] },
+          {},
+        ]) {
+          assert.equal(schemaAccepts(schema, defs.ToolDefinition, { ...tool, outputSchema }), true, JSON.stringify(outputSchema));
+        }
+        for (const outputSchema of [null, [], 'array', { $schema: 42 }]) {
+          assert.equal(schemaAccepts(schema, defs.ToolDefinition, { ...tool, outputSchema }), false, JSON.stringify(outputSchema));
+        }
+        assert.equal(schemaAccepts(schema, defs.ToolDefinition, { ...tool, inputSchema: { type: 'array' } }), false);
+      });
+
       it('constrains every ChatOrigin branch to a distinct kind', () => {
         const defs = schema.$defs as Record<string, Record<string, unknown>>;
         const chatOrigin = defs.ChatOrigin;

@@ -24,12 +24,18 @@ import kotlinx.serialization.json.contentOrNull
 
 import kotlinx.serialization.KeepGeneratedSerializer
 import kotlinx.serialization.Transient
+import kotlinx.serialization.builtins.nullable
 import kotlinx.serialization.json.Json
 import com.microsoft.agenthostprotocol.UnknownMembersSerializer
 
 // ─── Type Aliases ───────────────────────────────────────────────────────────
 
 typealias URI = String
+
+// A present JSON null is JsonNull; only an absent key uses the Kotlin null default.
+internal object OptionalJsonElementSerializer : KSerializer<JsonElement?> by JsonElement.serializer().nullable {
+    override fun deserialize(decoder: Decoder): JsonElement = JsonElement.serializer().deserialize(decoder)
+}
 
 // ─── StringOrMarkdown ───────────────────────────────────────────────────────
 
@@ -4215,11 +4221,14 @@ data class ToolCallResult(
      */
     val content: List<ToolResultContent>? = null,
     /**
-     * Optional structured result object.
+     * Structured result as any JSON value, including `null`. Omit this field
+     * when the tool returns no structured result.
      *
-     * This mirrors the `structuredContent` field of MCP `CallToolResult`.
+     * Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+     * to the tool's `outputSchema` if one is defined.
      */
-    val structuredContent: Map<String, JsonElement>? = null,
+    @Serializable(with = OptionalJsonElementSerializer::class)
+    val structuredContent: JsonElement? = null,
     /**
      * Optional result metadata.
      *
@@ -4528,11 +4537,14 @@ data class ToolCallPendingResultConfirmationState(
      */
     val content: List<ToolResultContent>? = null,
     /**
-     * Optional structured result object.
+     * Structured result as any JSON value, including `null`. Omit this field
+     * when the tool returns no structured result.
      *
-     * This mirrors the `structuredContent` field of MCP `CallToolResult`.
+     * Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+     * to the tool's `outputSchema` if one is defined.
      */
-    val structuredContent: Map<String, JsonElement>? = null,
+    @Serializable(with = OptionalJsonElementSerializer::class)
+    val structuredContent: JsonElement? = null,
     /**
      * Optional result metadata.
      *
@@ -4613,11 +4625,14 @@ data class ToolCallCompletedState(
      */
     val content: List<ToolResultContent>? = null,
     /**
-     * Optional structured result object.
+     * Structured result as any JSON value, including `null`. Omit this field
+     * when the tool returns no structured result.
      *
-     * This mirrors the `structuredContent` field of MCP `CallToolResult`.
+     * Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+     * to the tool's `outputSchema` if one is defined.
      */
-    val structuredContent: Map<String, JsonElement>? = null,
+    @Serializable(with = OptionalJsonElementSerializer::class)
+    val structuredContent: JsonElement? = null,
     /**
      * Optional result metadata.
      *
@@ -4765,7 +4780,8 @@ data class ToolDefinition(
      */
     val inputSchema: JsonElement? = null,
     /**
-     * JSON Schema defining the structure of the tool's output.
+     * JSON Schema object describing `structuredContent`, which can be any
+     * JSON value. The default dialect is JSON Schema 2020-12.
      *
      * Mirrors MCP `Tool.outputSchema`.
      */

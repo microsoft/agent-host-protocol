@@ -1573,11 +1573,13 @@ export interface ToolCallResult {
    */
   content?: ToolResultContent[];
   /**
-   * Optional structured result object.
+   * Structured result as any JSON value, including `null`. Omit this field
+   * when the tool returns no structured result.
    *
-   * This mirrors the `structuredContent` field of MCP `CallToolResult`.
+   * Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+   * to the tool's `outputSchema` if one is defined.
    */
-  structuredContent?: Record<string, unknown>;
+  structuredContent?: unknown;
   /**
    * Optional result metadata.
    *

@@ -1,0 +1,7 @@
+{
+  "type": "changed",
+  "message": "Allow tools to return [any JSON value](https://microsoft.github.io/agent-host-protocol/guide/mcp#where-mcp-tools-live) in `structuredContent` and describe it with `outputSchema`, matching MCP 2026-07-28.",
+  "details": [
+    "Clients now expose `structuredContent` as a JSON value rather than a map. Check its shape before reading object properties, and distinguish an explicit `null` from an omitted field."
+  ]
+}
