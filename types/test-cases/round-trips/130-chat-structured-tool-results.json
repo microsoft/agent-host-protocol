@@ -1,0 +1,64 @@
+{
+  "name": "chat-structured-tool-results",
+  "group": "A",
+  "description": "Chat snapshots preserve scalar and null results in completed and pending tool calls.",
+  "type": "Snapshot",
+  "input": {
+    "resource": "ahp-chat:/c1",
+    "fromSeq": 10,
+    "state": {
+      "resource": "ahp-chat:/c1", "title": "Lookups", "status": 24, "modifiedAt": "2026-12-30T12:00:00Z",
+      "turns": [],
+      "activeTurn": {
+        "id": "t1", "startedAt": "2026-12-30T11:59:00Z",
+        "message": { "origin": { "kind": "user" }, "text": "Find matches" },
+        "responseParts": [
+          { "kind": "toolCall", "toolCall": {
+            "status": "completed", "toolCallId": "tc1", "toolName": "exists", "displayName": "Exists",
+            "invocationMessage": "Check", "confirmed": "not-needed",
+            "success": true, "pastTenseMessage": "Checked", "structuredContent": false
+          } },
+          { "kind": "toolCall", "toolCall": {
+            "status": "completed", "toolCallId": "tc2", "toolName": "find", "displayName": "Find",
+            "invocationMessage": "Find", "confirmed": "not-needed",
+            "success": true, "pastTenseMessage": "No match", "structuredContent": null
+          } },
+          { "kind": "toolCall", "toolCall": {
+            "status": "pending-result-confirmation", "toolCallId": "tc3", "toolName": "find", "displayName": "Find",
+            "invocationMessage": "Find", "confirmed": "not-needed",
+            "success": true, "pastTenseMessage": "No match", "structuredContent": null
+          } }
+        ]
+      }
+    }
+  },
+  "acceptableOutputs": [{
+    "resource": "ahp-chat:/c1",
+    "fromSeq": 10,
+    "state": {
+      "resource": "ahp-chat:/c1", "title": "Lookups", "status": 24, "modifiedAt": "2026-12-30T12:00:00Z",
+      "turns": [],
+      "activeTurn": {
+        "id": "t1", "startedAt": "2026-12-30T11:59:00Z",
+        "message": { "origin": { "kind": "user" }, "text": "Find matches" },
+        "responseParts": [
+          { "kind": "toolCall", "toolCall": {
+            "status": "completed", "toolCallId": "tc1", "toolName": "exists", "displayName": "Exists",
+            "invocationMessage": "Check", "confirmed": "not-needed",
+            "success": true, "pastTenseMessage": "Checked", "structuredContent": false
+          } },
+          { "kind": "toolCall", "toolCall": {
+            "status": "completed", "toolCallId": "tc2", "toolName": "find", "displayName": "Find",
+            "invocationMessage": "Find", "confirmed": "not-needed",
+            "success": true, "pastTenseMessage": "No match", "structuredContent": null
+          } },
+          { "kind": "toolCall", "toolCall": {
+            "status": "pending-result-confirmation", "toolCallId": "tc3", "toolName": "find", "displayName": "Find",
+            "invocationMessage": "Find", "confirmed": "not-needed",
+            "success": true, "pastTenseMessage": "No match", "structuredContent": null
+          } }
+        ]
+      }
+    }
+  }]
+}

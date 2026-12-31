@@ -101,7 +101,6 @@
             "success": true,
             "pastTenseMessage": "Ran echo hello",
             "content": null,
-            "structuredContent": null,
             "resultMetadata": null,
             "error": null
           }

@@ -709,7 +709,7 @@ export function chatReducer(state: ChatState, action: ChatAction, log?: (msg: st
             success: tc.success,
             pastTenseMessage: tc.pastTenseMessage,
             content: tc.content,
-            structuredContent: tc.structuredContent,
+            ...(tc.structuredContent !== undefined ? { structuredContent: tc.structuredContent } : {}),
             resultMetadata: tc.resultMetadata,
             error: tc.error,
           };

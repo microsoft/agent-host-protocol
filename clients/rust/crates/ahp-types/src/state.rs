@@ -4421,11 +4421,17 @@ pub struct ToolCallResult {
     /// This mirrors the `content` field of MCP `CallToolResult`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<Vec<ToolResultContent>>,
-    /// Optional structured result object.
+    /// Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub structured_content: Option<JsonObject>,
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::common::deserialize_present_json"
+    )]
+    pub structured_content: Option<AnyValue>,
     /// Optional result metadata.
     ///
     /// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -4719,11 +4725,17 @@ pub struct ToolCallPendingResultConfirmationState {
     /// This mirrors the `content` field of MCP `CallToolResult`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<Vec<ToolResultContent>>,
-    /// Optional structured result object.
+    /// Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub structured_content: Option<JsonObject>,
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::common::deserialize_present_json"
+    )]
+    pub structured_content: Option<AnyValue>,
     /// Optional result metadata.
     ///
     /// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -4781,11 +4793,17 @@ pub struct ToolCallCompletedState {
     /// This mirrors the `content` field of MCP `CallToolResult`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content: Option<Vec<ToolResultContent>>,
-    /// Optional structured result object.
+    /// Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub structured_content: Option<JsonObject>,
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::common::deserialize_present_json"
+    )]
+    pub structured_content: Option<AnyValue>,
     /// Optional result metadata.
     ///
     /// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -4865,7 +4883,8 @@ pub struct ToolDefinition {
     /// Mirrors MCP `Tool.inputSchema`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_schema: Option<AnyValue>,
-    /// JSON Schema defining the structure of the tool's output.
+    /// JSON Schema object describing `structuredContent`, which can be any
+    /// JSON value. The default dialect is JSON Schema 2020-12.
     ///
     /// Mirrors MCP `Tool.outputSchema`.
     #[serde(default, skip_serializing_if = "Option::is_none")]

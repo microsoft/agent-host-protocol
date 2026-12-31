@@ -1,0 +1,26 @@
+{
+  "name": "tool-call-result-array",
+  "group": "A",
+  "description": "A tool can return a JSON array directly without wrapping it in an object.",
+  "type": "StateAction",
+  "input": {
+    "type": "chat/toolCallComplete",
+    "turnId": "t1",
+    "toolCallId": "tc1",
+    "result": {
+      "success": true,
+      "pastTenseMessage": "Listed results",
+      "structuredContent": [{ "id": 1 }, "two", 3.5, false, null]
+    }
+  },
+  "acceptableOutputs": [{
+    "type": "chat/toolCallComplete",
+    "turnId": "t1",
+    "toolCallId": "tc1",
+    "result": {
+      "success": true,
+      "pastTenseMessage": "Listed results",
+      "structuredContent": [{ "id": 1 }, "two", 3.5, false, null]
+    }
+  }]
+}

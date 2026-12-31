@@ -175,6 +175,7 @@ MCP tools follow the normal AHP tool-call flow:
 
 - The agent harness inside the host discovers tools from each `ready` MCP server, the host normalizes them into the agent's tool catalogue, and exposes invocations through `chat/toolCallStart` / `chat/toolCallReady` / `chat/toolCallComplete`.
 - The originating MCP server is identified by [`ToolCallContributor`](/reference/session#toolcallcontributor) on the tool call: `{ kind: 'mcp', customizationId: <McpServerCustomization.id> }`. Clients can use this to render the originating server's name/icon next to the tool call.
+- The host passes [MCP structured content](https://modelcontextprotocol.io/specification/2026-07-28/server/tools#structured-content) through `chat/toolCallComplete.result.structuredContent` without wrapping it. This can be an object, array, string, number, boolean, or `null`. An omitted field means the tool returned no structured content. For example, a tool with `outputSchema: { type: 'array', items: { type: 'string' } }` can return `structuredContent: ['alice', 'bob']`.
 
 There is no separate "MCP tool" state. From the client's perspective an MCP tool call is just a tool call with an MCP contributor.
 

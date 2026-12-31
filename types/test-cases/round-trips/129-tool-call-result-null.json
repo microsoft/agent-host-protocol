@@ -1,0 +1,18 @@
+{
+  "name": "tool-call-result-null",
+  "group": "A",
+  "description": "An explicit JSON null is a structured result, distinct from no structured result.",
+  "type": "StateAction",
+  "input": {
+    "type": "chat/toolCallComplete",
+    "turnId": "t1",
+    "toolCallId": "tc1",
+    "result": { "success": true, "pastTenseMessage": "No match", "structuredContent": null }
+  },
+  "acceptableOutputs": [{
+    "type": "chat/toolCallComplete",
+    "turnId": "t1",
+    "toolCallId": "tc1",
+    "result": { "success": true, "pastTenseMessage": "No match", "structuredContent": null }
+  }]
+}

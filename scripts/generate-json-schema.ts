@@ -434,7 +434,7 @@ function inlineObjectToSchema(text: string, project: Project): JsonSchema {
   const fields = inner.split(';').map(f => f.trim()).filter(Boolean);
 
   for (const field of fields) {
-    const match = field.match(/^(\w+)(\?)?:\s*(.+)$/);
+    const match = field.match(/^([\w$]+)(\?)?:\s*(.+)$/);
     if (match) {
       const [, name, optional, type] = match;
       const fieldType = type.trim();

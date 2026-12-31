@@ -1698,29 +1698,11 @@
         "outputSchema": {
           "type": "object",
           "properties": {
-            "type": {
-              "type": "string",
-              "enum": [
-                "object"
-              ]
-            },
-            "properties": {
-              "type": "object",
-              "additionalProperties": {
-                "type": "object"
-              }
-            },
-            "required": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
+            "$schema": {
+              "type": "string"
             }
           },
-          "required": [
-            "type"
-          ],
-          "description": "JSON Schema defining the structure of the tool's output.\n\nMirrors MCP `Tool.outputSchema`."
+          "description": "JSON Schema object describing `structuredContent`, which can be any\nJSON value. The default dialect is JSON Schema 2020-12.\n\nMirrors MCP `Tool.outputSchema`."
         },
         "annotations": {
           "$ref": "#/$defs/ToolAnnotations",
@@ -4332,9 +4314,7 @@
           "description": "Unstructured result content blocks.\n\nThis mirrors the `content` field of MCP `CallToolResult`."
         },
         "structuredContent": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Optional structured result object.\n\nThis mirrors the `structuredContent` field of MCP `CallToolResult`."
+          "description": "Structured result as any JSON value, including `null`. Omit this field\nwhen the tool returns no structured result.\n\nMirrors MCP `CallToolResult.structuredContent`. The value must conform\nto the tool's `outputSchema` if one is defined."
         },
         "resultMetadata": {
           "type": "object",
@@ -4688,9 +4668,7 @@
           "description": "Unstructured result content blocks.\n\nThis mirrors the `content` field of MCP `CallToolResult`."
         },
         "structuredContent": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Optional structured result object.\n\nThis mirrors the `structuredContent` field of MCP `CallToolResult`."
+          "description": "Structured result as any JSON value, including `null`. Omit this field\nwhen the tool returns no structured result.\n\nMirrors MCP `CallToolResult.structuredContent`. The value must conform\nto the tool's `outputSchema` if one is defined."
         },
         "resultMetadata": {
           "type": "object",
@@ -4788,9 +4766,7 @@
           "description": "Unstructured result content blocks.\n\nThis mirrors the `content` field of MCP `CallToolResult`."
         },
         "structuredContent": {
-          "type": "object",
-          "additionalProperties": {},
-          "description": "Optional structured result object.\n\nThis mirrors the `structuredContent` field of MCP `CallToolResult`."
+          "description": "Structured result as any JSON value, including `null`. Omit this field\nwhen the tool returns no structured result.\n\nMirrors MCP `CallToolResult.structuredContent`. The value must conform\nto the tool's `outputSchema` if one is defined."
         },
         "resultMetadata": {
           "type": "object",

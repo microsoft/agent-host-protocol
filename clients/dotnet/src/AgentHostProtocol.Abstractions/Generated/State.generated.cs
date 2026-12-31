@@ -4999,11 +4999,13 @@ public sealed record ToolCallResult
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<ToolResultContent>? Content { get; init; }
 
-    /// <summary>Optional structured result object.
+    /// <summary>Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, JsonElement>? StructuredContent { get; init; }
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement StructuredContent { get; init; }
 
     /// <summary>Optional result metadata.
     ///
@@ -5362,11 +5364,13 @@ public sealed record ToolCallPendingResultConfirmationState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<ToolResultContent>? Content { get; init; }
 
-    /// <summary>Optional structured result object.
+    /// <summary>Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, JsonElement>? StructuredContent { get; init; }
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement StructuredContent { get; init; }
 
     /// <summary>Optional result metadata.
     ///
@@ -5441,11 +5445,13 @@ public sealed record ToolCallCompletedState
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<ToolResultContent>? Content { get; init; }
 
-    /// <summary>Optional structured result object.
+    /// <summary>Structured result as any JSON value, including `null`. Omit this field
+    /// when the tool returns no structured result.
     ///
-    /// This mirrors the `structuredContent` field of MCP `CallToolResult`.</summary>
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public Dictionary<string, JsonElement>? StructuredContent { get; init; }
+    /// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+    /// to the tool's `outputSchema` if one is defined.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public JsonElement StructuredContent { get; init; }
 
     /// <summary>Optional result metadata.
     ///
@@ -5547,7 +5553,8 @@ public sealed record ToolDefinition
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public JsonElement? InputSchema { get; init; }
 
-    /// <summary>JSON Schema defining the structure of the tool's output.
+    /// <summary>JSON Schema object describing `structuredContent`, which can be any
+    /// JSON value. The default dialect is JSON Schema 2020-12.
     ///
     /// Mirrors MCP `Tool.outputSchema`.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

@@ -60,7 +60,7 @@ type URI = string
 const RootResourceURI URI = "ahp-root://"
 
 // JSONObject is a typed alias for an opaque JSON object. Used for
-// `_meta`, `structuredContent`, and other Record<string, unknown>
+// `_meta`, `resultMetadata`, and other Record<string, unknown>
 // fields where preserving the raw JSON is preferable to forcing a
 // concrete Go type.
 type JSONObject = map[string]json.RawMessage

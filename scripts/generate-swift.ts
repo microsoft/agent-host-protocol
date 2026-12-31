@@ -452,8 +452,9 @@ function generateSwiftStruct(
   }
 
   // CodingKeys if needed
-  const needsKeys = props.some(p => p.name !== p.wireName) || swiftName === 'Snapshot';
-  if (needsKeys || preserveUnknownMembers) {
+  const needsDecoder = preserveUnknownMembers || props.some(p => p.wireName === 'structuredContent');
+  const needsKeys = props.some(p => p.name !== p.wireName) || swiftName === 'Snapshot' || needsDecoder;
+  if (needsKeys) {
     lines.push('');
     lines.push(`    enum CodingKeys: String, CodingKey${preserveUnknownMembers ? ', CaseIterable' : ''} {`);
     for (const p of props) {
@@ -481,7 +482,8 @@ function generateSwiftStruct(
   }
   if (preserveUnknownMembers) lines.push('        self.extra = extra');
   lines.push('    }');
-  if (preserveUnknownMembers) lines.push(generateUnknownMembersCodable(props));
+  if (needsDecoder) lines.push(generateSwiftDecoder(props, preserveUnknownMembers));
+  if (preserveUnknownMembers) lines.push(generateUnknownMembersEncoder(props));
   if (swiftName === 'Snapshot') {
     lines.push(`
     public init(from decoder: Decoder) throws {
@@ -505,14 +507,30 @@ function generateSwiftStruct(
   return lines.join('\n');
 }
 
-function generateUnknownMembersCodable(props: SwiftProp[]): string {
-  return `
-    public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-${props.map(p => `        self.${p.name} = try container.${p.optional ? 'decodeIfPresent' : 'decode'}(${p.type.replace(/\?$/, '')}.self, forKey: .${p.name})`).join('\n')}
-        self.extra = try decodeUnknownMembers(from: decoder, known: Set(CodingKeys.allCases.map(\\.rawValue)))
+function generateSwiftDecoder(props: SwiftProp[], preserveUnknownMembers: boolean): string {
+  const lines = [
+    '',
+    '    public init(from decoder: Decoder) throws {',
+    '        let container = try decoder.container(keyedBy: CodingKeys.self)',
+  ];
+  for (const p of props) {
+    const type = p.type.replace(/\?$/, '');
+    if (p.wireName === 'structuredContent') {
+      // decodeIfPresent would turn an explicit JSON null into nil.
+      lines.push(`        self.${p.name} = container.contains(.${p.name}) ? try container.decode(${type}.self, forKey: .${p.name}) : nil`);
+    } else {
+      lines.push(`        self.${p.name} = try container.${p.optional ? 'decodeIfPresent' : 'decode'}(${type}.self, forKey: .${p.name})`);
     }
+  }
+  if (preserveUnknownMembers) {
+    lines.push('        self.extra = try decodeUnknownMembers(from: decoder, known: Set(CodingKeys.allCases.map(\\.rawValue)))');
+  }
+  lines.push('    }');
+  return lines.join('\n');
+}
 
+function generateUnknownMembersEncoder(props: SwiftProp[]): string {
+  return `
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
 ${props.map(p => `        try container.${p.optional ? 'encodeIfPresent' : 'encode'}(self.${p.name}, forKey: .${p.name})`).join('\n')}

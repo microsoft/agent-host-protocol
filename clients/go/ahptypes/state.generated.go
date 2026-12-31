@@ -2903,10 +2903,12 @@ type ToolCallResult struct {
 	//
 	// This mirrors the `content` field of MCP `CallToolResult`.
 	Content []ToolResultContent `json:"content,omitempty"`
-	// Optional structured result object.
+	// Structured result as any JSON value, including `null`. Omit this field
+	// when the tool returns no structured result.
 	//
-	// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-	StructuredContent map[string]json.RawMessage `json:"structuredContent,omitempty"`
+	// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+	// to the tool's `outputSchema` if one is defined.
+	StructuredContent json.RawMessage `json:"structuredContent,omitempty"`
 	// Optional result metadata.
 	//
 	// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -3155,10 +3157,12 @@ type ToolCallPendingResultConfirmationState struct {
 	//
 	// This mirrors the `content` field of MCP `CallToolResult`.
 	Content []ToolResultContent `json:"content,omitempty"`
-	// Optional structured result object.
+	// Structured result as any JSON value, including `null`. Omit this field
+	// when the tool returns no structured result.
 	//
-	// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-	StructuredContent map[string]json.RawMessage `json:"structuredContent,omitempty"`
+	// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+	// to the tool's `outputSchema` if one is defined.
+	StructuredContent json.RawMessage `json:"structuredContent,omitempty"`
 	// Optional result metadata.
 	//
 	// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -3207,10 +3211,12 @@ type ToolCallCompletedState struct {
 	//
 	// This mirrors the `content` field of MCP `CallToolResult`.
 	Content []ToolResultContent `json:"content,omitempty"`
-	// Optional structured result object.
+	// Structured result as any JSON value, including `null`. Omit this field
+	// when the tool returns no structured result.
 	//
-	// This mirrors the `structuredContent` field of MCP `CallToolResult`.
-	StructuredContent map[string]json.RawMessage `json:"structuredContent,omitempty"`
+	// Mirrors MCP `CallToolResult.structuredContent`. The value must conform
+	// to the tool's `outputSchema` if one is defined.
+	StructuredContent json.RawMessage `json:"structuredContent,omitempty"`
 	// Optional result metadata.
 	//
 	// This mirrors the `_meta` field of MCP `CallToolResult`.
@@ -3275,7 +3281,8 @@ type ToolDefinition struct {
 	// Optional because client-provided tools may not have formal schemas.
 	// Mirrors MCP `Tool.inputSchema`.
 	InputSchema *json.RawMessage `json:"inputSchema,omitempty"`
-	// JSON Schema defining the structure of the tool's output.
+	// JSON Schema object describing `structuredContent`, which can be any
+	// JSON value. The default dialect is JSON Schema 2020-12.
 	//
 	// Mirrors MCP `Tool.outputSchema`.
 	OutputSchema *json.RawMessage `json:"outputSchema,omitempty"`

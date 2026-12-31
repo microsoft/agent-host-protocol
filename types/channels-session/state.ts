@@ -705,14 +705,14 @@ export interface ToolDefinition {
     required?: string[];
   };
   /**
-   * JSON Schema defining the structure of the tool's output.
+   * JSON Schema object describing `structuredContent`, which can be any
+   * JSON value. The default dialect is JSON Schema 2020-12.
    *
    * Mirrors MCP `Tool.outputSchema`.
    */
   outputSchema?: {
-    type: 'object';
-    properties?: Record<string, object>;
-    required?: string[];
+    $schema?: string;
+    [key: string]: unknown;
   };
   /** Behavioral hints about the tool. All properties are advisory. */
   annotations?: ToolAnnotations;
