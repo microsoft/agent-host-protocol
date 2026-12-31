@@ -1,0 +1,44 @@
+{
+  "name": "session-input-needed-requested-at",
+  "group": "A",
+  "description": "session/inputNeededSet carries an optional ISO 8601 requestedAt timestamp on a SessionInputRequest and decodes and re-encodes unchanged.",
+  "type": "StateAction",
+  "input": {
+    "type": "session/inputNeededSet",
+    "request": {
+      "kind": "toolConfirmation",
+      "id": "copilot:/test-session/chat-1#call-9",
+      "chat": "copilot:/test-session/chat-1",
+      "requestedAt": "2026-12-23T10:15:30.000Z",
+      "turnId": "turn-1",
+      "toolCall": {
+        "status": "pending-confirmation",
+        "toolCallId": "call-9",
+        "toolName": "write_file",
+        "displayName": "Write File",
+        "invocationMessage": "Write config.json",
+        "confirmationTitle": "Write file"
+      }
+    }
+  },
+  "acceptableOutputs": [
+    {
+      "type": "session/inputNeededSet",
+      "request": {
+        "kind": "toolConfirmation",
+        "id": "copilot:/test-session/chat-1#call-9",
+        "chat": "copilot:/test-session/chat-1",
+        "requestedAt": "2026-12-23T10:15:30.000Z",
+        "turnId": "turn-1",
+        "toolCall": {
+          "status": "pending-confirmation",
+          "toolCallId": "call-9",
+          "toolName": "write_file",
+          "displayName": "Write File",
+          "invocationMessage": "Write config.json",
+          "confirmationTitle": "Write file"
+        }
+      }
+    }
+  ]
+}

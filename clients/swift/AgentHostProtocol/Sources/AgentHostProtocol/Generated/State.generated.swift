@@ -3113,6 +3113,23 @@ public struct SessionChatInputRequest: Codable, Sendable, Equatable {
     /// dispatches its response to — it does not need to have subscribed to that
     /// chat first.
     public var chat: String
+    /// Timestamp when this input request was first raised, as an ISO 8601 string
+    /// in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+    ///
+    /// The host sets it once when the request is raised and keeps it stable for as
+    /// long as that request stands: re-upserting the entry with
+    /// `session/inputNeededSet` or applying unrelated session updates MUST NOT
+    /// refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+    /// timestamp.
+    ///
+    /// With it, a client can display how long a standing request has been waiting
+    /// and sort a cross-session "needs you" queue by true wait time without using
+    /// {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+    /// session changes and does not advance when a new request becomes pending.
+    /// Optional so hosts that do not track request timestamps and older clients
+    /// remain compatible; clients that omit it can fall back to tracking local
+    /// first-seen times.
+    public var requestedAt: String?
     public var kind: SessionInputRequestKind
     /// The mirrored chat input request.
     public var request: ChatInputRequest
@@ -3120,11 +3137,13 @@ public struct SessionChatInputRequest: Codable, Sendable, Equatable {
     public init(
         id: String,
         chat: String,
+        requestedAt: String? = nil,
         kind: SessionInputRequestKind,
         request: ChatInputRequest
     ) {
         self.id = id
         self.chat = chat
+        self.requestedAt = requestedAt
         self.kind = kind
         self.request = request
     }
@@ -3141,6 +3160,23 @@ public struct SessionToolConfirmationRequest: Codable, Sendable, Equatable {
     /// dispatches its response to — it does not need to have subscribed to that
     /// chat first.
     public var chat: String
+    /// Timestamp when this input request was first raised, as an ISO 8601 string
+    /// in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+    ///
+    /// The host sets it once when the request is raised and keeps it stable for as
+    /// long as that request stands: re-upserting the entry with
+    /// `session/inputNeededSet` or applying unrelated session updates MUST NOT
+    /// refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+    /// timestamp.
+    ///
+    /// With it, a client can display how long a standing request has been waiting
+    /// and sort a cross-session "needs you" queue by true wait time without using
+    /// {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+    /// session changes and does not advance when a new request becomes pending.
+    /// Optional so hosts that do not track request timestamps and older clients
+    /// remain compatible; clients that omit it can fall back to tracking local
+    /// first-seen times.
+    public var requestedAt: String?
     public var kind: SessionInputRequestKind
     /// The turn the tool call belongs to.
     public var turnId: String
@@ -3150,12 +3186,14 @@ public struct SessionToolConfirmationRequest: Codable, Sendable, Equatable {
     public init(
         id: String,
         chat: String,
+        requestedAt: String? = nil,
         kind: SessionInputRequestKind,
         turnId: String,
         toolCall: ToolCallConfirmationState
     ) {
         self.id = id
         self.chat = chat
+        self.requestedAt = requestedAt
         self.kind = kind
         self.turnId = turnId
         self.toolCall = toolCall
@@ -3173,6 +3211,23 @@ public struct SessionToolClientExecutionRequest: Codable, Sendable, Equatable {
     /// dispatches its response to — it does not need to have subscribed to that
     /// chat first.
     public var chat: String
+    /// Timestamp when this input request was first raised, as an ISO 8601 string
+    /// in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+    ///
+    /// The host sets it once when the request is raised and keeps it stable for as
+    /// long as that request stands: re-upserting the entry with
+    /// `session/inputNeededSet` or applying unrelated session updates MUST NOT
+    /// refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+    /// timestamp.
+    ///
+    /// With it, a client can display how long a standing request has been waiting
+    /// and sort a cross-session "needs you" queue by true wait time without using
+    /// {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+    /// session changes and does not advance when a new request becomes pending.
+    /// Optional so hosts that do not track request timestamps and older clients
+    /// remain compatible; clients that omit it can fall back to tracking local
+    /// first-seen times.
+    public var requestedAt: String?
     public var kind: SessionInputRequestKind
     /// The turn the tool call belongs to.
     public var turnId: String
@@ -3186,6 +3241,7 @@ public struct SessionToolClientExecutionRequest: Codable, Sendable, Equatable {
     public init(
         id: String,
         chat: String,
+        requestedAt: String? = nil,
         kind: SessionInputRequestKind,
         turnId: String,
         clientId: String,
@@ -3193,6 +3249,7 @@ public struct SessionToolClientExecutionRequest: Codable, Sendable, Equatable {
     ) {
         self.id = id
         self.chat = chat
+        self.requestedAt = requestedAt
         self.kind = kind
         self.turnId = turnId
         self.clientId = clientId
@@ -3211,6 +3268,23 @@ public struct SessionToolAuthenticationRequest: Codable, Sendable, Equatable {
     /// dispatches its response to — it does not need to have subscribed to that
     /// chat first.
     public var chat: String
+    /// Timestamp when this input request was first raised, as an ISO 8601 string
+    /// in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+    ///
+    /// The host sets it once when the request is raised and keeps it stable for as
+    /// long as that request stands: re-upserting the entry with
+    /// `session/inputNeededSet` or applying unrelated session updates MUST NOT
+    /// refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+    /// timestamp.
+    ///
+    /// With it, a client can display how long a standing request has been waiting
+    /// and sort a cross-session "needs you" queue by true wait time without using
+    /// {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+    /// session changes and does not advance when a new request becomes pending.
+    /// Optional so hosts that do not track request timestamps and older clients
+    /// remain compatible; clients that omit it can fall back to tracking local
+    /// first-seen times.
+    public var requestedAt: String?
     public var kind: SessionInputRequestKind
     /// The turn the tool call belongs to.
     public var turnId: String
@@ -3220,12 +3294,14 @@ public struct SessionToolAuthenticationRequest: Codable, Sendable, Equatable {
     public init(
         id: String,
         chat: String,
+        requestedAt: String? = nil,
         kind: SessionInputRequestKind,
         turnId: String,
         toolCall: ToolCallAuthRequiredState
     ) {
         self.id = id
         self.chat = chat
+        self.requestedAt = requestedAt
         self.kind = kind
         self.turnId = turnId
         self.toolCall = toolCall

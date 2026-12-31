@@ -117,6 +117,8 @@ Each entry is a [`SessionInputRequest`](/reference/session#sessioninputrequest) 
 
 Every entry carries the owning `chat` URI plus the identifiers (`request.id`, or `turnId` + `toolCall.toolCallId`) needed to construct the response. A client therefore answers by dispatching the ordinary `chat/*` action **to that chat's channel** — it does **not** need to have subscribed to the chat first. `inputNeeded` is a read/respond convenience surface, not a separate response protocol: the chat channel remains the source of truth and the host removes the aggregate entry once the chat-level request resolves.
 
+Each entry MAY also carry an optional `requestedAt` timestamp (ISO 8601, UTC) recording when the underlying request was first raised. The host sets it once and keeps it stable for the life of that request — re-upserting the same entry with `session/inputNeededSet` or applying unrelated session updates does not refresh it. Clients can use `requestedAt` to show how long a request has been waiting and to order cross-session "needs you" queues; they SHOULD fall back to local first-seen tracking when it is absent rather than using session `modifiedAt`, which is not a per-request clock.
+
 `toolAuthentication` is the one exception to the "respond via `chat/*` action" pattern: the client resolves it by calling the connection-level `authenticate` command with the resource from `toolCall.auth.resource` (see [Authentication](/specification/authentication)), not by dispatching an action to the chat. The host dispatches `chat/toolCallAuthResolved` once the token is accepted and removes the `session/inputNeeded` entry at that point.
 
 ### Disposal

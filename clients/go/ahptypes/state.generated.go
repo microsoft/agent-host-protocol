@@ -1477,8 +1477,25 @@ type SessionChatInputRequest struct {
 	// The chat the underlying request lives in. This is the channel a client
 	// dispatches its response to — it does not need to have subscribed to that
 	// chat first.
-	Chat URI                     `json:"chat"`
-	Kind SessionInputRequestKind `json:"kind"`
+	Chat URI `json:"chat"`
+	// Timestamp when this input request was first raised, as an ISO 8601 string
+	// in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+	//
+	// The host sets it once when the request is raised and keeps it stable for as
+	// long as that request stands: re-upserting the entry with
+	// `session/inputNeededSet` or applying unrelated session updates MUST NOT
+	// refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+	// timestamp.
+	//
+	// With it, a client can display how long a standing request has been waiting
+	// and sort a cross-session "needs you" queue by true wait time without using
+	// {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+	// session changes and does not advance when a new request becomes pending.
+	// Optional so hosts that do not track request timestamps and older clients
+	// remain compatible; clients that omit it can fall back to tracking local
+	// first-seen times.
+	RequestedAt *string                 `json:"requestedAt,omitempty"`
+	Kind        SessionInputRequestKind `json:"kind"`
 	// The mirrored chat input request.
 	Request ChatInputRequest `json:"request"`
 }
@@ -1501,8 +1518,25 @@ type SessionToolConfirmationRequest struct {
 	// The chat the underlying request lives in. This is the channel a client
 	// dispatches its response to — it does not need to have subscribed to that
 	// chat first.
-	Chat URI                     `json:"chat"`
-	Kind SessionInputRequestKind `json:"kind"`
+	Chat URI `json:"chat"`
+	// Timestamp when this input request was first raised, as an ISO 8601 string
+	// in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+	//
+	// The host sets it once when the request is raised and keeps it stable for as
+	// long as that request stands: re-upserting the entry with
+	// `session/inputNeededSet` or applying unrelated session updates MUST NOT
+	// refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+	// timestamp.
+	//
+	// With it, a client can display how long a standing request has been waiting
+	// and sort a cross-session "needs you" queue by true wait time without using
+	// {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+	// session changes and does not advance when a new request becomes pending.
+	// Optional so hosts that do not track request timestamps and older clients
+	// remain compatible; clients that omit it can fall back to tracking local
+	// first-seen times.
+	RequestedAt *string                 `json:"requestedAt,omitempty"`
+	Kind        SessionInputRequestKind `json:"kind"`
 	// The turn the tool call belongs to.
 	TurnId string `json:"turnId"`
 	// The tool call awaiting confirmation.
@@ -1536,8 +1570,25 @@ type SessionToolClientExecutionRequest struct {
 	// The chat the underlying request lives in. This is the channel a client
 	// dispatches its response to — it does not need to have subscribed to that
 	// chat first.
-	Chat URI                     `json:"chat"`
-	Kind SessionInputRequestKind `json:"kind"`
+	Chat URI `json:"chat"`
+	// Timestamp when this input request was first raised, as an ISO 8601 string
+	// in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+	//
+	// The host sets it once when the request is raised and keeps it stable for as
+	// long as that request stands: re-upserting the entry with
+	// `session/inputNeededSet` or applying unrelated session updates MUST NOT
+	// refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+	// timestamp.
+	//
+	// With it, a client can display how long a standing request has been waiting
+	// and sort a cross-session "needs you" queue by true wait time without using
+	// {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+	// session changes and does not advance when a new request becomes pending.
+	// Optional so hosts that do not track request timestamps and older clients
+	// remain compatible; clients that omit it can fall back to tracking local
+	// first-seen times.
+	RequestedAt *string                 `json:"requestedAt,omitempty"`
+	Kind        SessionInputRequestKind `json:"kind"`
 	// The turn the tool call belongs to.
 	TurnId string `json:"turnId"`
 	// The `clientId` expected to execute the tool. Matches the `clientId` of the
@@ -1571,8 +1622,25 @@ type SessionToolAuthenticationRequest struct {
 	// The chat the underlying request lives in. This is the channel a client
 	// dispatches its response to — it does not need to have subscribed to that
 	// chat first.
-	Chat URI                     `json:"chat"`
-	Kind SessionInputRequestKind `json:"kind"`
+	Chat URI `json:"chat"`
+	// Timestamp when this input request was first raised, as an ISO 8601 string
+	// in UTC (for example `"2026-12-23T10:15:30.000Z"`).
+	//
+	// The host sets it once when the request is raised and keeps it stable for as
+	// long as that request stands: re-upserting the entry with
+	// `session/inputNeededSet` or applying unrelated session updates MUST NOT
+	// refresh `requestedAt`. A genuinely new request (a new `id`) gets its own
+	// timestamp.
+	//
+	// With it, a client can display how long a standing request has been waiting
+	// and sort a cross-session "needs you" queue by true wait time without using
+	// {@link SessionSummary.modifiedAt | `modifiedAt`}, which moves on unrelated
+	// session changes and does not advance when a new request becomes pending.
+	// Optional so hosts that do not track request timestamps and older clients
+	// remain compatible; clients that omit it can fall back to tracking local
+	// first-seen times.
+	RequestedAt *string                 `json:"requestedAt,omitempty"`
+	Kind        SessionInputRequestKind `json:"kind"`
 	// The turn the tool call belongs to.
 	TurnId string `json:"turnId"`
 	// The tool call awaiting authentication.
